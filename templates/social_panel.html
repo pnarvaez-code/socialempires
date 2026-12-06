@@ -1,0 +1,35 @@
+<details class="social-panel" id="social-panel" data-csrf="{{ csrf_token() }}">
+    <summary>Amigos y ataques</summary>
+    <div class="social-content">
+        <form id="social-friend-form" class="social-form">
+            <label for="social-friend-username">Nombre de usuario</label>
+            <input id="social-friend-username" name="username" maxlength="32" minlength="3"
+                   autocomplete="off" autocapitalize="none" spellcheck="false" required>
+            <button type="submit" data-social-action>Enviar solicitud</button>
+        </form>
+        <div class="social-lists">
+            <section aria-labelledby="social-requests-heading">
+                <h2 id="social-requests-heading">Solicitudes</h2>
+                <ul id="social-requests" class="social-list"></ul>
+            </section>
+            <section aria-labelledby="social-friends-heading">
+                <h2 id="social-friends-heading">Amigos</h2>
+                <ul id="social-friends" class="social-list"></ul>
+            </section>
+            <section aria-labelledby="social-attacks-heading">
+                <h2 id="social-attacks-heading">Ataques</h2>
+                <ul id="social-attacks" class="social-list"></ul>
+            </section>
+        </div>
+        <form id="social-attack-form" class="social-form">
+            <label for="social-attack-username">Usuario del imperio rival</label>
+            <input id="social-attack-username" name="username" maxlength="32" minlength="3"
+                   autocomplete="off" autocapitalize="none" spellcheck="false" required>
+            <button type="submit" data-social-action>Atacar imperio</button>
+        </form>
+        <div class="social-actions">
+            <button id="social-refresh" type="button" data-social-action>Actualizar</button>
+            <p id="social-status" role="status" aria-live="polite"></p>
+        </div>
+    </div>
+</details>

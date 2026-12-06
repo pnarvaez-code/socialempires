@@ -126,6 +126,7 @@ package loader
             ExternalInterface.addCallback("setBrowserReady", this.setBrowserReady);
             ExternalInterface.addCallback("orderBattleArmy", this.orderBattleArmy);
             ExternalInterface.addCallback("readBattleState", this.readBattleState);
+            ExternalInterface.addCallback("openSocialAttack", this.openSocialAttack);
          }
          this.bridgeTimer = new Timer(500);
          this.bridgeTimer.addEventListener(TimerEvent.TIMER, this.maintainTutorial);
@@ -230,6 +231,25 @@ package loader
                this.restoreSelection = !this.selectTutorialVillager();
             }
          } catch(error:Error) { }
+      }
+
+      public function openSocialAttack(opponent:Object):Object {
+         var base:Object = this.gameBase();
+         if(base == null || base.Main == null || base.Player == null || base.Iso == null || base.PopUp == null)
+            return {ok:false,reason:"not_ready"};
+         try {
+            if(opponent == null || !/^practice-[0-9a-f-]{36}$/.test(String(opponent.user_id)) || String(opponent.map) != "0")
+               return {ok:false,reason:"invalid_opponent"};
+            if(int(base.Main.gameMode) != 1 || base.PopUp.confirmWindow != null || base.PopUp.alertWindow != null)
+               return {ok:false,reason:"busy"};
+            if(!base.Main.mapaInicializado || !base.Player.isLoaded || base.Main.loadingData || base.Main.addingBuildings || base.Main.tutorialMode)
+               return {ok:false,reason:"not_ready"};
+            if(base.Iso.getCurrentArmy().length == 0) return {ok:false,reason:"no_troops"};
+            if(int(base.Main.numAttacks) <= 0) return {ok:false,reason:"no_attacks"};
+            var assault:Object = this.ld.content.loaderInfo.applicationDomain.getDefinition("battle.Assault");
+            assault.assaultEnemy(String(opponent.user_id),opponent);
+            return {ok:true};
+         } catch(error:Error) { return {ok:false,reason:"unavailable"}; }
       }
 
       public function readBattleState(details:Boolean = false):Object {

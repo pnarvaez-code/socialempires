@@ -11,6 +11,7 @@ class GameSyncController {
         this.initialSaveConfirmed = false;
         this.pending = 0;
         this.syncing = false;
+        this.reconnecting = false;
         this.testCash = options.testCash;
         this.originalFetch = window.fetch.bind(window);
         this.statusNode = document.getElementById('save-status');
@@ -27,6 +28,7 @@ class GameSyncController {
             this.flashReady = true;
             this.updateReadiness();
         };
+        window.flashSaveState = (state, code) => this.handleNativeConnection(state, code);
         window.leveledUp = () => {};
         window.SocialPoint = {FlashApi: () => null};
         window.getCrossData = window.updateCrossData = () => null;
@@ -44,13 +46,15 @@ class GameSyncController {
             event.preventDefault();
             this.sync(this.testCash);
         });
-        window.addEventListener('offline', () => this.setStatus('error', 'Sin conexión', 'No cierres la partida hasta recuperar la conexión y guardar.'));
+        window.addEventListener('offline', () => this.handleNativeConnection('retry'));
         window.addEventListener('pageshow', event => {
-            if (event.persisted) location.reload();
+            if (event.persisted && !this.pending && !this.reconnecting) this.refreshState();
         });
         this.button.disabled = true;
         const mobilePolling = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
-        this.pollTimer = window.setInterval(() => { if (!document.hidden && !this.pending && !this.syncing) this.refreshState(); }, mobilePolling ? 120000 : 90000);
+        this.pollTimer = window.setInterval(() => {
+            if (!document.hidden && !this.pending && !this.syncing && !this.reconnecting) this.refreshState();
+        }, mobilePolling ? 120000 : 90000);
     }
     setPlayer(player) {
         this.player = player;
@@ -59,8 +63,8 @@ class GameSyncController {
     }
     updateReadiness() {
         this.ready = this.flashReady && this.initialSaveConfirmed;
-        this.button.disabled = !this.ready || this.syncing;
-        if (this.flashReady && !this.initialSaveConfirmed) {
+        this.button.disabled = !this.ready || this.syncing || this.reconnecting || this.failed;
+        if (this.flashReady && !this.initialSaveConfirmed && !this.reconnecting && !this.failed) {
             this.setStatus('saving', 'Preparando el primer guardado…', 'La sincronización estará disponible cuando el servidor confirme las acciones iniciales.');
         }
     }
@@ -69,6 +73,29 @@ class GameSyncController {
         this.statusNode.dataset.state = kind;
         this.statusNode.textContent = title;
         this.detailNode.textContent = detail;
+    }
+    handleNativeConnection(state, code) {
+        if (state === 'retry' && !this.failed) {
+            this.reconnecting = true;
+            this.button.disabled = true;
+            this.setStatus('saving', 'Reconectando…', 'No cierres el juego. Se volverán a enviar las acciones pendientes.');
+        } else if (state === 'blocked') {
+            this.reconnecting = false;
+            this.failed = true;
+            this.button.disabled = true;
+            const changed = ['http_401', 'http_403', 'http_409', 'expired'].includes(code);
+            this.setStatus('error', 'Guardado detenido', changed
+                ? 'La sesión o la partida cambió. Reabre el juego para continuar. Hay acciones sin confirmar.'
+                : 'El servidor rechazó la solicitud. Hay acciones sin confirmar.');
+        } else if (state === 'connected' || state === 'saved') {
+            this.reconnecting = false;
+            if (state === 'saved') {
+                this.initialSaveConfirmed = true;
+                this.failed = false;
+                this.recoverButton.hidden = true;
+            }
+            this.updateReadiness();
+        }
     }
     applyState(state) {
         if (!state) return;
@@ -85,6 +112,8 @@ class GameSyncController {
         const url = new URL(input instanceof Request ? input.url : String(input), location.href);
         const isGame = url.origin === location.origin && url.pathname.startsWith(this.options.gamePrefix);
         const command = isGame && url.pathname.endsWith('/command.php');
+        const playerInfo = isGame && url.pathname.endsWith('/get_player_info.php');
+        const managed = command || playerInfo || (isGame && url.pathname.endsWith('/get_game_config.php'));
         if (command) {
             const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
             headers.set('X-Game-Generation', String(this.options.generation ?? 0));
@@ -93,26 +122,28 @@ class GameSyncController {
         }
         if (command) {
             this.pending++;
-            this.setStatus('saving', 'Guardando acciones…', 'Espera la confirmación antes de cerrar la partida.');
+            if (!this.reconnecting) this.setStatus('saving', 'Guardando acciones…', 'Espera la confirmación antes de cerrar la partida.');
         }
         try {
             const response = await this.originalFetch(input, init);
-            if (isGame && !response.ok) {
-                this.failed = true;
-                this.recoverButton.hidden = false;
-                this.setStatus('error', command ? 'No se pudo guardar' : 'No se pudo cargar la partida', response.status === 401 ? 'La sesión terminó. Vuelve a iniciar sesión.' : 'Sincroniza la partida antes de seguir comprando.');
-                this.failed = true;
+            if (managed && !response.ok) {
+                if (response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500) {
+                    this.handleNativeConnection('retry');
+                } else {
+                    this.handleNativeConnection('blocked', `http_${response.status}`);
+                }
                 return response;
             }
             // Ruffle already decodes the full player save. Only inspect a copy
             // during the explicit reload flow whose promise needs that result.
-            if (command || (isGame && this.waiter && url.pathname.endsWith('/get_player_info.php'))) {
+            if (command || (playerInfo && this.waiter)) {
                 try {
                     const data = await response.clone().json();
                     if (command && data.result === 'success') {
                         this.initialSaveConfirmed = true;
-                        this.updateReadiness();
                         this.failed = false;
+                        this.reconnecting = false;
+                        this.updateReadiness();
                         this.recoverButton.hidden = true;
                         this.applyState(data.state);
                         const time = new Date().toLocaleTimeString('es', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
@@ -123,8 +154,8 @@ class GameSyncController {
                         }
                         if (data.sync_cash && !this.applyCash(data.state?.cash)) this.scheduleSync();
                     } else if (command && data.result !== 'success') {
-                        this.failed = true;
-                        this.setStatus('error', 'El juego rechazó el guardado', 'No cierres la partida hasta sincronizar.');
+                        if (data.result === 'error') this.handleNativeConnection('blocked', data.error);
+                        else this.handleNativeConnection('retry');
                     } else if (!command && data.playerInfo?.pid === this.options.userId) {
                         if (this.waiter) {
                             this.waiter.resolve();
@@ -132,17 +163,12 @@ class GameSyncController {
                         }
                     }
                 } catch (error) {
-                    console.error('Game response could not be read', error);
-                    this.failed = true;
-                    this.setStatus('error', 'Respuesta de guardado no válida', 'No cierres el juego hasta sincronizar la partida.');
+                    if (command) this.handleNativeConnection('retry');
                 }
             }
             return response;
         } catch (error) {
-            if (isGame) {
-                this.failed = true;
-                this.setStatus('error', 'Conexión interrumpida', 'El guardado no está confirmado. Recupera la conexión y sincroniza.');
-            }
+            if (managed) this.handleNativeConnection('retry');
             throw error;
         } finally {
             if (command) this.pending--;
@@ -169,7 +195,7 @@ class GameSyncController {
     }
     scheduleSync() {
         window.clearTimeout(this.timer);
-        if (!this.ready || this.syncing || this.failed) return;
+        if (!this.ready || this.syncing || this.failed || this.reconnecting) return;
         this.timer = window.setTimeout(() => {
             if (this.pending) this.scheduleSync();
             else this.sync(false);
@@ -183,7 +209,7 @@ class GameSyncController {
         } catch (error) { if (strict) throw error; }
     }
     async sync(refill = false) {
-        if (this.syncing) return false;
+        if (this.syncing || this.reconnecting) return false;
         if (this.failed) {
             this.setStatus('error', 'Hay acciones sin confirmar', 'Puedes esperar un reintento de conexión o recuperar el último guardado.');
             return false;
@@ -237,7 +263,7 @@ class GameSyncController {
             return false;
         } finally {
             this.syncing = false;
-            this.button.disabled = false;
+            this.updateReadiness();
         }
     }
 }

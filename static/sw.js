@@ -1,11 +1,11 @@
-const SHELL = 'social-empires-shell-v7';
+const SHELL = 'social-empires-shell-v8';
 const SHELL_ASSETS = [
   '/css/app.css?v=5',
   '/static/game-settings.css?v=4',
   '/static/game-settings.js?v=5',
   '/static/game-viewport.js?v=5',
   '/static/game-capture.js?v=4',
-  '/static/game-sync.js?v=5',
+  '/static/game-sync.js?v=6',
 ];
 
 self.addEventListener('install', event => {

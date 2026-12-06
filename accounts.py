@@ -32,6 +32,24 @@ def valid_csrf():
     return secrets.compare_digest(session.get('csrf', ''), request.form.get('csrf') or request.headers.get('X-CSRF-Token', '')) and bool(session.get('csrf'))
 
 
+def game_request_key(generation):
+    # Native Flash cannot attach the browser bridge's headers. Bind its existing
+    # user_key parameter to this signed session and the empire's generation.
+    message = f"flash-game:{session.get('USERID', '')}:{csrf_token()}:{generation}"
+    signature = hmac.new(current_app.secret_key.encode(), message.encode(), hashlib.sha256).hexdigest()
+    return f'{generation}.{signature}'
+
+
+def native_game_generation():
+    key = request.args.get('user_key', '')
+    if not session.get('csrf') or not re.fullmatch(r'[0-9]{1,10}\.[0-9a-f]{64}', key):
+        return None
+    generation = key.split('.', 1)[0]
+    if hmac.compare_digest(key, game_request_key(generation)):
+        return generation
+    return None
+
+
 def is_primary_admin_account(account):
     if not account or not account.get('is_admin'):
         return False
@@ -68,6 +86,7 @@ def setup(app):
         PERMANENT_SESSION_LIFETIME=timedelta(days=7),
     )
     app.context_processor(lambda: {'csrf_token': csrf_token, 'current_account': g.get('current_account')})
+    app.jinja_env.globals['game_request_key'] = game_request_key
     app.after_request(database.finish_request)
     app.teardown_appcontext(database.close_request)
 
@@ -104,13 +123,22 @@ def setup(app):
         for name in ('USERID', 'user_id'):
             if name in request.values and request.values[name] != user_id:
                 abort(403)
+        native_generation = None
         if request.method == 'POST':
-            # The original SWF does not forward arbitrary CSRF tokens. Browser
-            # writes must instead carry a same-origin Origin or Referer header.
             source = request.headers.get('Origin') or request.headers.get('Referer')
-            from_origin = urlsplit(source or '')
-            expected = urlsplit(os.environ.get('RENDER_EXTERNAL_URL') or request.host_url)
-            if (from_origin.scheme, from_origin.netloc) != (expected.scheme, expected.netloc):
+            if source and source != 'null':
+                try:
+                    from_origin = urlsplit(source)
+                    expected = urlsplit(os.environ.get('RENDER_EXTERNAL_URL') or request.host_url)
+                except ValueError:
+                    abort(403)
+                if (from_origin.scheme, from_origin.netloc) != (expected.scheme, expected.netloc):
+                    abort(403)
+            if 'X-Game-Generation' not in request.headers or not source or source == 'null':
+                native_generation = native_game_generation()
+            # Browser headers protect Ruffle requests. If the Flash plugin
+            # omits them, only this user's signed session-specific key works.
+            if (not source or source == 'null') and native_generation is None:
                 abort(403)
         g.game_transaction = True
         if request.path.endswith('/command.php'):
@@ -119,7 +147,7 @@ def setup(app):
             account = g.current_account  # Refresh after the save lock, including concurrent admin resets.
             if session.get('session_version', 0) != account['session_version']:
                 return {'error': 'session_expired'}, 401
-            generation = request.headers.get('X-Game-Generation', '0')
+            generation = request.headers.get('X-Game-Generation', native_generation or '0')
             if generation != str(account['game_generation']):
                 return {'error': 'game_reset', 'message': 'La partida fue reiniciada. Vuelve a abrir el juego.'}, 409
 

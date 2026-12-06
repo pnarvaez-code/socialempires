@@ -124,6 +124,8 @@ def initialize():
         conn.execute('CREATE INDEX IF NOT EXISTS game_events_user_time ON game_events(user_id, created_epoch)')
         conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS accounts_email_unique ON accounts (email) WHERE email IS NOT NULL')
         conn.execute('CREATE INDEX IF NOT EXISTS auth_attempts_expiry ON auth_attempts (window_start)')
+        from social import initialize as initialize_social
+        initialize_social(conn)
     print('Account and save tables ready.')
 
 

@@ -13,6 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="stylesheet" href="/css/app.css?v=5">
     <link rel="stylesheet" href="/static/game-settings.css?v=4">
+    <link rel="stylesheet" href="/static/game-social.css?v=1">
     <script>
         const override = new URLSearchParams(window.location.search).get('renderer');
         window.RufflePlayer = {config: {
@@ -29,7 +30,8 @@
     <script defer src="/static/game-settings.js?v=5"></script>
     <script defer src="/static/game-viewport.js?v=5"></script>
     <script defer src="/static/game-capture.js?v=4"></script>
-    <script defer src="/static/game-sync.js?v=5"></script>
+    <script defer src="/static/game-social.js?v=1"></script>
+    <script defer src="/static/game-sync.js?v=6"></script>
     <script defer src="{{ RUFFLE_ROOT | default('/static/vendor/ruffle/0.8.0/') }}ruffle.js"></script>
 </head>
 <body class="game-page ruffle-game-page">
@@ -47,6 +49,7 @@
             </form>
         </div>
     </header>
+    {% include 'social_panel.html' %}
     <section class="game-savebar" aria-label="Estado de la partida">
         <div><strong id="save-status" data-state="loading" role="status">Cargando juego…</strong>
             <span id="save-detail">Esperando la conexión con el juego.</span></div>
@@ -127,7 +130,7 @@
                         dynamicUrl: baseUrl + "/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/",
                         skiphash12341: "notnull",
                         fb_sig_user: {{ save_info.userid | tojson }},
-                        user_key: "123456789",
+                        user_key: {{ game_request_key(current_account.game_generation) | tojson }},
                         accessToken: "local-account",
                         language: {{ preferences.language | tojson }},
                         sex: "m",

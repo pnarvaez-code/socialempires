@@ -5,6 +5,8 @@
     <title>Social Empires · Flash Player legado</title>
     <link rel="icon" href="/img/icon.gif"><link rel="stylesheet" href="/css/app.css">
     <link rel="stylesheet" href="/static/flash-layout.css">
+    <link rel="stylesheet" href="/static/game-social.css?v=1">
+    <script defer src="/static/game-social.js?v=1"></script>
 </head>
 <body class="game-page legacy-flash-page">
 {% set static_url = SERVER_URL ~ GAME_ASSET_ROOT %}
@@ -21,7 +23,7 @@
     'dynamicUrl': dynamic_url,
     'skiphash12341': 'notnull',
     'fb_sig_user': save_info.userid,
-    'user_key': '123456789',
+    'user_key': game_request_key(current_account.game_generation),
     'accessToken': 'local-account',
     'language': preferences.language,
     'sex': 'm',
@@ -41,7 +43,10 @@
             <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button type="submit">Cerrar sesión</button></form>
         </div>
     </header>
+    {% include 'social_panel.html' %}
     <p class="legacy-flash-warning">Este modo requiere un navegador aislado con Flash Player habilitado. En navegadores modernos utiliza <a href="/play.html">Ruffle</a>.</p>
+    <p id="flash-save-status" class="game-savebar" role="status" hidden></p>
+    <script src="/static/flash-sync.js?v=1"></script>
     <div id="flash-viewport">
         <div id="flash-toolbar">
             <button type="button" id="flash-fullscreen" aria-pressed="false" hidden>Pantalla completa</button>

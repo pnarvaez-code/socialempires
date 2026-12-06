@@ -70,6 +70,8 @@ from administration import setup as setup_administration
 setup_administration(app)
 from game_settings import setup as setup_game_settings, preferences_for
 setup_game_settings(app)
+from social_transport import setup as setup_social_transport
+setup_social_transport(app)
 
 @app.context_processor
 def public_urls():
@@ -114,6 +116,13 @@ print (" [+] Configuring server routes...")
 def login():
     return account_form()
 
+
+def game_movie(version):
+    if version == 'SocialEmpires0926bsec.swf':
+        return 'SocialEmpires0926bsec-reconnect.swf'
+    return version
+
+
 @app.route("/play.html")
 def play():
 
@@ -126,7 +135,7 @@ def play():
         return redirect("/")
     
     USERID = session['USERID']
-    GAMEVERSION = session['GAMEVERSION']
+    GAMEVERSION = game_movie(session['GAMEVERSION'])
     print("[PLAY] USERID:", USERID)
     print("[PLAY] GAMEVERSION:", GAMEVERSION)
     return render_template("ruffle.html", save_info=save_info(USERID), serverTime=timestamp_now(), friendsInfo=fb_friends_str(USERID), preferences=preferences_for(USERID), version=version_name, GAMEVERSION=GAMEVERSION, SERVERIP=host)
@@ -143,7 +152,7 @@ def ruffle():
         return redirect("/")
     
     USERID = session['USERID']
-    GAMEVERSION = session['GAMEVERSION']
+    GAMEVERSION = game_movie(session['GAMEVERSION'])
     print("[RUFFLE] USERID:", USERID)
     print("[RUFFLE] GAMEVERSION:", GAMEVERSION)
     return render_template("ruffle.html", save_info=save_info(USERID), serverTime=timestamp_now(), friendsInfo=fb_friends_str(USERID), preferences=preferences_for(USERID), version=version_name, GAMEVERSION=GAMEVERSION, SERVERIP=host)
@@ -158,7 +167,7 @@ def legacy_flash():
         return redirect("/")
     return render_template("flash.html", save_info=save_info(USERID), serverTime=timestamp_now(),
                            friendsInfo=fb_friends_str(USERID), preferences=preferences_for(USERID),
-                           version=version_name, GAMEVERSION=session['GAMEVERSION'], SERVERIP=host)
+                           version=version_name, GAMEVERSION=game_movie(session['GAMEVERSION']), SERVERIP=host)
 
 
 @app.route("/new.html")
@@ -362,23 +371,17 @@ def sync_error_track_response():
 
 @app.route("/null")
 def flash_sync_error_response():
-    sp_ref_cat = request.values['sp_ref_cat']
-    reason = "reload"
-
-    if sp_ref_cat == "flash_sync_error":
-        reason = "reload On Sync Error"
-    elif sp_ref_cat == "flash_reload_quest":
-        reason = "reload On End Quest"
-    elif sp_ref_cat == "flash_reload_attack":
-        reason = "reload On End Attack"
-
+    # Older cached clients may still issue this navigation. Replace a reload
+    # loop with a stop page that lets the player decide when to reopen the game.
+    if request.args.get('sp_ref_cat') == 'flash_sync_error':
+        return render_template("game_connection.html"), 503, {'Cache-Control': 'no-store'}
     return redirect("/play.html")
 
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/command.php", methods=['POST'])
 def command_response():
     USERID = session['USERID']
     # Authentication comes from the signed session; unused client metadata is optional.
-    data_str = request.values['data']
+    data_str = request.form.get('data', '')
     if len(data_str) < 65 or data_str[64] != ';':
         abort(400)
     try:
@@ -394,12 +397,16 @@ def command_response():
            for item in data['commands']):
         abort(400)
 
-    # Ruffle retries packets when a response is lost. Apply each packet once.
-    client = request.headers.get('X-Game-Client', '')[:64]
+    # A replay can follow a successful commit whose response was lost. Native
+    # Flash supplies its own client ID in the form instead of a browser header.
+    client = request.headers.get('X-Game-Client') or request.form.get('client_id')
+    packet_number = request.form.get('packet_number', '')
     receipt = None
-    if client:
-        receipt = hashlib.sha256(json.dumps([USERID, g.current_account['game_generation'], client,
-            data['first_number'], data['commands']], sort_keys=True).encode()).hexdigest()
+    if client and re.fullmatch(r'[A-Za-z0-9_.+-]{1,64}', client):
+        key = [USERID, g.current_account['game_generation'], client, data['first_number'], data['commands']]
+        if packet_number.isdigit() and len(packet_number) <= 16:
+            key.append(packet_number)
+        receipt = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
         if database.execute(database.request_connection(), 'SELECT id FROM command_receipts WHERE id=%s', (receipt,)).fetchone():
             return {'result': 'success', 'state': database.save_status(USERID), 'warnings': [], 'sync_cash': False}
     try:
