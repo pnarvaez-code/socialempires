@@ -245,8 +245,13 @@ def do_command(USERID, cmd, args):
             if len(building) < 7:
                 building += [[]]
             building[6] += [int(unit_id)]
-        # Remove unit
+        # Remove unit (fallback a la unidad mas cercana con mismo unit_id si camino)
         unit = find_item(map["items"], unit_x, unit_y, unit_id)
+        if unit is None:
+            uid_int, ux, uy = int(unit_id), int(unit_x), int(unit_y)
+            cands = [it for it in map["items"] if len(it) >= 3 and int(it[0]) == uid_int]
+            if cands:
+                unit = min(cands, key=lambda it: abs(int(it[1]) - ux) + abs(int(it[2]) - uy))
         if unit is not None:
             map["items"].remove(unit)
     
@@ -329,6 +334,11 @@ def do_command(USERID, cmd, args):
         print("Store", str(get_name_from_item_id(item_id)), "from", f"({x},{y})")
         map = save["maps"][town_id]
         item = find_item(map["items"], x, y, item_id)
+        if item is None:
+            ix, iy = int(x), int(y)
+            cands = [it for it in map["items"] if len(it) >= 3 and int(it[0]) == item_id]
+            if cands:
+                item = min(cands, key=lambda it: abs(int(it[1]) - ix) + abs(int(it[2]) - iy))
         if item is not None:
             map["items"].remove(item)
         length = len(save["privateState"]["gifts"])
