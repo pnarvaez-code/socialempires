@@ -417,7 +417,8 @@ def command_response():
                 'message': 'No se pudo guardar esta acción. Sincroniza la partida antes de continuar.'}, 400
     if receipt:
         database.execute(database.request_connection(), 'INSERT INTO command_receipts (id,user_id,created_epoch) VALUES (%s,%s,%s)', (receipt,USERID,time.time_ns()))
-        database.execute(database.request_connection(), 'DELETE FROM command_receipts WHERE user_id=%s AND id NOT IN (SELECT id FROM command_receipts WHERE user_id=%s ORDER BY created_epoch DESC,id DESC LIMIT 200)', (USERID,USERID))
+        if int(time.time_ns()) % 50 == 0:
+            database.execute(database.request_connection(), 'DELETE FROM command_receipts WHERE user_id=%s AND id NOT IN (SELECT id FROM command_receipts WHERE user_id=%s ORDER BY created_epoch DESC,id DESC LIMIT 200)', (USERID,USERID))
     database.mark_command(USERID, len(data['commands']))
     warnings = sorted(g.get('unsupported_commands', set()))
     if warnings:
