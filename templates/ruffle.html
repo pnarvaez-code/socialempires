@@ -147,24 +147,52 @@
                 if (!source) {
                     throw new Error("Ruffle runtime unavailable");
                 }
-                const player = source.createPlayer();
-                window.socialEmpiresPlayer = player;
-                ruffleHost.appendChild(player);
-                player.addEventListener('rufflerendererunavailable', () => showGameError(new Error('GPU_RENDERER_REQUIRED')));
-                player.addEventListener('loadeddata', () => {
-                    const canvas = player.shadowRoot?.querySelector('canvas');
-                    canvas?.addEventListener('webglcontextlost', event => event.preventDefault(), {once: true});
-                });
-                window.gameSync = new GameSyncController(player, {
-                    userId: {{ save_info.userid | tojson }}, csrf: {{ csrf_token() | tojson }},
-                    generation: {{ current_account.game_generation | tojson }}, testCash: {{ (current_account.test_cash != 0) | tojson }},
-                    gamePrefix: '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/'
-                });
-                window.gameSettings = new GameSettingsController(player, {
-                    csrf: {{ csrf_token() | tojson }}, preferences: {{ preferences | tojson }}
-                });
+              const renderers = ['webgpu', 'webgl', 'canvas'];
                 window.gameViewport = new GameViewport(document.getElementById('game-frame'));
-                player.load(playerConfig).catch(showGameError);
+                function tryRenderer(index) {
+                    if (index >= renderers.length) {
+                showGameError(new Error('GPU_RENDERER_REQUIRED'));
+                return;
+            }
+            const renderer = renderers[index];
+            const player = source.createPlayer();
+            let fellBack = false;
+            const fallback = () => {
+                if (fellBack) return;
+                fellBack = true;
+                player.remove();
+                tryRenderer(index + 1);
+            };
+            window.socialEmpiresPlayer = player;
+            ruffleHost.replaceChildren(player);
+            player.addEventListener('rufflerendererunavailable', fallback, {once: true});
+            player.addEventListener('loadeddata', () => {
+                const canvas = player.shadowRoot?.querySelector('canvas');
+                canvas?.addEventListener('webglcontextlost', event => event.preventDefault(), {once: true});
+            });
+            window.gameSync = new GameSyncController(player, {
+                userId: {{ save_info.userid | tojson }}, csrf: {{ csrf_token() | tojson }},
+                generation: {{ current_account.game_generation | tojson }}, testCash: {{ (current_account.test_cash != 0) | tojson }},
+                gamePrefix: '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/'
+            });
+            window.gameSettings = new GameSettingsController(player, {
+                csrf: {{ csrf_token() | tojson }}, preferences: {{ preferences | tojson }}
+            });
+            player.load({
+                ...playerConfig,
+                preferredRenderer: renderer,
+                wmode: renderer === 'canvas' ? 'opaque' : 'direct'
+            }).catch((error) => {
+                if (!fellBack) {
+                    if (index + 1 < renderers.length) {
+                        fallback();
+                    } else {
+                        showGameError(error);
+                    }
+                }
+            });
+        }
+        tryRenderer(0);
             } catch (error) {
                 showGameError(error);
             }
