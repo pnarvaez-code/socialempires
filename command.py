@@ -785,6 +785,40 @@ def do_command(USERID, cmd, args):
             town_id, skin_id = 0, int(args[0])
         save["maps"][town_id]["skin"] = skin_id
 
+    elif cmd == "buy_powerups":
+        print("Soul Mixer powerup", args, flush=True)
+        lvl = int(args[0]) if args else 0
+        costs = [5, 10, 20, 35]
+        if 1 <= lvl <= len(costs):
+            save["playerInfo"]["cash"] = max(0, int(save["playerInfo"].get("cash", 0)) - costs[lvl - 1])
+    elif cmd == "push_queue_unit":
+        unit_id = int(args[3])
+        bq_id = str(args[4]) if len(args) > 4 else f"{args[0]}_{args[1]}_{args[2]}"
+        queues = save.setdefault("privateState", {}).setdefault("buildingQueues", {})
+        queues.setdefault(bq_id, []).append(unit_id)
+        print("Queue push:", bq_id, unit_id, "args=", args, flush=True)
+    elif cmd == "pop_queue_unit":
+        bq_id = str(args[0])
+        x = int(args[1])
+        y = int(args[2])
+        town_id = int(args[3]) if len(args) > 3 and str(args[3]).lstrip("-").isdigit() and 0 <= int(args[3]) < len(save["maps"]) else 0
+        queues = save.setdefault("privateState", {}).setdefault("buildingQueues", {})
+        q = queues.get(bq_id) or []
+        if q:
+            unit_id = int(q.pop(0))
+            save["maps"][town_id]["items"].append([unit_id, x, y, 0, timestamp_now(), 0])
+            print("Queue pop -> saved unit:", unit_id, f"at ({x},{y}) town={town_id}", flush=True)
+        else:
+            print("Queue pop sin cola previa:", bq_id, args, flush=True)
+    elif cmd == "unqueue_unit":
+        bq_id = str(args[0]) if args else ""
+        queues = save.setdefault("privateState", {}).setdefault("buildingQueues", {})
+        q = queues.get(bq_id) or []
+        if q:
+            q.pop()
+        print("Queue unqueue:", bq_id, args, flush=True)
+    elif cmd == "speed_up_queue":
+        print("Queue speed_up:", args, flush=True)
     else:
         g.setdefault('unsupported_commands', set()).add(str(cmd)[:64])
         print(f"Unhandled command '{cmd}'")

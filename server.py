@@ -119,7 +119,7 @@ def login():
 
 def game_movie(version):
     if version == 'SocialEmpires0926bsec.swf':
-        return 'SocialEmpires0926bsec-reconnect.swf'
+        return 'SocialEmpires1.0.14sec-fast.swf'
     return version
 
 
