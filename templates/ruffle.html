@@ -178,11 +178,11 @@
             window.gameSettings = new GameSettingsController(player, {
                 csrf: {{ csrf_token() | tojson }}, preferences: {{ preferences | tojson }}
             });
-            window.RufflePlayer.config.requireGpuRenderer = (renderer !== 'canvas');
+            window.RufflePlayer.config.requireGpuRenderer = false;
             player.load({
                 ...playerConfig,
                 preferredRenderer: renderer,
-                requireGpuRenderer: renderer !== 'canvas',
+                requireGpuRenderer: false,
                 wmode: renderer === 'canvas' ? 'opaque' : 'direct'
             }).catch((error) => {
                 if (!fellBack) {
