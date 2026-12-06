@@ -699,19 +699,10 @@ def do_command(USERID, cmd, args):
         save["privateState"]["gifts"][item_id] += 1
 
     elif cmd == Constant.CMD_ADD_UNIT_WAREHOUSE:
-        print("Add unit warehouse args:", args, flush=True)
-        if len(args) >= 4:
-            a0, a1, a2, a3 = int(args[0]), int(args[1]), int(args[2]), int(args[3])
-            if a3 >= 100:
-                ux, uy, town_id, unit_id = a0, a1, a2, a3
-            elif a0 >= 100:
-                unit_id, ux, uy, town_id = a0, a1, a2, a3
-            else:
-                ux, uy, unit_id, town_id = a0, a1, a2, a3
-        elif len(args) == 3:
-            ux, uy, unit_id, town_id = int(args[0]), int(args[1]), int(args[2]), 0
-        else:
-            return
+        ux = int(args[0])
+        uy = int(args[1])
+        town_id = int(args[2])
+        unit_id = int(args[3])
         map = save["maps"][town_id]
         unit = find_item(map["items"], ux, uy, unit_id)
         if unit is None:
@@ -720,30 +711,44 @@ def do_command(USERID, cmd, args):
                 unit = min(cands, key=lambda it: abs(int(it[1]) - ux) + abs(int(it[2]) - uy))
         if unit is not None:
             map["items"].remove(unit)
-        wh = map.setdefault("warehousedUnits", [])
-        wh.append(int(unit_id))
+        map.setdefault("warehouseAditionalCapacity", 0)
+        map.setdefault("warehouseAditionalCapacitySingle", 0)
+        wh = map.get("warehousedUnits")
+        if not isinstance(wh, dict):
+            new_wh = {}
+            if isinstance(wh, list):
+                for uid_val in wh:
+                    k = str(int(uid_val))
+                    new_wh[k] = new_wh.get(k, 0) + 1
+            wh = new_wh
+            map["warehousedUnits"] = wh
+        k = str(unit_id)
+        wh[k] = int(wh.get(k, 0)) + 1
 
     elif cmd == Constant.CMD_PLACE_WAREHOUSED_ITEM:
-        print("Place warehoused item args:", args, flush=True)
-        if len(args) >= 4:
-            a0, a1, a2, a3 = int(args[0]), int(args[1]), int(args[2]), int(args[3])
-            if a0 >= 100:
-                unit_id, ux, uy, town_id = a0, a1, a2, a3
-            elif a3 >= 100:
-                ux, uy, town_id, unit_id = a0, a1, a2, a3
-            else:
-                ux, uy, unit_id, town_id = a0, a1, a2, a3
-        elif len(args) == 3:
-            unit_id, ux, uy, town_id = int(args[0]), int(args[1]), int(args[2]), 0
-        else:
-            return
+        unit_id = int(args[0])
+        ux = int(args[1])
+        uy = int(args[2])
+        orientation = int(args[3]) if len(args) > 3 else 0
+        town_id = int(args[4]) if len(args) > 4 else 0
         map = save["maps"][town_id]
-        wh = map.setdefault("warehousedUnits", [])
-        for idx, val in enumerate(wh):
-            if int(val) == unit_id:
-                wh.pop(idx)
-                break
-        map["items"].append([unit_id, ux, uy, 0, timestamp_now(), 0])
+        wh = map.get("warehousedUnits")
+        if not isinstance(wh, dict):
+            new_wh = {}
+            if isinstance(wh, list):
+                for uid_val in wh:
+                    k = str(int(uid_val))
+                    new_wh[k] = new_wh.get(k, 0) + 1
+            wh = new_wh
+            map["warehousedUnits"] = wh
+        k = str(unit_id)
+        if k in wh:
+            rem = int(wh[k]) - 1
+            if rem > 0:
+                wh[k] = rem
+            else:
+                del wh[k]
+        map["items"].append([unit_id, ux, uy, orientation, timestamp_now(), 0])
 
     elif cmd == Constant.CMD_BUY_WAREHOUSE_CAPACITY:
         town_id = int(args[0]) if args else 0
@@ -760,7 +765,7 @@ def do_command(USERID, cmd, args):
 
     elif cmd == Constant.CMD_RESET_WAREHOUSE:
         town_id = int(args[0]) if args else 0
-        save["maps"][town_id]["warehousedUnits"] = []
+        save["maps"][town_id]["warehousedUnits"] = {}
 
     elif cmd == Constant.CMD_UNLOCK_SKIN:
         skin_id = int(args[0])
