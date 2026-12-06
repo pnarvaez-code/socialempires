@@ -445,8 +445,12 @@ if __name__ == '__main__':
 from social_api import social_bp
 app.register_blueprint(social_bp)
 
+from werkzeug.exceptions import HTTPException
+
 @app.errorhandler(Exception)
 def handle_unexpected_server_error(exc):
+    if isinstance(exc, HTTPException):
+        return exc
     if (request.path or "").endswith(".php"):
         return jsonify({"result": "retry", "error": "server_busy"}), 503
     return jsonify({"ok": False, "error": "internal_error"}), 500
