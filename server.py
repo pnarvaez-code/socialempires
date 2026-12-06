@@ -446,3 +446,6 @@ if __name__ == '__main__':
     sys.modules.setdefault('server', sys.modules[__name__])
     bootstrap_admin()
     app.run(host=host, port=port, debug=False)
+
+from social_api import social_bp
+app.register_blueprint(social_bp)
