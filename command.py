@@ -678,6 +678,108 @@ def do_command(USERID, cmd, args):
         collectible_id = args[1]
         # TODO 
 
+    elif cmd == Constant.CMD_STORE_ITEM_FROMBUG:
+        x = args[0]
+        y = args[1]
+        town_id = int(args[2])
+        item_id = int(args[3])
+        print("Store (frombug)", str(get_name_from_item_id(item_id)), "from", f"({x},{y})", flush=True)
+        map = save["maps"][town_id]
+        item = find_item(map["items"], x, y, item_id)
+        if item is None:
+            ix, iy = int(x), int(y)
+            cands = [it for it in map["items"] if len(it) >= 3 and int(it[0]) == item_id]
+            if cands:
+                item = min(cands, key=lambda it: abs(int(it[1]) - ix) + abs(int(it[2]) - iy))
+        if item is not None:
+            map["items"].remove(item)
+        length = len(save["privateState"]["gifts"])
+        if length <= item_id:
+            save["privateState"]["gifts"].extend([0] * (item_id - length + 1))
+        save["privateState"]["gifts"][item_id] += 1
+
+    elif cmd == Constant.CMD_ADD_UNIT_WAREHOUSE:
+        print("Add unit warehouse args:", args, flush=True)
+        if len(args) >= 4:
+            a0, a1, a2, a3 = int(args[0]), int(args[1]), int(args[2]), int(args[3])
+            if a3 >= 100:
+                ux, uy, town_id, unit_id = a0, a1, a2, a3
+            elif a0 >= 100:
+                unit_id, ux, uy, town_id = a0, a1, a2, a3
+            else:
+                ux, uy, unit_id, town_id = a0, a1, a2, a3
+        elif len(args) == 3:
+            ux, uy, unit_id, town_id = int(args[0]), int(args[1]), int(args[2]), 0
+        else:
+            return
+        map = save["maps"][town_id]
+        unit = find_item(map["items"], ux, uy, unit_id)
+        if unit is None:
+            cands = [it for it in map["items"] if len(it) >= 3 and int(it[0]) == unit_id]
+            if cands:
+                unit = min(cands, key=lambda it: abs(int(it[1]) - ux) + abs(int(it[2]) - uy))
+        if unit is not None:
+            map["items"].remove(unit)
+        wh = map.setdefault("warehousedUnits", [])
+        wh.append(int(unit_id))
+
+    elif cmd == Constant.CMD_PLACE_WAREHOUSED_ITEM:
+        print("Place warehoused item args:", args, flush=True)
+        if len(args) >= 4:
+            a0, a1, a2, a3 = int(args[0]), int(args[1]), int(args[2]), int(args[3])
+            if a0 >= 100:
+                unit_id, ux, uy, town_id = a0, a1, a2, a3
+            elif a3 >= 100:
+                ux, uy, town_id, unit_id = a0, a1, a2, a3
+            else:
+                ux, uy, unit_id, town_id = a0, a1, a2, a3
+        elif len(args) == 3:
+            unit_id, ux, uy, town_id = int(args[0]), int(args[1]), int(args[2]), 0
+        else:
+            return
+        map = save["maps"][town_id]
+        wh = map.setdefault("warehousedUnits", [])
+        for idx, val in enumerate(wh):
+            if int(val) == unit_id:
+                wh.pop(idx)
+                break
+        map["items"].append([unit_id, ux, uy, 0, timestamp_now(), 0])
+
+    elif cmd == Constant.CMD_BUY_WAREHOUSE_CAPACITY:
+        town_id = int(args[0]) if args else 0
+        map = save["maps"][town_id]
+        map["warehouseAditionalCapacity"] = int(map.get("warehouseAditionalCapacity", 0)) + 50
+        save["playerInfo"]["cash"] = max(int(save["playerInfo"]["cash"]) - 50, 0)
+
+    elif cmd == Constant.CMD_BUY_WAREHOUSE_CAPACITY_NEW:
+        town_id = int(args[0]) if args else 0
+        qty = int(args[1]) if len(args) > 1 else 1
+        map = save["maps"][town_id]
+        map["warehouseAditionalCapacitySingle"] = int(map.get("warehouseAditionalCapacitySingle", 0)) + qty
+        save["playerInfo"]["cash"] = max(int(save["playerInfo"]["cash"]) - (2 * qty), 0)
+
+    elif cmd == Constant.CMD_RESET_WAREHOUSE:
+        town_id = int(args[0]) if args else 0
+        save["maps"][town_id]["warehousedUnits"] = []
+
+    elif cmd == Constant.CMD_UNLOCK_SKIN:
+        skin_id = int(args[0])
+        us = save["privateState"].setdefault("unlockedSkins", {})
+        if isinstance(us, list):
+            while len(us) <= skin_id:
+                us.append(False)
+            us[skin_id] = True
+        else:
+            us[str(skin_id)] = True
+        save["playerInfo"]["cash"] = max(int(save["playerInfo"]["cash"]) - 20, 0)
+
+    elif cmd == Constant.CMD_SET_SKIN:
+        if len(args) >= 2:
+            town_id, skin_id = int(args[0]), int(args[1])
+        else:
+            town_id, skin_id = 0, int(args[0])
+        save["maps"][town_id]["skin"] = skin_id
+
     else:
         g.setdefault('unsupported_commands', set()).add(str(cmd)[:64])
         print(f"Unhandled command '{cmd}'")
