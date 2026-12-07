@@ -16,13 +16,15 @@
     <link rel="stylesheet" href="/static/game-social.css?v=1">
     <script>
         const override = new URLSearchParams(window.location.search).get('renderer');
-        const _isAndroidHead = /Android/i.test(navigator.userAgent);
+        const _uaHead = navigator.userAgent || "";
+        const _isAndroidHead = /Android/i.test(_uaHead);
+        const _isIOSHead = /iPhone|iPad|iPod/i.test(_uaHead);
         window.RufflePlayer = {config: {
             publicPath: {{ RUFFLE_ROOT | default('/static/vendor/ruffle/0.8.0/') | tojson }},
             polyfills: false,
             allowFullscreen: true,
             preferredRenderer: override === 'webgl' || override === 'webgpu' || override === 'canvas'
-                ? override : (_isAndroidHead ? 'webgl' : (window.isSecureContext && navigator.gpu ? 'webgpu' : 'webgl')),
+                ? override : ((_isAndroidHead || _isIOSHead) ? 'webgl' : (window.isSecureContext && navigator.gpu ? 'webgpu' : 'webgl')),
             requireGpuRenderer: false,
             maxDevicePixelRatio: 1,
             logLevel: 'error'
@@ -112,10 +114,12 @@
                 const staticUrl = baseUrl + {{ GAME_ASSET_ROOT | default('/default01.static.socialpointgames.com/static/socialempires/') | tojson }};
                 const gameVersion = {{ GAMEVERSION | tojson }};
                 const ruffleHost = document.getElementById("ruffle");
-                const isAndroidBrowser = /Android/i.test(navigator.userAgent);
-                const isMobileBrowser = isAndroidBrowser || window.matchMedia?.('(pointer: coarse)').matches || /iPhone|iPad|iPod/i.test(navigator.userAgent);
+                const uaNow = navigator.userAgent || "";
+                const isAndroidBrowser = /Android/i.test(uaNow);
+                const isIOSBrowser = /iPhone|iPad|iPod/i.test(uaNow);
+                const isMobileBrowser = isAndroidBrowser || isIOSBrowser || window.matchMedia?.('(pointer: coarse)').matches;
                 const prefQuality = {{ preferences.quality | tojson }};
-                if (isAndroidBrowser) {
+                if (isAndroidBrowser || isIOSBrowser) {
                     ['weather-layer', 'night-layer', 'snow-layer'].forEach(id => document.getElementById(id)?.remove());
                 }
                 const playerConfig = {
@@ -123,7 +127,7 @@
                     backgroundColor: "#10251b",
                     allowFullscreen: true,
                     quality: (isMobileBrowser || prefQuality === "high") ? "low" : prefQuality,
-                    frameRate: isAndroidBrowser ? 24 : (isMobileBrowser ? 15 : 30),
+                    frameRate: isAndroidBrowser ? 24 : (isIOSBrowser ? 24 : (isMobileBrowser ? 15 : 30)),
                     backgroundExecutionMode: "mainThread",
                     urlRewriteRules: [[/^https?:\/\/graph\.facebook\.com\/[^/?]+\/picture(?:\?.*)?$/, baseUrl + "/img/profile/1025.png"]],
                     allowScriptAccess: true,
@@ -155,7 +159,7 @@
                 if (!source) {
                     throw new Error("Ruffle runtime unavailable");
                 }
-              const renderers = isAndroidBrowser ? ['webgl', 'canvas', 'webgpu'] : ['webgpu', 'webgl', 'canvas'];
+              const renderers = (isAndroidBrowser || isIOSBrowser) ? ['webgl', 'canvas', 'webgpu'] : ['webgl', 'webgpu', 'canvas'];
                 window.gameViewport = new GameViewport(document.getElementById('game-frame'));
                 function tryRenderer(index) {
                     if (index >= renderers.length) {
