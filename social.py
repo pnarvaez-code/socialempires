@@ -19,6 +19,16 @@ class SocialError(Exception):
 
 
 def initialize(conn):
+    # Limpiar esquema legado de friendships/attacks si no tiene user_id
+    try:
+        conn.execute('SELECT user_id FROM friendships LIMIT 1')
+    except Exception:
+        try:
+            conn.execute('DROP TABLE IF EXISTS friendships')
+            conn.execute('DROP TABLE IF EXISTS attacks')
+        except Exception:
+            pass
+
     conn.execute('''CREATE TABLE IF NOT EXISTS friend_requests (
         id TEXT PRIMARY KEY, sender_id TEXT NOT NULL REFERENCES accounts(user_id),
         receiver_id TEXT NOT NULL REFERENCES accounts(user_id), status TEXT NOT NULL,
