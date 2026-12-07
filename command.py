@@ -1163,6 +1163,48 @@ def do_command(USERID, cmd, args):
         if cmd == 'begin_attack_new':
             save['privateState']['activeAttack'] = {'victim_id': str(args[0]) if args else '', 'map': 0, 'time': timestamp_now()}
         print('PvP cmd:', cmd, args, flush=True)
+    elif cmd in (Constant.CMD_DARTS_RESET, Constant.CMD_DARTS_NEW_FREE, Constant.CMD_DARTS_SHOOT_BALLOON):
+        priv = save.setdefault("privateState", {})
+        darts_state = priv.setdefault("dartsState", {"shots": 0, "resets": 0, "board_seed": priv.get("dartsRandomSeed", 1)})
+        darts_state["shots"] = int(darts_state.get("shots", 0))
+        darts_state["resets"] = int(darts_state.get("resets", 0))
+        new_seed = random.randint(1, 2**16 - 1)
+        priv["dartsRandomSeed"] = new_seed
+        darts_state["board_seed"] = new_seed
+        darts_state["updated_at"] = timestamp_now()
+
+        if cmd == Constant.CMD_DARTS_RESET:
+            is_free = any(str(a).lower() in ("0", "free", "true") for a in (args or []))
+            cost_cash = 0 if is_free else int(getattr(Constant, "DART_COST_CASH", 20))
+            if cost_cash > 0 and isinstance(save.get("playerInfo"), dict):
+                cur_cash = int(save["playerInfo"].get("cash", 0))
+                if cur_cash >= cost_cash:
+                    save["playerInfo"]["cash"] = cur_cash - cost_cash
+            darts_state["shots"] = 0
+            darts_state["resets"] += 1
+        elif cmd == Constant.CMD_DARTS_NEW_FREE:
+            darts_state["shots"] = 0
+        elif cmd == Constant.CMD_DARTS_SHOOT_BALLOON:
+            darts_state["shots"] += 1
+            reward_pool = [555, 554, 534, 533, 550, 557, 535, 556]
+            unit_id = reward_pool[(darts_state["shots"] + new_seed) % len(reward_pool)]
+            town_id = 0
+            if save.get("maps"):
+                m = save["maps"][town_id]
+                wh = m.get("warehousedUnits")
+                if not isinstance(wh, dict):
+                    new_wh = {}
+                    if isinstance(wh, list):
+                        for uid_val in wh:
+                            k = str(int(uid_val))
+                            new_wh[k] = new_wh.get(k, 0) + 1
+                    wh = new_wh
+                    m["warehousedUnits"] = wh
+                k = str(unit_id)
+                wh[k] = int(wh.get(k, 0)) + 1
+            darts_state["last_reward_unit"] = unit_id
+
+        print("Darts cmd:", cmd, "args=", args, "seed=", new_seed, "state=", darts_state, flush=True)
     else:
         g.setdefault('unsupported_commands', set()).add(str(cmd)[:64])
         print(f"Unhandled command '{cmd}' args={args}", flush=True)
