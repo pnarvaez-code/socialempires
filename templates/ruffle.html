@@ -111,13 +111,15 @@
                 const staticUrl = baseUrl + {{ GAME_ASSET_ROOT | default('/default01.static.socialpointgames.com/static/socialempires/') | tojson }};
                 const gameVersion = {{ GAMEVERSION | tojson }};
                 const ruffleHost = document.getElementById("ruffle");
-                const isMobileBrowser = window.matchMedia?.('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+                const isAndroidBrowser = /Android/i.test(navigator.userAgent);
+                const isMobileBrowser = isAndroidBrowser || window.matchMedia?.('(pointer: coarse)').matches || /iPhone|iPad|iPod/i.test(navigator.userAgent);
+                const prefQuality = {{ preferences.quality | tojson }};
                 const playerConfig = {
                     url: staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion + "?v=uc1"),
                     backgroundColor: "#10251b",
                     allowFullscreen: true,
-                    quality: (isMobileBrowser || {{ preferences.quality | tojson }} === "high") ? "low" : {{ preferences.quality | tojson }},
-                    frameRate: isMobileBrowser ? 15 : 30,
+                    quality: isAndroidBrowser ? (prefQuality === "high" ? "medium" : prefQuality) : ((isMobileBrowser || prefQuality === "high") ? "low" : prefQuality),
+                    frameRate: isAndroidBrowser ? 30 : (isMobileBrowser ? 15 : 30),
                     backgroundExecutionMode: "mainThread",
                     urlRewriteRules: [[/^https?:\/\/graph\.facebook\.com\/[^/?]+\/picture(?:\?.*)?$/, baseUrl + "/img/profile/1025.png"]],
                     allowScriptAccess: true,
@@ -149,7 +151,7 @@
                 if (!source) {
                     throw new Error("Ruffle runtime unavailable");
                 }
-              const renderers = ['webgpu', 'webgl', 'canvas'];
+              const renderers = isAndroidBrowser ? ['webgl', 'canvas', 'webgpu'] : ['webgpu', 'webgl', 'canvas'];
                 window.gameViewport = new GameViewport(document.getElementById('game-frame'));
                 function tryRenderer(index) {
                     if (index >= renderers.length) {
