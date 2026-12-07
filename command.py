@@ -29,16 +29,85 @@ def get_strategy_type(id):
         return "Aggressive"
     return "Unknown Strategy"
 
-def find_item(items, x, y, item_id=None):
-    """Match a map item; Flash sends numbers as strings in some client versions."""
+def _to_int(val):
+    return int(round(float(val)))
+
+def find_item(items, x, y, item_id=None, max_dist=0):
+    """Match a map item; tolerates strings, floats, and small movement drift."""
+    try:
+        tx, ty = _to_int(x), _to_int(y)
+        tid = _to_int(item_id) if item_id is not None else None
+    except (TypeError, ValueError):
+        return None
+    best = None
+    best_dist = None
     for item in items:
         try:
-            if (int(item[1]) == int(x) and int(item[2]) == int(y)
-                    and (item_id is None or int(item[0]) == int(item_id))):
-                return item
+            iid = _to_int(item[0])
+            ix, iy = _to_int(item[1]), _to_int(item[2])
         except (TypeError, ValueError, IndexError):
             continue
-    return None
+        if tid is not None and iid != tid:
+            continue
+        dist = abs(ix - tx) + abs(iy - ty)
+        if dist == 0:
+            return item
+        if max_dist > 0 and dist <= max_dist and (best_dist is None or dist < best_dist):
+            best = item
+            best_dist = dist
+    return best
+
+def _sync_map_units_from_client(save, town_id, items_data):
+    if not isinstance(items_data, list):
+        return
+    m = save["maps"][town_id]
+    cur_items = m.get("items", [])
+    existing_keys = set()
+    for it in cur_items:
+        if len(it) >= 3:
+            try:
+                existing_keys.add((_to_int(it[0]), _to_int(it[1]), _to_int(it[2])))
+            except Exception:
+                pass
+    ts_now = timestamp_now()
+    for entry in items_data:
+        try:
+            if isinstance(entry, dict):
+                uid = _to_int(entry.get("id", entry.get("item_id")))
+                ux = _to_int(entry.get("x", entry.get("pos_x")))
+                uy = _to_int(entry.get("y", entry.get("pos_y")))
+                utype = str(entry.get("type", "u"))
+            elif isinstance(entry, (list, tuple)) and len(entry) >= 3:
+                uid = _to_int(entry[0])
+                ux = _to_int(entry[1])
+                uy = _to_int(entry[2])
+                utype = str(entry[3]) if len(entry) > 3 else "u"
+            else:
+                continue
+        except Exception:
+            continue
+        if utype != "u" and uid < 500:
+            continue
+        matched = find_item(cur_items, ux, uy, uid, max_dist=35)
+        if matched is None:
+            cands = [it for it in cur_items if len(it) >= 3 and _to_int(it[0]) == uid]
+            if len(cands) == 1:
+                matched = cands[0]
+        if matched is not None:
+            matched[1] = ux
+            matched[2] = uy
+        elif (uid, ux, uy) not in existing_keys:
+            cur_items.append([uid, ux, uy, 0, ts_now, 0])
+            existing_keys.add((uid, ux, uy))
+        for it in cur_items:
+            if len(it) >= 7 and isinstance(it[6], list):
+                for idx_u in range(len(it[6]) - 1, -1, -1):
+                    try:
+                        if _to_int(it[6][idx_u]) == uid:
+                            it[6].pop(idx_u)
+                            break
+                    except Exception:
+                        pass
 
 def command(USERID, data):
     timestamp = data["ts"]
@@ -65,6 +134,11 @@ def do_command(USERID, cmd, args):
 
     if cmd == Constant.CMD_GAME_STATUS:
         print(*args)
+        for arg in args:
+            if isinstance(arg, dict):
+                for k in ("items", "units", "map_items"):
+                    if isinstance(arg.get(k), list):
+                        _sync_map_units_from_client(save, 0, arg[k])
 
     elif cmd == Constant.CMD_BUY:
         id = args[0]
@@ -105,6 +179,25 @@ def do_command(USERID, cmd, args):
             gifts.extend([0] * (unit_id - len(gifts) + 1))
         gifts[unit_id] += 1
         save['playerInfo']['cash'] = max(0, save['playerInfo']['cash'] - price)
+        bu = save['privateState'].setdefault('boughtUnits', [])
+        if isinstance(bu, list) and unit_id not in bu:
+            bu.append(unit_id)
+
+    elif cmd == Constant.CMD_UNIT_COLLECTION_COMPLETED:
+        cat_id = int(args[0])
+        cc = save['privateState'].setdefault('unitCollectionsCompleted', [])
+        if not isinstance(cc, list):
+            cc = []
+            save['privateState']['unitCollectionsCompleted'] = cc
+        if cat_id not in cc:
+            cc.append(cat_id)
+            save['playerInfo']['cash'] = int(save['playerInfo'].get('cash', 0)) + 1
+
+    elif cmd == Constant.CMD_UNIT_COLLECTION_REMOVE:
+        cat_id = int(args[0])
+        cc = save['privateState'].get('unitCollectionsCompleted', [])
+        if isinstance(cc, list) and cat_id in cc:
+            cc.remove(cat_id)
 
     elif cmd == Constant.CMD_BUY_OFFER_PACK:
         # Flash places the awarded building in the store immediately, then
@@ -147,26 +240,20 @@ def do_command(USERID, cmd, args):
             save["privateState"]["dragonNestActive"] = 1 
     
     elif cmd == Constant.CMD_MOVE:
-        ix, iy, id = (int(args[0]), int(args[1]), int(args[2]))
-        newx, newy = (int(args[3]), int(args[4]))
+        ix, iy, id = (_to_int(args[0]), _to_int(args[1]), _to_int(args[2]))
+        newx, newy = (_to_int(args[3]), _to_int(args[4]))
         frame = args[5]
         town_id = int(args[6])
         reason = args[7] # "Unitat", "moveTo", "colisio", "MouseUsed"
         print("Move", str(get_name_from_item_id(id)), "from", f"({ix},{iy})", "to", f"({newx},{newy})")
         map = save["maps"][town_id]
-        for item in map["items"]:
-            # Flash has sent these values as both strings and numbers across
-            # client versions. Compare normalized values so an outside unit
-            # is not silently left at its old position on reload.
-            try:
-                matches = int(item[0]) == id and int(item[1]) == ix and int(item[2]) == iy
-            except (TypeError, ValueError):
-                matches = False
-            if matches:
-                item[0] = id
-                item[1] = newx
-                item[2] = newy
-                break
+        target = find_item(map["items"], ix, iy, id, max_dist=20)
+        if target is None and str(reason) == "MouseUsed":
+            target = find_item(map["items"], ix, iy, id, max_dist=60)
+        if target is not None:
+            target[0] = id
+            target[1] = newx
+            target[2] = newy
     
     elif cmd == Constant.CMD_COLLECT:
         x = args[0]
@@ -190,7 +277,7 @@ def do_command(USERID, cmd, args):
         reason = args[5]
         print("Remove", str(get_name_from_item_id(id)), "from", f"({x},{y}). Reason: {reason}")
         map = save["maps"][town_id]
-        item = find_item(map["items"], x, y, id)
+        item = find_item(map["items"], x, y, id, max_dist=40 if str(reason) == "KILL" else 2)
         if item is not None:
             map["items"].remove(item)
         if not bool_dont_modify_resources:
@@ -208,7 +295,7 @@ def do_command(USERID, cmd, args):
         type = args[4]
         print("Kill", str(get_name_from_item_id(id)), "from", f"({x},{y}).")
         map = save["maps"][town_id]
-        item = find_item(map["items"], x, y, id)
+        item = find_item(map["items"], x, y, id, max_dist=40)
         if item is not None:
             apply_collect_xp(map, id)
             map["items"].remove(item)
@@ -256,27 +343,31 @@ def do_command(USERID, cmd, args):
             map["items"].remove(unit)
     
     elif cmd == Constant.CMD_POP_UNIT:
-        b_x = args[0]
-        b_y = args[1]
-        town_id = args[2]
-        unit_id = args[3]
-        place_popped_unit = len(args) > 4
+        b_x = _to_int(args[0])
+        b_y = _to_int(args[1])
+        town_id = int(args[2])
+        unit_id = _to_int(args[3])
+        place_popped_unit = len(args) > 5
         if place_popped_unit:
-            unit_x = args[4]
-            unit_y = args[5]
-            unit_frame = args[6] # unknown use
+            unit_x = _to_int(args[4])
+            unit_y = _to_int(args[5])
+            unit_frame = args[6] if len(args) > 6 else 0
         print("Pop", str(get_name_from_item_id(unit_id)), "from", f"({b_x},{b_y}).")
         map = save["maps"][town_id]
-        # Remove unit from building
-        building = find_item(map["items"], b_x, b_y)
-        if building is not None and len(building) >= 7:
-            building[6].remove(int(unit_id))
+        building = find_item(map["items"], b_x, b_y, max_dist=15)
+        if building is None:
+            for it in map["items"]:
+                if len(it) >= 7 and isinstance(it[6], list) and any(_to_int(u) == unit_id for u in it[6]):
+                    building = it
+                    break
+        if building is not None and len(building) >= 7 and isinstance(building[6], list):
+            for idx_u, u in enumerate(building[6]):
+                if _to_int(u) == unit_id:
+                    building[6].pop(idx_u)
+                    break
         if place_popped_unit:
-            # Spawn unit outside
             collected_at_timestamp = timestamp_now()
-            level = 0 # TODO 
-            orientation = 0
-            map["items"] += [[unit_id, unit_x, unit_y, orientation, collected_at_timestamp, level]]
+            map["items"].append([unit_id, unit_x, unit_y, 0, collected_at_timestamp, 0])
     
     elif cmd == Constant.CMD_RT_LEVEL_UP:
         new_level = args[0]
@@ -708,9 +799,90 @@ def do_command(USERID, cmd, args):
         print(f"Ended quest {quest_id}.")
 
     elif cmd == Constant.CMD_ADD_COLLECTABLE:
-        collection_id = args[0]
-        collectible_id = args[1]
-        # TODO 
+        collection_id = str(int(args[0]))
+        collectible_id = int(args[1])
+        cols = save["privateState"].setdefault("collections", {})
+        if not isinstance(cols, dict):
+            cols = {}
+            save["privateState"]["collections"] = cols
+        arr = cols.setdefault(collection_id, [0, 0, 0, 0, 0])
+        if 0 <= collectible_id < len(arr):
+            arr[collectible_id] = int(arr[collectible_id]) + 1
+
+    elif cmd == Constant.CMD_BUY_MANA:
+        town_id = int(args[0])
+        use_cash = int(args[1]) if len(args) > 1 else 0
+        gl = get_game_config().get("globals", {})
+        mana_amt = int(gl.get("MANA_PER_PURCHASE", 5))
+        if use_cash == 1:
+            cost = int(gl.get("COST_MANA_CASH", 1))
+            if save["playerInfo"].get("cash", 0) >= cost:
+                save["playerInfo"]["cash"] -= cost
+                save["privateState"]["mana"] = int(save["privateState"].get("mana", 0)) + mana_amt
+        else:
+            cost = int(gl.get("COST_MANA_GOLD", 20000))
+            if save["maps"][town_id].get("coins", 0) >= cost:
+                save["maps"][town_id]["coins"] -= cost
+                save["privateState"]["mana"] = int(save["privateState"].get("mana", 0)) + mana_amt
+
+    elif cmd == Constant.CMD_BUY_MAGIC:
+        spell_id = int(args[0])
+        town_id = int(args[1])
+        use_cash = int(args[2]) if len(args) > 2 else 0
+        magics_cfg = get_game_config().get("magics", [])
+        spell = next((m for m in magics_cfg if int(m.get("id", -1)) == spell_id), None)
+        if spell is not None:
+            paid = False
+            if use_cash == 1:
+                cost = int(spell.get("cash", 0))
+                if save["playerInfo"].get("cash", 0) >= cost:
+                    save["playerInfo"]["cash"] -= cost
+                    paid = True
+            else:
+                cost = int(spell.get("gold", 0))
+                if save["maps"][town_id].get("coins", 0) >= cost:
+                    save["maps"][town_id]["coins"] -= cost
+                    paid = True
+            if paid:
+                magics = save["privateState"].setdefault("magics", {})
+                if not isinstance(magics, dict):
+                    magics = {}
+                    save["privateState"]["magics"] = magics
+                sk = str(spell_id)
+                magics[sk] = int(magics.get(sk, 0)) + 1
+
+    elif cmd == Constant.CMD_USE_MAGIC:
+        spell_id = int(args[0])
+        magics_cfg = get_game_config().get("magics", [])
+        spell = next((m for m in magics_cfg if int(m.get("id", -1)) == spell_id), None)
+        mana_cost = int(spell.get("mana", 0)) if spell is not None else 0
+        cur_mana = int(save["privateState"].get("mana", 0))
+        save["privateState"]["mana"] = max(0, cur_mana - mana_cost)
+
+    elif cmd == Constant.CMD_FINISH_COLLECTION:
+        col_id = int(args[0])
+        is_buy = int(args[1]) if len(args) > 1 else 0
+        if is_buy == 1:
+            cost_cash = int(args[2]) if len(args) > 2 else 5
+            if save["playerInfo"].get("cash", 0) >= cost_cash:
+                save["playerInfo"]["cash"] -= cost_cash
+        else:
+            cols = save["privateState"].setdefault("collections", {})
+            if isinstance(cols, dict) and str(col_id) in cols:
+                cols[str(col_id)] = [max(0, int(x) - 1) for x in cols[str(col_id)]]
+        cc = save["privateState"].setdefault("collectionsCompleted", [])
+        if not isinstance(cc, list):
+            cc = []
+            save["privateState"]["collectionsCompleted"] = cc
+        pass  # colecciones repetibles sin bloqueo
+        rewards = get_game_config().get("globals", {}).get("COLLECTION_REWARDS", [])
+        if 0 <= col_id < len(rewards):
+            reward_id = int(rewards[col_id])
+            if reward_id > 0:
+                gifts = save["privateState"].setdefault("gifts", [])
+                if len(gifts) <= reward_id:
+                    gifts.extend([0] * (reward_id - len(gifts) + 1))
+                gifts[reward_id] += 1
 
     elif cmd == Constant.CMD_STORE_ITEM_FROMBUG:
         x = args[0]
