@@ -5,7 +5,7 @@
         "name": "Emperor",
         "pic": "",
         "cash": 0,
-        "completed_tutorial": 1,
+        "completed_tutorial": 0,
         "default_map": 0,
         "map_names": [
             "My Empire"
@@ -17,7 +17,7 @@
         "sp_ref_uid": 1000,
         "sp_ref_cat_install": "ts",
         "last_logged_in": -1,
-        "tutorial_step": 45
+        "tutorial_step": 0
     },
     "maps": [
         {

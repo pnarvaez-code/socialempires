@@ -117,8 +117,15 @@ def login():
     return account_form()
 
 
-def game_movie(version):
+def game_movie(version, user_id=None):
     if version == 'SocialEmpires0926bsec.swf':
+        if user_id:
+            try:
+                sv = player_session(user_id)
+                if sv and int(sv.get('playerInfo', {}).get('completed_tutorial', 0) or 0) == 0:
+                    return 'SocialEmpires0926bsec-reconnect.swf'
+            except Exception:
+                pass
         return 'SocialEmpires1.0.14sec-fast.swf'
     return version
 
@@ -135,7 +142,7 @@ def play():
         return redirect("/")
     
     USERID = session['USERID']
-    GAMEVERSION = game_movie(session['GAMEVERSION'])
+    GAMEVERSION = game_movie(session['GAMEVERSION'], USERID)
     print("[PLAY] USERID:", USERID)
     print("[PLAY] GAMEVERSION:", GAMEVERSION)
     return render_template("ruffle.html", save_info=save_info(USERID), serverTime=timestamp_now(), friendsInfo=fb_friends_str(USERID), preferences=preferences_for(USERID), version=version_name, GAMEVERSION=GAMEVERSION, SERVERIP=host)
@@ -152,7 +159,7 @@ def ruffle():
         return redirect("/")
     
     USERID = session['USERID']
-    GAMEVERSION = game_movie(session['GAMEVERSION'])
+    GAMEVERSION = game_movie(session['GAMEVERSION'], USERID)
     print("[RUFFLE] USERID:", USERID)
     print("[RUFFLE] GAMEVERSION:", GAMEVERSION)
     return render_template("ruffle.html", save_info=save_info(USERID), serverTime=timestamp_now(), friendsInfo=fb_friends_str(USERID), preferences=preferences_for(USERID), version=version_name, GAMEVERSION=GAMEVERSION, SERVERIP=host)
@@ -167,7 +174,7 @@ def legacy_flash():
         return redirect("/")
     return render_template("flash.html", save_info=save_info(USERID), serverTime=timestamp_now(),
                            friendsInfo=fb_friends_str(USERID), preferences=preferences_for(USERID),
-                           version=version_name, GAMEVERSION=game_movie(session['GAMEVERSION']), SERVERIP=host)
+                           version=version_name, GAMEVERSION=game_movie(session['GAMEVERSION'], USERID), SERVERIP=host)
 
 
 @app.route("/new.html")
@@ -238,7 +245,7 @@ def game_asset(path, revision=None):
             import tempfile
             temporary = None
             try:
-                with urllib.request.urlopen(url, timeout=3) as source:
+                with urllib.request.urlopen(url, timeout=0.5) as source:
                     with tempfile.NamedTemporaryFile(dir=os.path.dirname(cached), delete=False) as target:
                         temporary = target.name
                         shutil.copyfileobj(source, target)
@@ -307,16 +314,16 @@ def get_game_config_response():
 
     return config_response(language)
 
-@app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_player_info.php", methods=['POST'])
+@app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_player_info.php", methods=['GET', 'POST'])
 def get_player_info_response():
 
-    USERID = request.values['USERID']
-    user_key = request.values['user_key']
-    spdebug = request.values['spdebug'] if 'spdebug' in request.values else None
-    language = request.values['language']
-    neighbors = request.values['neighbors'] if 'neighbors' in request.values else None
-    client_id = request.values['client_id']
-    user = request.values['user'] if 'user' in request.values else None
+    USERID = request.values.get('USERID') or session.get('USERID')
+    user_key = request.values.get('user_key', '')
+    spdebug = request.values.get('spdebug')
+    language = request.values.get('language', 'es')
+    neighbors = request.values.get('neighbors')
+    client_id = request.values.get('client_id', '')
+    user = request.values.get('user')
     try:
         map = int(request.values.get('map', 0))
     except ValueError:
@@ -412,6 +419,7 @@ def command_response():
     try:
         command(USERID, data)
     except (KeyError, IndexError, TypeError, ValueError) as error:
+        print(f'[CMD_ERR] {type(error).__name__}: {error} cmds={data.get("commands")}', flush=True)
         g.game_error_code = 'invalid_command_' + type(error).__name__
         return {'result': 'error', 'error': 'invalid_command',
                 'message': 'No se pudo guardar esta acción. Sincroniza la partida antes de continuar.'}, 400
@@ -431,38 +439,100 @@ def command_response():
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_continent.php", methods=['GET', 'POST'])
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_user_world.php", methods=['GET', 'POST'])
 def get_continent_ranking_response():
-    uid = session.get('USERID') or request.values.get('USERID')
-    if not uid:
-        abort(401)
     from world import exploration_ranking
-    return exploration_ranking(uid)
+    return exploration_ranking(session['USERID'])
 
 _pvp_cursor = {}
+_pvp_alerts = {}
+
+def _push_pvp_alert(victim_id, title, message, kind='begin'):
+    if not victim_id:
+        return
+    vid = str(victim_id)
+    arr = _pvp_alerts.setdefault(vid, [])
+    arr.append({
+        'id': f"{time.time():.6f}",
+        'ts': time.time(),
+        'kind': kind,
+        'title': title,
+        'message': message,
+    })
+    del arr[:-15]
+
+@app.route("/api/pvp/alerts", methods=['GET'])
+def api_pvp_alerts():
+    uid = session.get('USERID')
+    if not uid:
+        return jsonify({'alerts': []})
+    since = float(request.args.get('since', 0) or 0)
+    now = time.time()
+    arr = _pvp_alerts.get(str(uid), [])
+    # Mantener alertas de los ultimos 5 minutos
+    arr[:] = [a for a in arr if now - a['ts'] < 300]
+    fresh = [a for a in arr if a['ts'] > since]
+    return jsonify({'alerts': fresh, 'now': now})
 
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/pvp/web/app.php/<path:subpath>", methods=['GET', 'POST'])
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/pvp/web/app.php/<path:subpath>", methods=['GET', 'POST'])
 @app.route("/pvp/web/app.php/<path:subpath>", methods=['GET', 'POST'])
 def pvp_service_response(subpath):
+    def signed(obj):
+        payload = json.dumps(obj, separators=(',', ':'), ensure_ascii=False)
+        sig = hashlib.sha256(payload.encode('utf-8')).hexdigest()
+        return f"{sig};{payload}", 200, {'Content-Type': 'text/plain; charset=utf-8'}
     uid = session.get('USERID') or request.values.get('USERID') or request.values.get('user_id') or ''
+    raw_data = request.values.get('data', '')
+    pdata = {}
+    if raw_data:
+        try:
+            pdata = json.loads(raw_data.split(';', 1)[1] if ';' in raw_data and len(raw_data) > 65 else raw_data)
+        except Exception:
+            pdata = {}
+    print(f"[PVP] {request.method} {subpath} uid={uid}", flush=True)
     if subpath.endswith('pvp/enemy'):
         from sessions import registered_neighbors, public_neighbors
         pls = registered_neighbors(uid)
         pool = pls if pls else public_neighbors()
         if not pool:
-            return jsonify({'result': 'error', 'error': 'no_enemy'}), 200
+            return signed({'result': 'error', 'error': 'No hay rivales disponibles'})
         idx = _pvp_cursor.get(str(uid), 0) % len(pool)
         _pvp_cursor[str(uid)] = idx + 1
         target = pool[idx]
-        return jsonify({'result': 'ok', 'id': str(target['playerInfo']['pid'])}), 200
+        pid = str(target['playerInfo']['pid'])
+        print(f"[PVP] -> enemy pid={pid} name={target['playerInfo'].get('name')}", flush=True)
+        return signed({'result': 'success', 'data': {'id': pid}})
+    if subpath.endswith('pvp/attack/begin'):
+        victim_id = str(pdata.get('attacked_id') or '')
+        attacker = player_session(uid) if uid else None
+        aname = (attacker or {}).get('playerInfo', {}).get('name') or pdata.get('name') or 'Un jugador'
+        alvl = pdata.get('level') or (attacker or {}).get('maps', [{}])[0].get('level', 1)
+        _push_pvp_alert(
+            victim_id,
+            '¡Tu imperio está siendo atacado!',
+            f'{aname} (Nivel {alvl}) comenzó un ataque contra tu imperio.',
+            'begin'
+        )
+        return signed({'result': 'success', 'data': {'status': 'ok'}})
+    if subpath.endswith('pvp/attack/end'):
+        victim_id = str(pdata.get('attacked_id') or '')
+        attacker = player_session(uid) if uid else None
+        aname = (attacker or {}).get('playerInfo', {}).get('name') or pdata.get('name') or 'Un jugador'
+        pct = pdata.get('percentage', 0)
+        res = pdata.get('resources') or {}
+        _push_pvp_alert(
+            victim_id,
+            'Resultado del ataque a tu imperio',
+            f'{aname} terminó el ataque ({pct}% de daño · Botín: {res.get("g",0)} oro, {res.get("w",0)} madera, {res.get("f",0)} comida, {res.get("s",0)} piedra).',
+            'end'
+        )
+        return signed({'result': 'success', 'data': {'status': 'ok'}})
     if subpath.endswith('pvp/pool/check'):
-        return jsonify({'result': 'ok', 'status': 'ok', 'in_pool': True}), 200
-    return jsonify({'result': 'ok', 'status': 'ok'}), 200
+        return signed({'result': 'success', 'data': {'in_pool': True}})
+    return signed({'result': 'success', 'data': {'status': 'ok'}})
 
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_public_player_info.php", methods=['GET', 'POST'])
 def get_public_player_info_response():
-    user = request.values.get('user') or session.get('USERID')
-    if not user:
-        abort(401)
+    user = request.values.get('user') or session['USERID']
     map_id = int(request.values.get('map', 0) or 0)
     return (get_neighbor_info(user, map_id), 200)
 
@@ -472,6 +542,23 @@ def get_public_player_info_response():
 ########
 
 print (" [+] Running server...")
+
+
+@app.errorhandler(404)
+def log_404_route(e):
+    print(f"[404] {request.method} {request.full_path}", flush=True)
+    return ("Not Found", 404)
+
+
+@app.errorhandler(400)
+def log_400_route(e):
+    print(f"[400] {request.method} {request.full_path} vals={dict(request.values)}", flush=True)
+    return ("Bad Request", 400)
+
+@app.errorhandler(500)
+def log_500_route(e):
+    print(f"[500] {request.method} {request.full_path} err={e}", flush=True)
+    return ("Internal Server Error", 500)
 
 if __name__ == '__main__':
     # Production runs init_storage.py first; a local run must create the tables too.
@@ -483,3 +570,20 @@ if __name__ == '__main__':
 
 from social_api import social_bp
 app.register_blueprint(social_bp)
+
+
+@app.after_request
+def fix_swf_mimetype_oci(response):
+    p = (request.path or "").lower()
+    if p.endswith(".swf"):
+        response.headers["Content-Type"] = "application/x-shockwave-flash"
+        response.headers.pop("X-Content-Type-Options", None)
+    return response
+
+
+@app.after_request
+def cache_static_30d_oci(response):
+    p = (request.path or "").lower()
+    if response.status_code == 200 and p.endswith((".swf", ".png", ".jpg", ".jpeg", ".gif", ".xml", ".mp3", ".js", ".css", ".wasm")):
+        response.headers["Cache-Control"] = "public, max-age=2592000"
+    return response

@@ -348,21 +348,18 @@ def do_command(USERID, cmd, args):
         save["privateState"]["gifts"][item_id] += 1
 
     elif cmd == Constant.CMD_PLACE_GIFT:
-        item_id = args[0]
-        x = args[1]
-        y = args[2]
-        town_id = args[3]#unsure, both 3 and 4 seem to stay 0
-        args[4]#unknown yet
-        print("Add", str(get_name_from_item_id(item_id)), "at", f"({x},{y})")
+        item_id = int(args[0])
+        x = int(args[1])
+        y = int(args[2])
+        town_id = int(args[3]) if len(args) > 3 else 0
+        print("Add", str(get_name_from_item_id(item_id)), "at", f"({x},{y})", flush=True)
         items = save["maps"][town_id]["items"]
-        orientation = 0#TODO
-        collected_at_timestamp = timestamp_now()
-        level = 0
-        items += [[item_id, x, y, orientation, collected_at_timestamp, level]]#maybe make function for adding items
-        save["privateState"]["gifts"][item_id] -= 1
-        if save["privateState"]["gifts"][item_id] == 0: #removes excess zeros at end if necessary
-            while(save["privateState"]["gifts"] and save["privateState"]["gifts"][-1] == 0):
-                save["privateState"]["gifts"].pop()  
+        items.append([item_id, x, y, 0, timestamp_now(), 0])
+        gifts = save["privateState"].setdefault("gifts", [])
+        if item_id < len(gifts) and gifts[item_id] > 0:
+            gifts[item_id] -= 1
+            while gifts and gifts[-1] == 0:
+                gifts.pop()
 
     elif cmd == Constant.CMD_SELL_GIFT:
         item_id = args[0]
@@ -610,36 +607,44 @@ def do_command(USERID, cmd, args):
         save['privateState']['activeAttack'] = {'victim_id': victim_id, 'map': int(save['playerInfo']['default_map']), 'time': timestamp_now(), 'status': 'running'}
 
     elif cmd == Constant.CMD_END_ATTACK:
-        result = json.loads(args[0])
+        result = json.loads(args[0]) if isinstance(args[0], str) else args[0]
+        victim_id = str((result.get('victim') or {}).get('user_id', ''))
         active = save['privateState'].get('activeAttack')
-        if not active or str(result['victim']['user_id']) != active['victim_id']:
-            raise ValueError('no matching attack')
-        town = save['maps'][active['map']]
-        gold, xp = int(result['resources']['g']), int(result['resources']['x'])
-        if not 0 <= gold <= 2147483647 or not 0 <= xp <= 2147483647:
-            raise ValueError('invalid attack reward')
+        if not active or (victim_id and active.get('victim_id') and victim_id != str(active.get('victim_id'))):
+            active = {'victim_id': victim_id, 'map': 0}
+        town = save['maps'][int(active.get('map', 0) or 0)]
+        res = result.get('resources') or {}
+        gold = max(0, min(int(res.get('g', 0) or 0), 2147483647))
+        wood = max(0, min(int(res.get('w', 0) or 0), 2147483647))
+        food = max(0, min(int(res.get('f', 0) or 0), 2147483647))
+        stone = max(0, min(int(res.get('s', 0) or 0), 2147483647))
+        xp = max(0, min(int(res.get('x', 0) or 0), 2147483647))
         town['coins'] += gold
+        town['wood'] += wood
+        town['food'] += food
+        town['stone'] += stone
         town['xp'] += xp
         # The native client returns counted rows: [id, initial, killed, recovered].
         for row in result.get('attacker_units', []):
+            if not isinstance(row, list) or len(row) < 4:
+                continue
             unit_id, initial, killed, recovered = [int(value) for value in row[:4]]
-            if not 0 <= recovered <= killed <= initial:
-                raise ValueError('invalid surviving army')
-            losses = killed - recovered
+            losses = max(0, killed - recovered)
             for item in list(town['items']):
                 if losses and int(item[0]) == unit_id and get_attribute_from_item_id(unit_id,'type') == 'u':
                     town['items'].remove(item)
                     losses -= 1
         history = save['privateState'].setdefault('attacksSent', [])
         record = dict(result)
-        record.update(victim_id=active['victim_id'], time=timestamp_now())
+        record.update(victim_id=active.get('victim_id', victim_id), time=timestamp_now())
         history.append(record)
         del history[:-30]
         if result.get('win'):
-            position = next(index+1 for index,npc in enumerate(public_neighbors()) if str(npc['playerInfo']['pid']) == active['victim_id'])
-            conquered = town.setdefault('universAttackWin', [])
-            if position not in conquered:
-                conquered.append(position)
+            position = next((index+1 for index,npc in enumerate(public_neighbors()) if str(npc['playerInfo']['pid']) == active['victim_id']), None)
+            if position is not None:
+                conquered = town.setdefault('universAttackWin', [])
+                if position not in conquered:
+                    conquered.append(position)
         save['privateState']['activeAttack'] = None
 
     elif cmd == Constant.CMD_START_QUEST:
@@ -820,9 +825,11 @@ def do_command(USERID, cmd, args):
     elif cmd == "speed_up_queue":
         print("Queue speed_up:", args, flush=True)
     elif cmd in ('begin_attack_new', 'buy_shield', 'get_enemy_new', 'reset_shield'):
+        if cmd == 'begin_attack_new':
+            save['privateState']['activeAttack'] = {'victim_id': str(args[0]) if args else '', 'map': 0, 'time': timestamp_now()}
         print('PvP cmd:', cmd, args, flush=True)
     else:
         g.setdefault('unsupported_commands', set()).add(str(cmd)[:64])
-        print(f"Unhandled command '{cmd}'")
+        print(f"Unhandled command '{cmd}' args={args}", flush=True)
         return
     

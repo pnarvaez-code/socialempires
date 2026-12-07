@@ -47,6 +47,10 @@ def connection():
         conn = sqlite3.connect(path, timeout=15)
         conn.execute('PRAGMA foreign_keys=ON')
         conn.execute('PRAGMA journal_mode=WAL')
+        conn.execute('PRAGMA synchronous=NORMAL')
+        conn.execute('PRAGMA temp_store=MEMORY')
+        conn.execute('PRAGMA cache_size=-32000')
+        conn.execute('PRAGMA busy_timeout=15000')
         try:
             yield conn
             conn.commit()
