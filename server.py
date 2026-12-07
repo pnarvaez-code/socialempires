@@ -431,8 +431,11 @@ def command_response():
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_continent.php", methods=['GET', 'POST'])
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_user_world.php", methods=['GET', 'POST'])
 def get_continent_ranking_response():
+    uid = session.get('USERID') or request.values.get('USERID')
+    if not uid:
+        abort(401)
     from world import exploration_ranking
-    return exploration_ranking(session['USERID'])
+    return exploration_ranking(uid)
 
 _pvp_cursor = {}
 
@@ -457,7 +460,9 @@ def pvp_service_response(subpath):
 
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_public_player_info.php", methods=['GET', 'POST'])
 def get_public_player_info_response():
-    user = request.values.get('user') or session['USERID']
+    user = request.values.get('user') or session.get('USERID')
+    if not user:
+        abort(401)
     map_id = int(request.values.get('map', 0) or 0)
     return (get_neighbor_info(user, map_id), 200)
 
