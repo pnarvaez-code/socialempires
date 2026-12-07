@@ -12,9 +12,9 @@
 {% set static_url = SERVER_URL ~ GAME_ASSET_ROOT %}
 {% set flash_root = static_url ~ 'flash/' %}
 {% set loader_url = flash_root ~ 'SELoaderSettings.swf' %}
-{% set game_url = flash_root ~ GAMEVERSION %}
+{% set game_url = flash_root ~ GAMEVERSION ~ '?v=fast11' %}
 {% set dynamic_url = SERVER_URL ~ '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/' %}
-{% set movie_url = loader_url ~ '?' ~ {'v': LOADER_REVISION, 'swftoload': game_url}|urlencode %}
+{% set movie_url = loader_url ~ '?' ~ {'v': LOADER_REVISION ~ '-fast11', 'swftoload': game_url}|urlencode %}
 {% set flashvars = {
     'swftoload': game_url,
     'spdebug': 'notnull',
@@ -58,16 +58,47 @@
                 <param name="allowScriptAccess" value="sameDomain">
                 <param name="allowFullScreen" value="true">
                 <param name="wmode" value="direct">
-                <param name="quality" value="{{ preferences.quality }}">
+                <param name="quality" value="high">
                 <param name="scale" value="showall">
                 <param name="flashvars" value="{{ flashvars }}">
                 <embed id="flash-player-fallback" width="760" height="600" type="application/x-shockwave-flash"
-                       allowScriptAccess="sameDomain" allowFullScreen="true" wmode="direct" quality="{{ preferences.quality }}"
+                       allowScriptAccess="sameDomain" allowFullScreen="true" wmode="gpu" quality="high"
                        scale="showall" flashvars="{{ flashvars }}" src="{{ movie_url }}">
             </object>
         </div>
     </div>
 </main>
 <script src="/static/flash-layout.js?v=5"></script>
+
+<div id="pvp-alert-box" style="position:fixed;top:16px;right:16px;z-index:99999;max-width:360px;display:flex;flex-direction:column;gap:10px;font-family:system-ui,sans-serif;"></div>
+<script>
+(function(){
+  let since = Date.now() / 1000 - 30;
+  const seen = new Set();
+  const box = document.getElementById('pvp-alert-box');
+  function showAlert(a){
+    if(seen.has(a.id)) return;
+    seen.add(a.id);
+    const el = document.createElement('div');
+    const bg = a.kind === 'begin' ? 'linear-gradient(135deg,#991b1b,#dc2626)' : 'linear-gradient(135deg,#1e3a8a,#1d4ed8)';
+    el.style.cssText = 'background:'+bg+';color:#fff;border:2px solid #facc15;border-radius:10px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:14px;line-height:1.35;';
+    el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;margin-bottom:4px;"><span>'+(a.kind==='begin'?'⚔️ ':'🛡️ ')+a.title+'</span><button style="background:none;border:none;color:#fef08a;font-size:18px;cursor:pointer;line-height:1;" onclick="this.parentElement.parentElement.remove()">×</button></div><div>'+a.message+'</div>';
+    box.appendChild(el);
+    setTimeout(()=>{ if(el.parentElement) el.remove(); }, 20000);
+  }
+  async function poll(){
+    try{
+      const r = await fetch('/api/pvp/alerts?since=' + encodeURIComponent(since), {credentials:'same-origin'});
+      if(!r.ok) return;
+      const j = await r.json();
+      if(j.now) since = j.now;
+      (j.alerts || []).forEach(showAlert);
+    }catch(e){}
+  }
+  setInterval(poll, 5000);
+  setTimeout(poll, 1500);
+})();
+</script>
+
 </body>
 </html>

@@ -4,10 +4,10 @@
         "path": "/missions/-",
         "value": {
             "id": 0,
-            "title": "Unknown-Mock_id0",
-            "hint": "",
-            "description": "None.",
-            "reward": 0
+            "title": "Bienvenido a tu Imperio",
+            "hint": "Sigue las instrucciones del tutorial.",
+            "description": "Comienza a construir tu imperio siguiendo los pasos iniciales.",
+            "reward": 50
         }
     },
     {
@@ -15,10 +15,10 @@
         "path": "/missions/-",
         "value": {
             "id": 1,
-            "title": "Unknown-Mock_id1",
-            "hint": "",
-            "description": "None.",
-            "reward": 0
+            "title": "Construye tu primera Casa",
+            "hint": "Abre el menú Construir y coloca una Casa.",
+            "description": "Las casas aumentan el límite de población de tu imperio.",
+            "reward": 100
         }
     }
 ]

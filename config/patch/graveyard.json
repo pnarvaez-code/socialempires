@@ -26,5 +26,128 @@
             },
             "amount": 1
         }
+    },
+    {
+        "op": "add",
+        "path": "/globals/GRAVEYARD_CAPACITY",
+        "value": {
+            "price": {
+                "c": 10
+            },
+            "amount": 5
+        }
+    },
+    {
+        "op": "add",
+        "path": "/globals/GRAVEYARD_MAX_CAPACITY",
+        "value": 100
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1592,
+            "name": "POPUP_GRAVEYARD_BUY_BTN",
+            "text": "Buy Potions"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1593,
+            "name": "POPUP_GRAVEYARD_ASK_FOR_POTIONS_BTN",
+            "text": "Ask Friends"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1591,
+            "name": "POPUP_GRAVEYARD_BUY_FOR",
+            "text": "Buy for"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1590,
+            "name": "POPUP_GRAVEYARD_HELP_POTIONS",
+            "text": "Use potions to resurrect your dead units!"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1572,
+            "name": "GRAVEYARD_BUY_POTION_SUBTITLE",
+            "text": "Get #0# potion(s) to resurrect units!"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1571,
+            "name": "GRAVEYARD_BUY_POTION_TITLE",
+            "text": "Buy Potions"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1570,
+            "name": "GRAVEYARD_BUY_FOR",
+            "text": "Buy for"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1573,
+            "name": "GRAVEYARD_LABEL_CAPACITY",
+            "text": "Capacity: #0#/#1#"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1574,
+            "name": "GRAVEYARD_LABEL_BUY_FOR",
+            "text": "Buy for"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1569,
+            "name": "GRAVEYARD_BUY_CAPACITY_SUBTITLE",
+            "text": "Increase graveyard capacity by #0# slots!"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1568,
+            "name": "GRAVEYARD_BUY_CAPACITY_TITLE",
+            "text": "Increase Capacity"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 2505,
+            "name": "BUY_POTIONS_FOR_LABEL",
+            "text": "Buy #0# potions for #1#"
+        }
     }
 ]

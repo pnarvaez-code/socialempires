@@ -193,11 +193,15 @@ class GameSettingsController {
         }
         document.getElementById('volume-value').textContent = this.preferences.volume + '%';
     }
+    isMobileDevice() {
+        return window.matchMedia?.('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    }
     applyVisuals() {
         const frame = document.getElementById('game-frame');
-        frame.classList.toggle('weather-enabled', this.preferences.weather);
-        frame.classList.toggle('night-cycle-enabled', this.preferences.dayNight);
-        frame.classList.toggle('snow-enabled', this.preferences.snow);
+        const mobile = this.isMobileDevice();
+        frame.classList.toggle('weather-enabled', !mobile && Boolean(this.preferences.weather));
+        frame.classList.toggle('night-cycle-enabled', !mobile && Boolean(this.preferences.dayNight));
+        frame.classList.toggle('snow-enabled', !mobile && Boolean(this.preferences.snow));
     }
     checkNative() {
         const state = this.native('readGameSettings');
@@ -222,7 +226,10 @@ class GameSettingsController {
         document.getElementById('apply-language').disabled = !window.gameSync?.ready;
     }
     applyNative() {
-        const result = this.native('applyGameSettings', this.preferences);
+        const effective = this.isMobileDevice()
+            ? {...this.preferences, quality: 'low', weather: false, dayNight: false, snow: false}
+            : this.preferences;
+        const result = this.native('applyGameSettings', effective);
         this.applied = Boolean(result?.ready);
         if (this.applied) this.nativeState = result;
         return this.applied;

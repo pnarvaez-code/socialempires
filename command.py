@@ -245,8 +245,13 @@ def do_command(USERID, cmd, args):
             if len(building) < 7:
                 building += [[]]
             building[6] += [int(unit_id)]
-        # Remove unit
+        # Remove unit (fallback a la unidad mas cercana con mismo unit_id si camino)
         unit = find_item(map["items"], unit_x, unit_y, unit_id)
+        if unit is None:
+            uid_int, ux, uy = int(unit_id), int(unit_x), int(unit_y)
+            cands = [it for it in map["items"] if len(it) >= 3 and int(it[0]) == uid_int]
+            if cands:
+                unit = min(cands, key=lambda it: abs(int(it[1]) - ux) + abs(int(it[2]) - uy))
         if unit is not None:
             map["items"].remove(unit)
     
@@ -329,6 +334,11 @@ def do_command(USERID, cmd, args):
         print("Store", str(get_name_from_item_id(item_id)), "from", f"({x},{y})")
         map = save["maps"][town_id]
         item = find_item(map["items"], x, y, item_id)
+        if item is None:
+            ix, iy = int(x), int(y)
+            cands = [it for it in map["items"] if len(it) >= 3 and int(it[0]) == item_id]
+            if cands:
+                item = min(cands, key=lambda it: abs(int(it[1]) - ix) + abs(int(it[2]) - iy))
         if item is not None:
             map["items"].remove(item)
         length = len(save["privateState"]["gifts"])
@@ -338,21 +348,18 @@ def do_command(USERID, cmd, args):
         save["privateState"]["gifts"][item_id] += 1
 
     elif cmd == Constant.CMD_PLACE_GIFT:
-        item_id = args[0]
-        x = args[1]
-        y = args[2]
-        town_id = args[3]#unsure, both 3 and 4 seem to stay 0
-        args[4]#unknown yet
-        print("Add", str(get_name_from_item_id(item_id)), "at", f"({x},{y})")
+        item_id = int(args[0])
+        x = int(args[1])
+        y = int(args[2])
+        town_id = int(args[3]) if len(args) > 3 else 0
+        print("Add", str(get_name_from_item_id(item_id)), "at", f"({x},{y})", flush=True)
         items = save["maps"][town_id]["items"]
-        orientation = 0#TODO
-        collected_at_timestamp = timestamp_now()
-        level = 0
-        items += [[item_id, x, y, orientation, collected_at_timestamp, level]]#maybe make function for adding items
-        save["privateState"]["gifts"][item_id] -= 1
-        if save["privateState"]["gifts"][item_id] == 0: #removes excess zeros at end if necessary
-            while(save["privateState"]["gifts"] and save["privateState"]["gifts"][-1] == 0):
-                save["privateState"]["gifts"].pop()  
+        items.append([item_id, x, y, 0, timestamp_now(), 0])
+        gifts = save["privateState"].setdefault("gifts", [])
+        if item_id < len(gifts) and gifts[item_id] > 0:
+            gifts[item_id] -= 1
+            while gifts and gifts[-1] == 0:
+                gifts.pop()
 
     elif cmd == Constant.CMD_SELL_GIFT:
         item_id = args[0]
@@ -520,6 +527,28 @@ def do_command(USERID, cmd, args):
         oAnimals: dict = save["privateState"]["arrayAnimals"]
         oAnimals[subcatFunc] = toBeAdded + (oAnimals[subcatFunc] if subcatFunc in oAnimals else 0)
     
+    elif cmd == Constant.CMD_PUT_GRAVEYARD:
+        unit_id = int(args[0])
+        print("Put in graveyard:", str(get_name_from_item_id(unit_id)))
+        res_list = save["privateState"].setdefault("resurrectableUnits", [])
+        cap = int(save["privateState"].get("graveyardCapacity", 10))
+        if len(res_list) < cap:
+            res_list.append(unit_id)
+
+    elif cmd == Constant.CMD_BUY_GRAVEYARD_CAPACITY:
+        print("Buy graveyard capacity")
+        gc_cfg = get_game_config()["globals"]["GRAVEYARD_CAPACITY"]
+        max_cap = int(get_game_config()["globals"].get("GRAVEYARD_MAX_CAPACITY", 100))
+        amount = int(gc_cfg["amount"])
+        price_cash = int(gc_cfg["price"]["c"])
+        cur_cap = int(save["privateState"].get("graveyardCapacity", 10))
+        if cur_cap < max_cap:
+            save["playerInfo"]["cash"] = max(int(save["playerInfo"]["cash"] - price_cash), 0)
+            save["privateState"]["graveyardCapacity"] = min(cur_cap + amount, max_cap)
+
+    elif cmd == Constant.CMD_RESET_POTIONS_RECEIVED:
+        save["privateState"]["potionsReceived"] = 0
+
     elif cmd == Constant.CMD_GRAVEYARD_BUY_POTIONS:
         # no args
         print("Graveyard buy potion")
@@ -545,6 +574,13 @@ def do_command(USERID, cmd, args):
             save["privateState"]["potion"] = max(int(save["privateState"]["potion"] - quantity), 0)
         else:
             pass # TODO 
+        # Remove from graveyard list
+        res_list = save["privateState"].setdefault("resurrectableUnits", [])
+        uid_int = int(unit_id)
+        if uid_int in res_list:
+            res_list.remove(uid_int)
+        elif str(uid_int) in res_list:
+            res_list.remove(str(uid_int))
         # Place unit
         collected_at_timestamp = timestamp_now()
         level = 0 # TODO 
@@ -600,36 +636,44 @@ def do_command(USERID, cmd, args):
         save['privateState']['activeAttack'] = {'victim_id': victim_id, 'map': int(save['playerInfo']['default_map']), 'time': timestamp_now(), 'status': 'running'}
 
     elif cmd == Constant.CMD_END_ATTACK:
-        result = json.loads(args[0])
+        result = json.loads(args[0]) if isinstance(args[0], str) else args[0]
+        victim_id = str((result.get('victim') or {}).get('user_id', ''))
         active = save['privateState'].get('activeAttack')
-        if not active or str(result['victim']['user_id']) != active['victim_id']:
-            raise ValueError('no matching attack')
-        town = save['maps'][active['map']]
-        gold, xp = int(result['resources']['g']), int(result['resources']['x'])
-        if not 0 <= gold <= 2147483647 or not 0 <= xp <= 2147483647:
-            raise ValueError('invalid attack reward')
+        if not active or (victim_id and active.get('victim_id') and victim_id != str(active.get('victim_id'))):
+            active = {'victim_id': victim_id, 'map': 0}
+        town = save['maps'][int(active.get('map', 0) or 0)]
+        res = result.get('resources') or {}
+        gold = max(0, min(int(res.get('g', 0) or 0), 2147483647))
+        wood = max(0, min(int(res.get('w', 0) or 0), 2147483647))
+        food = max(0, min(int(res.get('f', 0) or 0), 2147483647))
+        stone = max(0, min(int(res.get('s', 0) or 0), 2147483647))
+        xp = max(0, min(int(res.get('x', 0) or 0), 2147483647))
         town['coins'] += gold
+        town['wood'] += wood
+        town['food'] += food
+        town['stone'] += stone
         town['xp'] += xp
         # The native client returns counted rows: [id, initial, killed, recovered].
         for row in result.get('attacker_units', []):
+            if not isinstance(row, list) or len(row) < 4:
+                continue
             unit_id, initial, killed, recovered = [int(value) for value in row[:4]]
-            if not 0 <= recovered <= killed <= initial:
-                raise ValueError('invalid surviving army')
-            losses = killed - recovered
+            losses = max(0, killed - recovered)
             for item in list(town['items']):
                 if losses and int(item[0]) == unit_id and get_attribute_from_item_id(unit_id,'type') == 'u':
                     town['items'].remove(item)
                     losses -= 1
         history = save['privateState'].setdefault('attacksSent', [])
         record = dict(result)
-        record.update(victim_id=active['victim_id'], time=timestamp_now())
+        record.update(victim_id=active.get('victim_id', victim_id), time=timestamp_now())
         history.append(record)
         del history[:-30]
         if result.get('win'):
-            position = next(index+1 for index,npc in enumerate(public_neighbors()) if str(npc['playerInfo']['pid']) == active['victim_id'])
-            conquered = town.setdefault('universAttackWin', [])
-            if position not in conquered:
-                conquered.append(position)
+            position = next((index+1 for index,npc in enumerate(public_neighbors()) if str(npc['playerInfo']['pid']) == active['victim_id']), None)
+            if position is not None:
+                conquered = town.setdefault('universAttackWin', [])
+                if position not in conquered:
+                    conquered.append(position)
         save['privateState']['activeAttack'] = None
 
     elif cmd == Constant.CMD_START_QUEST:
@@ -668,8 +712,153 @@ def do_command(USERID, cmd, args):
         collectible_id = args[1]
         # TODO 
 
+    elif cmd == Constant.CMD_STORE_ITEM_FROMBUG:
+        x = args[0]
+        y = args[1]
+        town_id = int(args[2])
+        item_id = int(args[3])
+        print("Store (frombug)", str(get_name_from_item_id(item_id)), "from", f"({x},{y})", flush=True)
+        map = save["maps"][town_id]
+        item = find_item(map["items"], x, y, item_id)
+        if item is None:
+            ix, iy = int(x), int(y)
+            cands = [it for it in map["items"] if len(it) >= 3 and int(it[0]) == item_id]
+            if cands:
+                item = min(cands, key=lambda it: abs(int(it[1]) - ix) + abs(int(it[2]) - iy))
+        if item is not None:
+            map["items"].remove(item)
+        length = len(save["privateState"]["gifts"])
+        if length <= item_id:
+            save["privateState"]["gifts"].extend([0] * (item_id - length + 1))
+        save["privateState"]["gifts"][item_id] += 1
+
+    elif cmd == Constant.CMD_ADD_UNIT_WAREHOUSE:
+        ux = int(args[0])
+        uy = int(args[1])
+        town_id = int(args[2])
+        unit_id = int(args[3])
+        map = save["maps"][town_id]
+        unit = find_item(map["items"], ux, uy, unit_id)
+        if unit is None:
+            cands = [it for it in map["items"] if len(it) >= 3 and int(it[0]) == unit_id]
+            if cands:
+                unit = min(cands, key=lambda it: abs(int(it[1]) - ux) + abs(int(it[2]) - uy))
+        if unit is not None:
+            map["items"].remove(unit)
+        map.setdefault("warehouseAditionalCapacity", 0)
+        map.setdefault("warehouseAditionalCapacitySingle", 0)
+        wh = map.get("warehousedUnits")
+        if not isinstance(wh, dict):
+            new_wh = {}
+            if isinstance(wh, list):
+                for uid_val in wh:
+                    k = str(int(uid_val))
+                    new_wh[k] = new_wh.get(k, 0) + 1
+            wh = new_wh
+            map["warehousedUnits"] = wh
+        k = str(unit_id)
+        wh[k] = int(wh.get(k, 0)) + 1
+
+    elif cmd == Constant.CMD_PLACE_WAREHOUSED_ITEM:
+        unit_id = int(args[0])
+        ux = int(args[1])
+        uy = int(args[2])
+        orientation = int(args[3]) if len(args) > 3 else 0
+        town_id = int(args[4]) if len(args) > 4 else 0
+        map = save["maps"][town_id]
+        wh = map.get("warehousedUnits")
+        if not isinstance(wh, dict):
+            new_wh = {}
+            if isinstance(wh, list):
+                for uid_val in wh:
+                    k = str(int(uid_val))
+                    new_wh[k] = new_wh.get(k, 0) + 1
+            wh = new_wh
+            map["warehousedUnits"] = wh
+        k = str(unit_id)
+        if k in wh:
+            rem = int(wh[k]) - 1
+            if rem > 0:
+                wh[k] = rem
+            else:
+                del wh[k]
+        map["items"].append([unit_id, ux, uy, orientation, timestamp_now(), 0])
+
+    elif cmd == Constant.CMD_BUY_WAREHOUSE_CAPACITY:
+        town_id = int(args[0]) if args else 0
+        map = save["maps"][town_id]
+        map["warehouseAditionalCapacity"] = int(map.get("warehouseAditionalCapacity", 0)) + 50
+        save["playerInfo"]["cash"] = max(int(save["playerInfo"]["cash"]) - 50, 0)
+
+    elif cmd == Constant.CMD_BUY_WAREHOUSE_CAPACITY_NEW:
+        town_id = int(args[0]) if args else 0
+        qty = int(args[1]) if len(args) > 1 else 1
+        map = save["maps"][town_id]
+        map["warehouseAditionalCapacitySingle"] = int(map.get("warehouseAditionalCapacitySingle", 0)) + qty
+        save["playerInfo"]["cash"] = max(int(save["playerInfo"]["cash"]) - (2 * qty), 0)
+
+    elif cmd == Constant.CMD_RESET_WAREHOUSE:
+        town_id = int(args[0]) if args else 0
+        save["maps"][town_id]["warehousedUnits"] = {}
+
+    elif cmd == Constant.CMD_UNLOCK_SKIN:
+        skin_id = int(args[0])
+        us = save["privateState"].setdefault("unlockedSkins", {})
+        if isinstance(us, list):
+            while len(us) <= skin_id:
+                us.append(False)
+            us[skin_id] = True
+        else:
+            us[str(skin_id)] = True
+        save["playerInfo"]["cash"] = max(int(save["playerInfo"]["cash"]) - 20, 0)
+
+    elif cmd == Constant.CMD_SET_SKIN:
+        if len(args) >= 2:
+            town_id, skin_id = int(args[0]), int(args[1])
+        else:
+            town_id, skin_id = 0, int(args[0])
+        save["maps"][town_id]["skin"] = skin_id
+
+    elif cmd == "buy_powerups":
+        print("Soul Mixer powerup", args, flush=True)
+        lvl = int(args[0]) if args else 0
+        costs = [5, 10, 20, 35]
+        if 1 <= lvl <= len(costs):
+            save["playerInfo"]["cash"] = max(0, int(save["playerInfo"].get("cash", 0)) - costs[lvl - 1])
+    elif cmd == "push_queue_unit":
+        unit_id = int(args[3])
+        bq_id = str(args[4]) if len(args) > 4 else f"{args[0]}_{args[1]}_{args[2]}"
+        queues = save.setdefault("privateState", {}).setdefault("buildingQueues", {})
+        queues.setdefault(bq_id, []).append(unit_id)
+        print("Queue push:", bq_id, unit_id, "args=", args, flush=True)
+    elif cmd == "pop_queue_unit":
+        bq_id = str(args[0])
+        x = int(args[1])
+        y = int(args[2])
+        town_id = int(args[3]) if len(args) > 3 and str(args[3]).lstrip("-").isdigit() and 0 <= int(args[3]) < len(save["maps"]) else 0
+        queues = save.setdefault("privateState", {}).setdefault("buildingQueues", {})
+        q = queues.get(bq_id) or []
+        if q:
+            unit_id = int(q.pop(0))
+            save["maps"][town_id]["items"].append([unit_id, x, y, 0, timestamp_now(), 0])
+            print("Queue pop -> saved unit:", unit_id, f"at ({x},{y}) town={town_id}", flush=True)
+        else:
+            print("Queue pop sin cola previa:", bq_id, args, flush=True)
+    elif cmd == "unqueue_unit":
+        bq_id = str(args[0]) if args else ""
+        queues = save.setdefault("privateState", {}).setdefault("buildingQueues", {})
+        q = queues.get(bq_id) or []
+        if q:
+            q.pop()
+        print("Queue unqueue:", bq_id, args, flush=True)
+    elif cmd == "speed_up_queue":
+        print("Queue speed_up:", args, flush=True)
+    elif cmd in ('begin_attack_new', 'buy_shield', 'get_enemy_new', 'reset_shield'):
+        if cmd == 'begin_attack_new':
+            save['privateState']['activeAttack'] = {'victim_id': str(args[0]) if args else '', 'map': 0, 'time': timestamp_now()}
+        print('PvP cmd:', cmd, args, flush=True)
     else:
         g.setdefault('unsupported_commands', set()).add(str(cmd)[:64])
-        print(f"Unhandled command '{cmd}'")
+        print(f"Unhandled command '{cmd}' args={args}", flush=True)
         return
     

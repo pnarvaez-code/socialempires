@@ -146,10 +146,12 @@ class GameViewport {
                     if (this.gameFullscreenActive) {
                         this.nativeFullscreen = true;
                         this.fallback = false;
+                        try { await screen.orientation?.lock?.('landscape'); } catch (_) {}
                     }
                 }
             } else {
                 this.fallback = false;
+                try { screen.orientation?.unlock?.(); } catch (_) {}
                 if (this.gameFullscreenActive) {
                     this.nativeFullscreen = false;
                     const exit = document.exitFullscreen || document.webkitExitFullscreen

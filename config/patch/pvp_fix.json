@@ -1,0 +1,101 @@
+[
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1580,
+            "name": "PVP_HELP_TIP_1",
+            "text": "Search for an enemy empire to attack."
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1581,
+            "name": "PVP_HELP_TIP_2",
+            "text": "Destroy enemy buildings to loot resources."
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1582,
+            "name": "PVP_HELP_TIP_3",
+            "text": "Win battles to earn honor and trophies."
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1583,
+            "name": "PVP_HELP_TIP_4",
+            "text": "You can retreat at any time during battle."
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1584,
+            "name": "NO_ARMY_ALERT",
+            "text": "You need at least one military unit in your army to attack!"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1595,
+            "name": "PVP_SHIELDS_HELP_TIP_1",
+            "text": "Shields protect your empire from PvP attacks."
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1596,
+            "name": "PVP_SHIELDS_HELP_TIP_2",
+            "text": "Attacking another player removes your active shield."
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1597,
+            "name": "PVP_SHIELDS_HELP_TIP_3",
+            "text": "You can buy shields in the shop."
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1598,
+            "name": "PVP_SHIELDS_HELP_TIP_4",
+            "text": "Defend your village to protect your resources."
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1605,
+            "name": "EXPAND_PVP",
+            "text": "Expand"
+        }
+    },
+    {
+        "op": "add",
+        "path": "/localization_strings/-",
+        "value": {
+            "id": 1613,
+            "name": "PVP_SHIELDS_ATTACK_CONFIRMATION",
+            "text": "Attacking will remove your shield. Continue?"
+        }
+    }
+]

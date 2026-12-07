@@ -11,7 +11,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/css/app.css?v=5">
+    <link rel="stylesheet" href="/css/app.css?v=6">
     <link rel="stylesheet" href="/static/game-settings.css?v=4">
     <link rel="stylesheet" href="/static/game-social.css?v=1">
     <script>
@@ -23,12 +23,12 @@
             preferredRenderer: override === 'webgl' || override === 'webgpu'
                 ? override : (window.isSecureContext && navigator.gpu ? 'webgpu' : 'webgl'),
             requireGpuRenderer: false,
-            maxDevicePixelRatio: 2,
+            maxDevicePixelRatio: 1,
             logLevel: 'error'
         }};
     </script>
-    <script defer src="/static/game-settings.js?v=5"></script>
-    <script defer src="/static/game-viewport.js?v=5"></script>
+    <script defer src="/static/game-settings.js?v=6"></script>
+    <script defer src="/static/game-viewport.js?v=6"></script>
     <script defer src="/static/game-capture.js?v=4"></script>
     <script defer src="/static/game-social.js?v=1"></script>
     <script defer src="/static/game-sync.js?v=6"></script>
@@ -111,11 +111,13 @@
                 const staticUrl = baseUrl + {{ GAME_ASSET_ROOT | default('/default01.static.socialpointgames.com/static/socialempires/') | tojson }};
                 const gameVersion = {{ GAMEVERSION | tojson }};
                 const ruffleHost = document.getElementById("ruffle");
+                const isMobileBrowser = window.matchMedia?.('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
                 const playerConfig = {
                     url: staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion),
                     backgroundColor: "#669C2C",
                     allowFullscreen: true,
-                    quality: {{ preferences.quality | tojson }},
+                    quality: (isMobileBrowser || {{ preferences.quality | tojson }} === "high") ? "low" : {{ preferences.quality | tojson }},
+                    frameRate: isMobileBrowser ? 15 : 30,
                     backgroundExecutionMode: "mainThread",
                     urlRewriteRules: [[/^https?:\/\/graph\.facebook\.com\/[^/?]+\/picture(?:\?.*)?$/, baseUrl + "/img/profile/1025.png"]],
                     allowScriptAccess: true,
@@ -168,7 +170,10 @@
             player.addEventListener('rufflerendererunavailable', fallback, {once: true});
             player.addEventListener('loadeddata', () => {
                 const canvas = player.shadowRoot?.querySelector('canvas');
-                canvas?.addEventListener('webglcontextlost', event => event.preventDefault(), {once: true});
+                if (canvas) {
+                    canvas.style.touchAction = 'none';
+                    canvas.addEventListener('webglcontextlost', event => event.preventDefault(), {once: true});
+                }
             });
             window.gameSync = new GameSyncController(player, {
                 userId: {{ save_info.userid | tojson }}, csrf: {{ csrf_token() | tojson }},
