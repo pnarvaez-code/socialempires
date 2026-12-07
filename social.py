@@ -24,10 +24,17 @@ def initialize(conn):
         conn.execute('SELECT user_id FROM friendships LIMIT 1')
     except Exception:
         try:
+            conn.rollback()
+        except Exception:
+            pass
+        try:
             conn.execute('DROP TABLE IF EXISTS friendships')
             conn.execute('DROP TABLE IF EXISTS attacks')
         except Exception:
-            pass
+            try:
+                conn.rollback()
+            except Exception:
+                pass
 
     conn.execute('''CREATE TABLE IF NOT EXISTS friend_requests (
         id TEXT PRIMARY KEY, sender_id TEXT NOT NULL REFERENCES accounts(user_id),
