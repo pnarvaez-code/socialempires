@@ -13,7 +13,7 @@ def _maybe_respawn_enemies(sv, map_number, ts_now):
     alive = sum(1 for it in items if len(it) >= 1 and int(it[0]) in ENEMY_PATROL_IDS)
     ps = sv.setdefault("privateState", {})
     last_spawn = int(ps.get("lastEnemySpawn", 0) or 0)
-    if alive > 0 or (ts_now - last_spawn) < 300:
+    if alive > 0 or (ts_now - last_spawn) < 3600:
         return
     occupied = {(int(it[1]), int(it[2])) for it in items if len(it) >= 3}
     squads = [
