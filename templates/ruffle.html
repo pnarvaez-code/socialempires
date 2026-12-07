@@ -146,7 +146,8 @@
       const staticUrl = {{ STATIC_URL | default("/static/") | tojson }};
       const gameVersion = {{ game_version | default("SocialEmpires1.0.14sec-fast4.swf") | tojson }};
       const prefQuality = {{ (preferences.quality if preferences is defined and preferences.quality is defined else "medium") | tojson }};
-      const swfUrl = staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION | default("1") }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion + "?v=uc1");
+      const flashBase = "/assets/flash/";
+      const swfUrl = flashBase + "SELoaderSettings.swf?v={{ LOADER_REVISION | default('1') }}&swftoload=" + encodeURIComponent(flashBase + gameVersion + "?v=uc1");
 
       const renderers = (isAndroidBrowser || isIOSBrowser)
         ? ["webgl", "canvas", "webgpu"]
