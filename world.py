@@ -1,15 +1,10 @@
-"""Playable exploration entries for the bundled training opponent."""
-from sessions import session, public_neighbors, local_picture
-
-
+from sessions import session, neighbor_session, public_neighbors, registered_neighbors, local_picture
 def exploration_ranking(user_id):
-    own = session(user_id)
-    town_id = int(own['playerInfo']['default_map'])
-    def entry(save, position, map_id=0):
-        info, town = save['playerInfo'], save['maps'][map_id]
-        return {'posicion': position, 'nivel': 1, 'user_id': str(info['pid']),
-                'name': info['map_names'][map_id] if str(info['pid']) == user_id else info.get('name', info['map_names'][map_id]), 'level': int(town['level']),
-                'race': town.get('race', 'h'), 'map': str(map_id), 'pic': local_picture(info.get('pic'))}
-    entries = [entry(own, 0, town_id)]
-    entries += [entry(npc, index+1) for index,npc in enumerate(public_neighbors()[:7])]
-    return {'world_id': 0, 'continent': entries}
+    own = session(user_id) or neighbor_session(user_id)
+    tid = int(own['playerInfo'].get('default_map', 0))
+    def e(sv, pos, mid=0):
+        i, t = sv['playerInfo'], sv['maps'][mid]
+        return {'posicion': pos, 'nivel': 1, 'user_id': str(i['pid']), 'name': i.get('name') or i['map_names'][mid], 'level': int(t.get('level', 1)), 'race': t.get('race', 'h'), 'map': str(mid), 'pic': local_picture(i.get('pic'))}
+    pls = registered_neighbors(user_id)
+    opps = pls + public_neighbors()[:max(0, 7 - len(pls))]
+    return {'world_id': 0, 'continent': [e(own, 0, tid)] + [e(o, k + 1, int(o['playerInfo'].get('default_map', 0))) for k, o in enumerate(opps)]}

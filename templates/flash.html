@@ -12,9 +12,9 @@
 {% set static_url = SERVER_URL ~ GAME_ASSET_ROOT %}
 {% set flash_root = static_url ~ 'flash/' %}
 {% set loader_url = flash_root ~ 'SELoaderSettings.swf' %}
-{% set game_url = flash_root ~ GAMEVERSION ~ '?v=fast3' %}
+{% set game_url = flash_root ~ GAMEVERSION ~ '?v=fast7' %}
 {% set dynamic_url = SERVER_URL ~ '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/' %}
-{% set movie_url = loader_url ~ '?' ~ {'v': LOADER_REVISION ~ '-fast3', 'swftoload': game_url}|urlencode %}
+{% set movie_url = loader_url ~ '?' ~ {'v': LOADER_REVISION ~ '-fast7', 'swftoload': game_url}|urlencode %}
 {% set flashvars = {
     'swftoload': game_url,
     'spdebug': 'notnull',
@@ -58,11 +58,11 @@
                 <param name="allowScriptAccess" value="sameDomain">
                 <param name="allowFullScreen" value="true">
                 <param name="wmode" value="direct">
-                <param name="quality" value="{{ preferences.quality }}">
+                <param name="quality" value="high">
                 <param name="scale" value="showall">
                 <param name="flashvars" value="{{ flashvars }}">
                 <embed id="flash-player-fallback" width="760" height="600" type="application/x-shockwave-flash"
-                       allowScriptAccess="sameDomain" allowFullScreen="true" wmode="direct" quality="{{ preferences.quality }}"
+                       allowScriptAccess="sameDomain" allowFullScreen="true" wmode="gpu" quality="high"
                        scale="showall" flashvars="{{ flashvars }}" src="{{ movie_url }}">
             </object>
         </div>

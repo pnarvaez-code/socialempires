@@ -427,11 +427,39 @@ def command_response():
             'sync_cash': bool(g.get('cash_changed') and g.current_account['test_cash']),
             'warnings': warnings}, 200
 
-@app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_continent_ranking.php")
+@app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_continent_ranking.php", methods=['GET', 'POST'])
+@app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_continent.php", methods=['GET', 'POST'])
+@app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_user_world.php", methods=['GET', 'POST'])
 def get_continent_ranking_response():
-
     from world import exploration_ranking
     return exploration_ranking(session['USERID'])
+
+_pvp_cursor = {}
+
+@app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/pvp/web/app.php/<path:subpath>", methods=['GET', 'POST'])
+@app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/pvp/web/app.php/<path:subpath>", methods=['GET', 'POST'])
+@app.route("/pvp/web/app.php/<path:subpath>", methods=['GET', 'POST'])
+def pvp_service_response(subpath):
+    uid = session.get('USERID') or request.values.get('USERID') or request.values.get('user_id') or ''
+    if subpath.endswith('pvp/enemy'):
+        from sessions import registered_neighbors, public_neighbors
+        pls = registered_neighbors(uid)
+        pool = pls if pls else public_neighbors()
+        if not pool:
+            return jsonify({'result': 'error', 'error': 'no_enemy'}), 200
+        idx = _pvp_cursor.get(str(uid), 0) % len(pool)
+        _pvp_cursor[str(uid)] = idx + 1
+        target = pool[idx]
+        return jsonify({'result': 'ok', 'id': str(target['playerInfo']['pid'])}), 200
+    if subpath.endswith('pvp/pool/check'):
+        return jsonify({'result': 'ok', 'status': 'ok', 'in_pool': True}), 200
+    return jsonify({'result': 'ok', 'status': 'ok'}), 200
+
+@app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_public_player_info.php", methods=['GET', 'POST'])
+def get_public_player_info_response():
+    user = request.values.get('user') or session['USERID']
+    map_id = int(request.values.get('map', 0) or 0)
+    return (get_neighbor_info(user, map_id), 200)
 
 
 ########

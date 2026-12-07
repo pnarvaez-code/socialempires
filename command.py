@@ -819,6 +819,8 @@ def do_command(USERID, cmd, args):
         print("Queue unqueue:", bq_id, args, flush=True)
     elif cmd == "speed_up_queue":
         print("Queue speed_up:", args, flush=True)
+    elif cmd in ('begin_attack_new', 'buy_shield', 'get_enemy_new', 'reset_shield'):
+        print('PvP cmd:', cmd, args, flush=True)
     else:
         g.setdefault('unsupported_commands', set()).add(str(cmd)[:64])
         print(f"Unhandled command '{cmd}'")

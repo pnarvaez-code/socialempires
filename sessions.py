@@ -92,12 +92,38 @@ def all_saves_info():
     return [save_info(user_id) for user_id in all_saves_userid()]
 
 
+def _reg_village(uid, uname=None):
+    sv = session(uid)
+    if not sv:
+        conn = database.request_connection()
+        row = database.execute(conn, 'SELECT payload FROM game_saves WHERE user_id=%s', (str(uid),)).fetchone()
+        if row:
+            raw = row['payload'] if hasattr(row, 'keys') else row[0]
+            sv = json.loads(raw) if isinstance(raw, str) else raw
+    if not sv or not isinstance(sv, dict) or not sv.get('maps'): return None
+    v = copy.deepcopy(sv)
+    pi = v.setdefault('playerInfo', {})
+    pi['pid'] = str(uid)
+    if uname: pi['name'] = uname
+    pi['pic'] = local_picture(pi.get('pic'))
+    if isinstance(v.get('privateState'), dict): v['privateState']['gifts'] = []
+    return v
+def registered_neighbors(exclude=None):
+    conn = database.request_connection()
+    rows = database.execute(conn, 'SELECT user_id, username FROM accounts ORDER BY username ASC').fetchall()
+    out = []
+    for r in rows:
+        uid, uname = str(r['user_id'] if hasattr(r, 'keys') else r[0]), str(r['username'] if hasattr(r, 'keys') else r[1])
+        if exclude is not None and uid == str(exclude): continue
+        v = _reg_village(uid, uname)
+        if v: out.append(v)
+    return out
 def neighbor_session(USERID):
-    # Registered players' private state is never exposed through neighbor APIs.
-    village = copy.deepcopy(__villages.get(USERID))
-    if village:
-        village['playerInfo']['pic'] = local_picture(village['playerInfo'].get('pic'))
-    return village
+    v = copy.deepcopy(__villages.get(USERID))
+    if v:
+        v['playerInfo']['pic'] = local_picture(v['playerInfo'].get('pic'))
+        return v
+    return _reg_village(str(USERID))
 
 
 def public_neighbors():
@@ -114,12 +140,12 @@ def local_picture(value):
 def fb_friends_str(USERID):
     return [{'uid': v['playerInfo']['pid'],
              'pic_square': local_picture(v['playerInfo'].get('pic'))}
-            for v in public_neighbors()]
+            for v in (registered_neighbors(USERID) + public_neighbors())]
 
 
 def neighbors(USERID):
     result = []
-    for village in public_neighbors():
+    for village in (registered_neighbors(USERID) + public_neighbors()):
         neighbor = copy.deepcopy(village['playerInfo'])
         neighbor['pic'] = local_picture(neighbor.get('pic'))
         for key in ('coins', 'xp', 'level', 'stone', 'wood', 'food'):
