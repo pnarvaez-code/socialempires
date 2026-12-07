@@ -1,308 +1,201 @@
 <!doctype html>
 <html lang="es">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Mi imperio · Social Empires</title>
-    <link rel="icon" href="/img/icon.gif">
-    <link rel="apple-touch-icon" href="/img/logo.png">
-    <link rel="manifest" href="/static/manifest.webmanifest">
-    <meta name="theme-color" content="#10251b">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/css/app.css?v=6">
-    <link rel="stylesheet" href="/static/game-settings.css?v=4">
-    <link rel="stylesheet" href="/static/game-social.css?v=1">
-    <script>
-        const override = new URLSearchParams(window.location.search).get('renderer');
-        const _uaHead = navigator.userAgent || "";
-        const _isAndroidHead = /Android/i.test(_uaHead);
-        const _isIOSHead = /iPhone|iPad|iPod/i.test(_uaHead);
-        window.RufflePlayer = {config: {
-            publicPath: {{ RUFFLE_ROOT | default('/static/vendor/ruffle/0.8.0/') | tojson }},
-            polyfills: false,
-            allowFullscreen: true,
-            preferredRenderer: override === 'webgl' || override === 'webgpu' || override === 'canvas'
-                ? override : ((_isAndroidHead || _isIOSHead) ? 'webgl' : (window.isSecureContext && navigator.gpu ? 'webgpu' : 'webgl')),
-            requireGpuRenderer: false,
-            maxDevicePixelRatio: 1,
-            logLevel: 'error'
-        }};
-    </script>
-    <script defer src="/static/game-settings.js?v=6"></script>
-    <script defer src="/static/game-viewport.js?v=6"></script>
-    <script defer src="/static/game-capture.js?v=4"></script>
-    <script defer src="/static/game-social.js?v=1"></script>
-    <script defer src="/static/game-sync.js?v=6"></script>
-    <script defer src="{{ RUFFLE_ROOT | default('/static/vendor/ruffle/0.8.0/') }}ruffle.js"></script>
-</head>
-<body class="game-page ruffle-game-page">
-<script>if ('serviceWorker' in navigator && window.isSecureContext && !/Android/i.test(navigator.userAgent)) navigator.serviceWorker.register('/sw.js', {scope: '/'}).catch(() => {});</script>
-<main class="game-shell">
-    <header class="game-header">
-        <img src="/img/logo.png" alt="Social Empires">
-        <div class="game-controls">
-            <p><strong>{{ save_info.name }}</strong> · Nivel {{ save_info.level }}</p>
-            <a class="button" href="/flash.html">Versión Flash</a>
-            {% if current_account and current_account.is_admin and (current_account.email or '')|lower == 'admin@admin.com' %}<a class="button" href="/admin">Administración</a>{% endif %}
-            <form method="post" action="/logout">
-                <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-                <button type="submit">Cerrar sesión</button>
-            </form>
-        </div>
-    </header>
-    {% include 'social_panel.html' %}
-    <section class="game-savebar" aria-label="Estado de la partida">
-        <div><strong id="save-status" data-state="loading" role="status">Cargando juego…</strong>
-            <span id="save-detail">Esperando la conexión con el juego.</span></div>
-        <form method="post" action="/test-cash/refill" id="sync-form">
-            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-            <button type="submit" id="sync-game">Sincronizar partida y cash</button>
-        </form>
-        <button type="button" id="recover-save" hidden>Recuperar último guardado</button>
-    </section>
-    <section class="test-mode-banner" id="test-mode-banner" {% if not current_account.test_cash %}hidden{% endif %}>
-        <strong>Modo de pruebas activo · Cash en servidor: <span id="server-cash">—</span></strong>
-        <span>Las compras de prueba actualizan el saldo del juego después de guardar.</span>
-        <small>Guardado <span id="save-version">—</span></small>
-    </section>
-    <section id="tutorial-help" class="tutorial-help" hidden>
-        <p id="tutorial-help-status">¿El tutorial no te deja seleccionar al aldeano? Esta ayuda selecciona uno existente y continúa ese paso.</p>
-        <button type="button" id="tutorial-villager-help">Seleccionar aldeano y continuar</button>
-    </section>
-    <section id="battle-help" class="tutorial-help" hidden aria-label="Control de batalla">
-        <p id="battle-help-status">Carga el mapa y pulsa Start Battle. Después puedes ordenar el ataque a tu ejército.</p>
-        <button type="button" id="battle-order">Ordenar ataque al ejército</button>
-    </section>
-    <div id="game-frame">
-        <div class="game-viewport">
-            <div id="game-surface">
-                <div id="ruffle"></div>
-                <div class="environment-layer" id="weather-layer" aria-hidden="true"></div>
-                <div class="environment-layer" id="night-layer" aria-hidden="true"></div>
-                <div class="environment-layer" id="snow-layer" aria-hidden="true"></div>
-            </div>
-        </div>
-        <div class="game-toolbar" role="group" aria-label="Controles del juego">
-            <div class="game-zoom" role="group" aria-label="Zoom del mapa">
-                <button type="button" data-game-zoom="-1" aria-label="Alejar mapa">−</button>
-                <button type="button" data-game-zoom="1" aria-label="Acercar mapa">+</button>
-            </div>
-            <button type="button" id="settings-open">Ajustes</button>
-            <button type="button" id="capture-empire" data-capture-empire>Capturar imperio</button>
-            <button type="button" id="fullscreen" aria-pressed="false">Pantalla completa</button>
-        </div>
-        {% include 'game_settings.html' %}
-    </div>
-    <p id="game-error" class="form-error" role="alert" hidden></p>
-    <p class="game-note">Usa la rueda, dos dedos o los botones + y − para acercar o alejar el mapa.</p>
-        <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const gameError = document.getElementById("game-error");
-            function showGameError(error) {
-                console.error("Ruffle could not load the game", error);
-                const detail = /GPU_RENDERER_REQUIRED|Unable to create renderer/.test(String(error))
-                    ? 'No se pudo iniciar WebGPU ni WebGL. Habilita la aceleración gráfica en tu navegador y recarga la página.'
-                    : 'No se pudo cargar el juego. Recarga la página para volver a intentarlo.';
-                window.gameSync?.setStatus('error', 'Juego no disponible', detail);
-                gameError.hidden = false;
-                gameError.textContent = detail;
-            }
-            try {
-                const baseUrl = (window.location && window.location.origin) ? window.location.origin : {{ SERVER_URL | tojson }};
-                const staticUrl = baseUrl + {{ GAME_ASSET_ROOT | default('/default01.static.socialpointgames.com/static/socialempires/') | tojson }};
-                const gameVersion = {{ GAMEVERSION | tojson }};
-                const ruffleHost = document.getElementById("ruffle");
-                const uaNow = navigator.userAgent || "";
-                const isAndroidBrowser = /Android/i.test(uaNow);
-                const isIOSBrowser = /iPhone|iPad|iPod/i.test(uaNow);
-                const isMobileBrowser = isAndroidBrowser || isIOSBrowser || window.matchMedia?.('(pointer: coarse)').matches;
-                const prefQuality = {{ preferences.quality | tojson }};
-                if (isAndroidBrowser || isIOSBrowser) {
-                    ['weather-layer', 'night-layer', 'snow-layer'].forEach(id => document.getElementById(id)?.remove());
-                }
-                if (isMobileBrowser) {
-                    const containerEl = document.getElementById("game-container") || document.body;
-                    containerEl.style.touchAction = "none";
-                    containerEl.style.userSelect = "none";
-                }
-                const playerConfig = {
-                    url: staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion + "?v=uc1"),
-                    backgroundColor: "#10251b",
-                    allowFullscreen: true,
-                    allowScriptAccess: true,
-                    openUrlMode: "allow",
-                    wmode: "direct",
-                    letterbox: "on",
-                    quality: (isMobileBrowser || prefQuality === "high") ? "low" : prefQuality,
-                    frameRate: isAndroidBrowser ? 24 : (isIOSBrowser ? 24 : (isMobileBrowser ? 15 : 30)),
-                    backgroundExecutionMode: "mainThread",
-                    urlRewriteRules: [[/^https?:\/\/graph\.facebook\.com\/[^/?]+\/picture(?:\?.*)?$/, baseUrl + "/img/profile/1025.png"]],
-                    allowScriptAccess: true,
-                    autoplay: "on",
-                    scale: "showAll",
-                    forceScale: true,
-                    letterbox: "fullscreen",
-                    parameters: {
-                        spdebug: "notnull",
-                        brk: "0",
-                        staticUrl: staticUrl,
-                        dynamicUrl: baseUrl + "/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/",
-                        skiphash12341: "notnull",
-                        fb_sig_user: {{ save_info.userid | tojson }},
-                        user_key: {{ game_request_key(current_account.game_generation) | tojson }},
-                        accessToken: "local-account",
-                        language: {{ preferences.language | tojson }},
-                        sex: "m",
-                        lastLoggedIn: "1349266517",
-                        dailyBonus: "0",
-                        friendsInfo: JSON.stringify({{ friendsInfo | tojson }}),
-                        serverTime: String({{ serverTime | tojson }}),
-                        forceSyncError: "0",
-                        forceAttackReload: "0",
-                        forceQuestReload: "0"
-                    }
-                };
-                const source = window.RufflePlayer.newest?.();
-                if (!source) {
-                    throw new Error("Ruffle runtime unavailable");
-                }
-              const renderers = (isAndroidBrowser || isIOSBrowser) ? ['webgl', 'canvas', 'webgpu'] : ['webgl', 'webgpu', 'canvas'];
-                window.gameViewport = new GameViewport(document.getElementById('game-frame'));
-                function tryRenderer(index) {
-                    if (index >= renderers.length) {
-                showGameError(new Error('GPU_RENDERER_REQUIRED'));
-                return;
-            }
-            const renderer = renderers[index];
-            const player = source.createPlayer();
-            let fellBack = false;
-            const fallback = () => {
-                if (fellBack) return;
-                fellBack = true;
-                player.remove();
-                tryRenderer(index + 1);
-            };
-            window.socialEmpiresPlayer = player;
-            ruffleHost.replaceChildren(player);
-            player.addEventListener('rufflerendererunavailable', fallback, {once: true});
-            player.addEventListener('loadeddata', () => {
-                const canvas = player.shadowRoot?.querySelector('canvas');
-                if (canvas) {
-                    canvas.style.touchAction = 'none';
-                    canvas.addEventListener('webglcontextlost', event => event.preventDefault(), {once: true});
-                }
-            });
-            const _origFetch = window.fetch.bind(window);
-            const _seasonPalette = ["#10251b", "#7d431d", "#9aa6ad", "#669C2C"];
-            let _seasonIdx = 0;
-            function applyWeatherBackdrop(seasonOrColor) {
-                const mapColors = {
-                    autumn: "#7d431d",
-                    fall: "#7d431d",
-                    winter: "#9aa6ad",
-                    snow: "#9aa6ad",
-                    spring: "#669C2C",
-                    summer: "#669C2C",
-                    default: "#10251b"
-                };
-                let hex = mapColors.default;
-                if (typeof seasonOrColor === "string") {
-                    const lower = seasonOrColor.toLowerCase();
-                    if (lower.startsWith("#")) {
-                        hex = seasonOrColor;
-                    } else if (mapColors[lower]) {
-                        hex = mapColors[lower];
-                    } else if (lower === "cycle") {
-                        _seasonIdx = (_seasonIdx + 1) % _seasonPalette.length;
-                        hex = _seasonPalette[_seasonIdx];
-                    }
-                }
-                if (ruffleHost) {
-                    ruffleHost.style.backgroundColor = hex;
-                }
-                document.body.style.backgroundColor = hex;
-                const canvas = player?.shadowRoot?.querySelector("canvas");
-                if (canvas) {
-                    canvas.style.backgroundColor = hex;
-                }
-            }
-            window.applyWeatherBackdrop = applyWeatherBackdrop;
-            window.fetch = async (...args) => {
-                const resp = await _origFetch(...args);
-                try {
-                    const url = String(args[0]?.url || args[0] || "");
-                    if (url.includes("command.php")) {
-                        const body = String(args[1]?.body || "");
-                        const low = body.toLowerCase();
-                        if (low.includes("weather") || low.includes("season") || low.includes("climate")) {
-                            if (low.includes("winter") || low.includes("snow")) {
-                                applyWeatherBackdrop("winter");
-                            } else if (low.includes("autumn") || low.includes("fall")) {
-                                applyWeatherBackdrop("autumn");
-                            } else if (low.includes("spring") || low.includes("summer")) {
-                                applyWeatherBackdrop("spring");
-                            } else {
-                                applyWeatherBackdrop("cycle");
-                            }
-                        }
-                    }
-                } catch (_) {}
-                return resp;
-            };
-            window.gameSync = new GameSyncController(player, {
-                userId: {{ save_info.userid | tojson }}, csrf: {{ csrf_token() | tojson }},
-                generation: {{ current_account.game_generation | tojson }}, testCash: {{ (current_account.test_cash != 0) | tojson }},
-                gamePrefix: '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/'
-            });
-            window.gameSettings = new GameSettingsController(player, {
-                csrf: {{ csrf_token() | tojson }}, preferences: {{ preferences | tojson }}
-            });
-            window.RufflePlayer.config.requireGpuRenderer = false;
-            player.load({
-                ...playerConfig,
-                preferredRenderer: renderer,
-                requireGpuRenderer: false,
-                wmode: renderer === 'canvas' ? 'opaque' : 'direct'
-            }).catch((error) => {
-                if (!fellBack) {
-                    if (index + 1 < renderers.length) {
-                        fallback();
-                    } else {
-                        showGameError(error);
-                    }
-                }
-            });
-        }
-        window.addEventListener("keydown", (event) => {
-            if (event.altKey && String(event.key).toLowerCase() === "x") {
-                try {
-                    const p = window.socialEmpiresPlayer;
-                    if (p && typeof p.focus === "function") p.focus();
-                } catch (_) {}
-            }
-        });
-        tryRenderer(0);
-            } catch (error) {
-                showGameError(error);
-            }
-        });
-        </script>
-</main>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Social Empires</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #10251b;
+      color: #ffffff;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #10251b;
+    }
+    #game-container ruffle-player {
+      width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+    #ruffle-status {
+      position: fixed;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 20px;
+      text-align: center;
+      background: rgba(16, 37, 27, 0.94);
+      z-index: 9990;
+    }
+    #ruffle-status button {
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 8px;
+      background: #2e7d32;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #rotate-hint-mobile {
+      display: none;
+      position: fixed;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      background: rgba(16, 37, 27, 0.92);
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font: 600 12px/1.3 sans-serif;
+      border: 1px solid #4caf50;
+      pointer-events: none;
+    }
+  </style>
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const override = params.get("renderer");
+      const ua = navigator.userAgent || "";
+      const isAndroid = /Android/i.test(ua);
+      const isIOS = /iPhone|iPad|iPod/i.test(ua);
+      const validOverride = (override === "webgl" || override === "webgpu" || override === "canvas") ? override : null;
+      const defaultRenderer = (isAndroid || isIOS)
+        ? "webgl"
+        : ((window.isSecureContext && navigator.gpu) ? "webgpu" : "webgl");
 
-<div id="rotate-hint-mobile" style="display:none;position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:9999;background:rgba(16,37,27,0.92);color:#fff;padding:6px 12px;border-radius:8px;font:600 12px/1.3 sans-serif;border:1px solid #4caf50;pointer-events:none;">
-  Gira el telefono a horizontal para jugar comodo
-</div>
-<script>
-(function(){
-  const isMob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-  const hint = document.getElementById("rotate-hint-mobile");
-  if (!isMob || !hint) return;
-  function upd(){ hint.style.display = window.innerHeight > window.innerWidth ? "block" : "none"; }
-  window.addEventListener("resize", upd);
-  upd();
-})();
-</script>
+      window.RufflePlayer = {
+        config: {
+          publicPath: {{ RUFFLE_ROOT | default("/static/vendor/ruffle/0.8.0/") | tojson }},
+          polyfills: false,
+          allowFullscreen: true,
+          allowScriptAccess: true,
+          openUrlMode: "allow",
+          wmode: "direct",
+          letterbox: "on",
+          preferredRenderer: validOverride || defaultRenderer,
+          requireGpuRenderer: false,
+          maxDevicePixelRatio: isAndroid || isIOS ? 1 : (window.devicePixelRatio || 1),
+          logLevel: "error"
+        }
+      };
+    })();
+  </script>
+  <script src="{{ RUFFLE_ROOT | default("/static/vendor/ruffle/0.8.0/") }}ruffle.js"></script>
+</head>
+<body>
+  <div id="game-container"></div>
+  <div id="ruffle-status">
+    <div id="ruffle-status-msg">Iniciando juego en navegador actual...</div>
+    <button type="button" id="ruffle-retry-btn" onclick="window.location.reload()">Reintentar carga</button>
+  </div>
+  <div id="rotate-hint-mobile">Gira el telefono a horizontal para jugar comodo</div>
+
+  <script>
+    (function () {
+      const ua = navigator.userAgent || "";
+      const isAndroidBrowser = /Android/i.test(ua);
+      const isIOSBrowser = /iPhone|iPad|iPod/i.test(ua);
+      const isMobileBrowser = isAndroidBrowser || isIOSBrowser || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+
+      if (isAndroidBrowser || isIOSBrowser) {
+        ["weather-layer", "night-layer", "snow-layer"].forEach(function (id) {
+          const el = document.getElementById(id);
+          if (el) el.remove();
+        });
+      }
+
+      const hintEl = document.getElementById("rotate-hint-mobile");
+      if ((isAndroidBrowser || isIOSBrowser) && hintEl) {
+        const updateOrientationHint = function () {
+          hintEl.style.display = window.innerHeight > window.innerWidth ? "block" : "none";
+        };
+        window.addEventListener("resize", updateOrientationHint);
+        updateOrientationHint();
+      }
+
+      const containerEl = document.getElementById("game-container") || document.body;
+      if (isMobileBrowser) {
+        containerEl.style.touchAction = "none";
+        containerEl.style.userSelect = "none";
+      }
+
+      const statusBox = document.getElementById("ruffle-status");
+      const statusMsg = document.getElementById("ruffle-status-msg");
+      const showStatus = function (msg) {
+        if (statusMsg) statusMsg.textContent = msg;
+        if (statusBox) statusBox.style.display = "flex";
+      };
+
+      const staticUrl = {{ STATIC_URL | default("/static/") | tojson }};
+      const gameVersion = {{ game_version | default("SocialEmpires1.0.14sec-fast4.swf") | tojson }};
+      const prefQuality = {{ (preferences.quality if preferences is defined and preferences.quality is defined else "medium") | tojson }};
+      const swfUrl = staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION | default("1") }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion + "?v=uc1");
+
+      const renderers = (isAndroidBrowser || isIOSBrowser)
+        ? ["webgl", "canvas", "webgpu"]
+        : ["webgl", "webgpu", "canvas"];
+
+      async function bootGame() {
+        const ruffleApi = window.RufflePlayer && (window.RufflePlayer.newest ? window.RufflePlayer.newest() : window.RufflePlayer);
+        if (!ruffleApi || typeof ruffleApi.createPlayer !== "function") {
+          showStatus("No se pudo inicializar el motor en este navegador. Verificá la conexión o recargá.");
+          return;
+        }
+
+        for (let i = 0; i < renderers.length; i++) {
+          const renderer = renderers[i];
+          containerEl.innerHTML = "";
+          const player = ruffleApi.createPlayer();
+          player.style.width = "100%";
+          player.style.height = "100%";
+          containerEl.appendChild(player);
+
+          try {
+            await player.load({
+              url: swfUrl,
+              backgroundColor: "#10251b",
+              allowFullscreen: true,
+              allowScriptAccess: true,
+              openUrlMode: "allow",
+              wmode: "direct",
+              letterbox: "on",
+              preferredRenderer: renderer,
+              quality: (isMobileBrowser || prefQuality === "high") ? "low" : prefQuality,
+              frameRate: isAndroidBrowser ? 24 : (isIOSBrowser ? 24 : (isMobileBrowser ? 15 : 30))
+            });
+            if (statusBox) statusBox.style.display = "none";
+            return;
+          } catch (err) {
+            if (i === renderers.length - 1) {
+              showStatus("No se pudo iniciar el juego con los renderizadores disponibles en este dispositivo.");
+            }
+          }
+        }
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", bootGame);
+      } else {
+        bootGame();
+      }
+    })();
+  </script>
 </body>
 </html>

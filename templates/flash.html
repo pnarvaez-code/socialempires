@@ -1,104 +1,53 @@
 <!doctype html>
 <html lang="es">
 <head>
-    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Social Empires · Flash Player legado</title>
-    <link rel="icon" href="/img/icon.gif"><link rel="stylesheet" href="/css/app.css">
-    <link rel="stylesheet" href="/static/flash-layout.css">
-    <link rel="stylesheet" href="/static/game-social.css?v=1">
-    <script defer src="/static/game-social.js?v=1"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Social Empires — Navegadores Modernos</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #10251b;
+      color: #f3f7f4;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .box {
+      max-width: 460px;
+      padding: 24px;
+      border-radius: 12px;
+      background: rgba(20, 46, 34, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    a.btn {
+      display: inline-block;
+      margin-top: 14px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      background: #2e7d32;
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+    }
+  </style>
+  <script>
+    (function () {
+      const target = "/ruffle.html" + (window.location.search || "");
+      window.location.replace(target);
+    })();
+  </script>
 </head>
-<body class="game-page legacy-flash-page">
-{% set static_url = SERVER_URL ~ GAME_ASSET_ROOT %}
-{% set flash_root = static_url ~ 'flash/' %}
-{% set loader_url = flash_root ~ 'SELoaderSettings.swf' %}
-{% set game_url = flash_root ~ GAMEVERSION ~ '?v=fast11' %}
-{% set dynamic_url = SERVER_URL ~ '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/' %}
-{% set movie_url = loader_url ~ '?' ~ {'v': LOADER_REVISION ~ '-fast11', 'swftoload': game_url}|urlencode %}
-{% set flashvars = {
-    'swftoload': game_url,
-    'spdebug': 'notnull',
-    'brk': '0',
-    'staticUrl': static_url,
-    'dynamicUrl': dynamic_url,
-    'skiphash12341': 'notnull',
-    'fb_sig_user': save_info.userid,
-    'user_key': game_request_key(current_account.game_generation),
-    'accessToken': 'local-account',
-    'language': preferences.language,
-    'sex': 'm',
-    'lastLoggedIn': '1349266517',
-    'dailyBonus': '0',
-    'friendsInfo': friendsInfo|tojson,
-    'serverTime': serverTime,
-    'forceSyncError': '0',
-    'forceAttackReload': '0',
-    'forceQuestReload': '0'
-}|urlencode %}
-<main class="game-shell">
-    <header class="game-header">
-        <img src="/img/logo.png" alt="Social Empires">
-        <div class="game-controls"><p><strong>{{ save_info.name }}</strong> · Nivel {{ save_info.level }}</p>
-            <a class="button" href="/play.html">Usar Ruffle</a>
-            <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button type="submit">Cerrar sesión</button></form>
-        </div>
-    </header>
-    {% include 'social_panel.html' %}
-    <p class="legacy-flash-warning">Este modo requiere un navegador aislado con Flash Player habilitado. En navegadores modernos utiliza <a href="/play.html">Ruffle</a>.</p>
-    <p id="flash-save-status" class="game-savebar" role="status" hidden></p>
-    <script src="/static/flash-sync.js?v=1"></script>
-    <div id="flash-viewport">
-        <div id="flash-toolbar">
-            <button type="button" id="flash-fullscreen" aria-pressed="false" hidden>Pantalla completa</button>
-        </div>
-        <div id="flash-container">
-            <object id="flash-player" width="760" height="600" type="application/x-shockwave-flash"
-                    data="{{ movie_url }}">
-                <param name="movie" value="{{ movie_url }}">
-                <param name="allowScriptAccess" value="sameDomain">
-                <param name="allowFullScreen" value="true">
-                <param name="wmode" value="direct">
-                <param name="quality" value="high">
-                <param name="scale" value="showall">
-                <param name="flashvars" value="{{ flashvars }}">
-                <embed id="flash-player-fallback" width="760" height="600" type="application/x-shockwave-flash"
-                       allowScriptAccess="sameDomain" allowFullScreen="true" wmode="gpu" quality="high"
-                       scale="showall" flashvars="{{ flashvars }}" src="{{ movie_url }}">
-            </object>
-        </div>
-    </div>
-</main>
-<script src="/static/flash-layout.js?v=5"></script>
-
-<div id="pvp-alert-box" style="position:fixed;top:16px;right:16px;z-index:99999;max-width:360px;display:flex;flex-direction:column;gap:10px;font-family:system-ui,sans-serif;"></div>
-<script>
-(function(){
-  let since = Date.now() / 1000 - 30;
-  const seen = new Set();
-  const box = document.getElementById('pvp-alert-box');
-  function showAlert(a){
-    if(seen.has(a.id)) return;
-    seen.add(a.id);
-    const el = document.createElement('div');
-    const bg = a.kind === 'begin' ? 'linear-gradient(135deg,#991b1b,#dc2626)' : 'linear-gradient(135deg,#1e3a8a,#1d4ed8)';
-    el.style.cssText = 'background:'+bg+';color:#fff;border:2px solid #facc15;border-radius:10px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:14px;line-height:1.35;';
-    el.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;margin-bottom:4px;"><span>'+(a.kind==='begin'?'⚔️ ':'🛡️ ')+a.title+'</span><button style="background:none;border:none;color:#fef08a;font-size:18px;cursor:pointer;line-height:1;" onclick="this.parentElement.parentElement.remove()">×</button></div><div>'+a.message+'</div>';
-    box.appendChild(el);
-    setTimeout(()=>{ if(el.parentElement) el.remove(); }, 20000);
-  }
-  async function poll(){
-    try{
-      const r = await fetch('/api/pvp/alerts?since=' + encodeURIComponent(since), {credentials:'same-origin'});
-      if(!r.ok) return;
-      const j = await r.json();
-      if(j.now) since = j.now;
-      (j.alerts || []).forEach(showAlert);
-    }catch(e){}
-  }
-  setInterval(poll, 5000);
-  setTimeout(poll, 1500);
-})();
-</script>
-
+<body>
+  <div class="box">
+    <h2>Cargando Social Empires...</h2>
+    <p>Modo configurado exclusivamente para navegadores modernos.</p>
+    <a class="btn" href="/ruffle.html">Abrir juego ahora</a>
+  </div>
 </body>
 </html>
