@@ -109,6 +109,123 @@ def _sync_map_units_from_client(save, town_id, items_data):
                     except Exception:
                         pass
 
+def _ensure_unit_outside_garrison(save, town_id, unit_id, x, y):
+    try:
+        uid = _to_int(unit_id)
+        ux = _to_int(x)
+        uy = _to_int(y)
+        tid = int(town_id)
+    except Exception:
+        return
+    if uid <= 0 or tid < 0 or tid >= len(save.get("maps", [])):
+        return
+    m = save["maps"][tid]
+    items = m.setdefault("items", [])
+    for it in items:
+        if len(it) >= 7 and isinstance(it[6], list):
+            for idx_u in range(len(it[6]) - 1, -1, -1):
+                try:
+                    if _to_int(it[6][idx_u]) == uid:
+                        it[6].pop(idx_u)
+                except Exception:
+                    pass
+    ts_now = timestamp_now()
+    existing = find_item(items, ux, uy, uid, max_dist=60)
+    if existing is None:
+        cands = [it for it in items if len(it) >= 3 and _to_int(it[0]) == uid]
+        if cands:
+            # Preferir la instancia mas reciente o cercana a los bordes si hay varias
+            existing = cands[-1]
+    if existing is not None:
+        existing[1] = ux
+        existing[2] = uy
+        if len(existing) >= 5:
+            existing[4] = ts_now
+    else:
+        items.append([uid, ux, uy, 0, ts_now, 0])
+
+def _force_unit_pos(save, town_id, unit_id, x, y):
+    try:
+        uid = _to_int(unit_id)
+        ux = _to_int(x)
+        uy = _to_int(y)
+        tid = int(town_id)
+    except Exception:
+        return
+    if uid <= 0 or tid < 0 or tid >= len(save.get("maps", [])):
+        return
+    m = save["maps"][tid]
+    items = m.setdefault("items", [])
+    for it in items:
+        if len(it) >= 7 and isinstance(it[6], list):
+            for idx_u in range(len(it[6]) - 1, -1, -1):
+                try:
+                    if _to_int(it[6][idx_u]) == uid:
+                        it[6].pop(idx_u)
+                except Exception:
+                    pass
+    ts_now = timestamp_now()
+    existing = find_item(items, ux, uy, uid, max_dist=80)
+    if existing is None:
+        cands = [it for it in items if len(it) >= 3 and _to_int(it[0]) == uid]
+        if cands:
+            existing = cands[-1]
+    if existing is not None:
+        existing[1] = ux
+        existing[2] = uy
+        if len(existing) >= 5:
+            existing[4] = ts_now
+    else:
+        items.append([uid, ux, uy, 0, ts_now, 0])
+
+def _sync_weather_state(save, town_id, weather_val):
+    try:
+        tid = int(town_id)
+    except Exception:
+        tid = 0
+    if 0 <= tid < len(save.get("maps", [])):
+        save["maps"][tid]["weather"] = weather_val
+    ps = save.setdefault("privateState", {})
+    ps["weather"] = weather_val
+    ps["currentWeather"] = weather_val
+
+TREE_RESOURCE_IDS = {19, 20, 21}
+
+def _collect_nearby_trees(save, town_id, cx, cy, radius=4):
+    try:
+        tid = int(town_id)
+        tx = _to_int(cx)
+        ty = _to_int(cy)
+        rad = int(radius)
+    except Exception:
+        return
+    if tid < 0 or tid >= len(save.get("maps", [])):
+        return
+    m = save["maps"][tid]
+    items = m.get("items", [])
+    removed_any = False
+    for it in list(items):
+        try:
+            if len(it) < 3:
+                continue
+            iid = _to_int(it[0])
+            ix = _to_int(it[1])
+            iy = _to_int(it[2])
+        except Exception:
+            continue
+        if iid in TREE_RESOURCE_IDS and max(abs(ix - tx), abs(iy - ty)) <= rad:
+            try:
+                apply_collect_xp(m, iid)
+            except Exception:
+                pass
+            try:
+                items.remove(it)
+                removed_any = True
+            except ValueError:
+                pass
+    if removed_any:
+        m["wood"] = _to_int(m.get("wood", 0)) + 5
+
 def command(USERID, data):
     timestamp = data["ts"]
     first_number = data["first_number"]
@@ -130,6 +247,29 @@ def command(USERID, data):
 
 def do_command(USERID, cmd, args):
     save = session(USERID)
+    cmd_str = str(cmd).lower()
+    if "weather" in cmd_str:
+        w_val = args[0] if len(args) > 0 else "autumn"
+        t_id = args[1] if len(args) > 1 and str(args[1]).isdigit() else 0
+        _sync_weather_state(save, t_id, w_val)
+    if any(k in cmd_str for k in ("pop_unit", "place_stored", "place_warehouse", "place_gift")) and len(args) >= 6:
+        try:
+            uid_c = _to_int(args[3])
+            ux_c = _to_int(args[4])
+            uy_c = _to_int(args[5])
+            tid_c = int(args[2]) if str(args[2]).isdigit() else 0
+            _force_unit_pos(save, tid_c, uid_c, ux_c, uy_c)
+        except Exception:
+            pass
+    elif cmd_str == "move" and len(args) >= 5:
+        try:
+            uid_c = _to_int(args[2])
+            ux_c = _to_int(args[3])
+            uy_c = _to_int(args[4])
+            tid_c = int(args[6]) if len(args) > 6 and str(args[6]).isdigit() else 0
+            _force_unit_pos(save, tid_c, uid_c, ux_c, uy_c)
+        except Exception:
+            pass
     print (" [+] COMMAND: ", cmd, "(", args, ") -> ", sep='', end='')
 
     if cmd == Constant.CMD_GAME_STATUS:
@@ -244,17 +384,9 @@ def do_command(USERID, cmd, args):
         newx, newy = (_to_int(args[3]), _to_int(args[4]))
         frame = args[5]
         town_id = int(args[6])
-        reason = args[7] # "Unitat", "moveTo", "colisio", "MouseUsed"
+        reason = args[7]
         print("Move", str(get_name_from_item_id(id)), "from", f"({ix},{iy})", "to", f"({newx},{newy})")
-        map = save["maps"][town_id]
-        target = find_item(map["items"], ix, iy, id, max_dist=20)
-        if target is None and str(reason) == "MouseUsed":
-            target = find_item(map["items"], ix, iy, id, max_dist=60)
-        if target is not None:
-            target[0] = id
-            target[1] = newx
-            target[2] = newy
-    
+        _ensure_unit_outside_garrison(save, town_id, id, newx, newy)
     elif cmd == Constant.CMD_COLLECT:
         x = args[0]
         y = args[1]
@@ -266,6 +398,8 @@ def do_command(USERID, cmd, args):
         print("Collect", str(get_name_from_item_id(id)))
         map = save["maps"][town_id]
         apply_collect(save["playerInfo"], map, id, resource_multiplier)
+        if _to_int(id) in {19, 20, 21}:
+            _collect_nearby_trees(save, town_id, x, y, radius=4)
         save["playerInfo"]["cash"] = max(save["playerInfo"]["cash"] - cash_to_substract, 0)
     
     elif cmd == Constant.CMD_SELL:

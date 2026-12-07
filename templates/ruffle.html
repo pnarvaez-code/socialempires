@@ -113,8 +113,8 @@
                 const ruffleHost = document.getElementById("ruffle");
                 const isMobileBrowser = window.matchMedia?.('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
                 const playerConfig = {
-                    url: staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion),
-                    backgroundColor: "#669C2C",
+                    url: staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion + "?v=uc1"),
+                    backgroundColor: "#10251b",
                     allowFullscreen: true,
                     quality: (isMobileBrowser || {{ preferences.quality | tojson }} === "high") ? "low" : {{ preferences.quality | tojson }},
                     frameRate: isMobileBrowser ? 15 : 30,
@@ -175,6 +175,63 @@
                     canvas.addEventListener('webglcontextlost', event => event.preventDefault(), {once: true});
                 }
             });
+            const _origFetch = window.fetch.bind(window);
+            const _seasonPalette = ["#10251b", "#7d431d", "#9aa6ad", "#669C2C"];
+            let _seasonIdx = 0;
+            function applyWeatherBackdrop(seasonOrColor) {
+                const mapColors = {
+                    autumn: "#7d431d",
+                    fall: "#7d431d",
+                    winter: "#9aa6ad",
+                    snow: "#9aa6ad",
+                    spring: "#669C2C",
+                    summer: "#669C2C",
+                    default: "#10251b"
+                };
+                let hex = mapColors.default;
+                if (typeof seasonOrColor === "string") {
+                    const lower = seasonOrColor.toLowerCase();
+                    if (lower.startsWith("#")) {
+                        hex = seasonOrColor;
+                    } else if (mapColors[lower]) {
+                        hex = mapColors[lower];
+                    } else if (lower === "cycle") {
+                        _seasonIdx = (_seasonIdx + 1) % _seasonPalette.length;
+                        hex = _seasonPalette[_seasonIdx];
+                    }
+                }
+                if (ruffleHost) {
+                    ruffleHost.style.backgroundColor = hex;
+                }
+                document.body.style.backgroundColor = hex;
+                const canvas = player?.shadowRoot?.querySelector("canvas");
+                if (canvas) {
+                    canvas.style.backgroundColor = hex;
+                }
+            }
+            window.applyWeatherBackdrop = applyWeatherBackdrop;
+            window.fetch = async (...args) => {
+                const resp = await _origFetch(...args);
+                try {
+                    const url = String(args[0]?.url || args[0] || "");
+                    if (url.includes("command.php")) {
+                        const body = String(args[1]?.body || "");
+                        const low = body.toLowerCase();
+                        if (low.includes("weather") || low.includes("season") || low.includes("climate")) {
+                            if (low.includes("winter") || low.includes("snow")) {
+                                applyWeatherBackdrop("winter");
+                            } else if (low.includes("autumn") || low.includes("fall")) {
+                                applyWeatherBackdrop("autumn");
+                            } else if (low.includes("spring") || low.includes("summer")) {
+                                applyWeatherBackdrop("spring");
+                            } else {
+                                applyWeatherBackdrop("cycle");
+                            }
+                        }
+                    }
+                } catch (_) {}
+                return resp;
+            };
             window.gameSync = new GameSyncController(player, {
                 userId: {{ save_info.userid | tojson }}, csrf: {{ csrf_token() | tojson }},
                 generation: {{ current_account.game_generation | tojson }}, testCash: {{ (current_account.test_cash != 0) | tojson }},
@@ -199,6 +256,14 @@
                 }
             });
         }
+        window.addEventListener("keydown", (event) => {
+            if (event.altKey && String(event.key).toLowerCase() === "x") {
+                try {
+                    const p = window.socialEmpiresPlayer;
+                    if (p && typeof p.focus === "function") p.focus();
+                } catch (_) {}
+            }
+        });
         tryRenderer(0);
             } catch (error) {
                 showGameError(error);
