@@ -122,10 +122,19 @@
                 if (isAndroidBrowser || isIOSBrowser) {
                     ['weather-layer', 'night-layer', 'snow-layer'].forEach(id => document.getElementById(id)?.remove());
                 }
+                if (isMobileBrowser) {
+                    const containerEl = document.getElementById("game-container") || document.body;
+                    containerEl.style.touchAction = "none";
+                    containerEl.style.userSelect = "none";
+                }
                 const playerConfig = {
                     url: staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion + "?v=uc1"),
                     backgroundColor: "#10251b",
                     allowFullscreen: true,
+                    allowScriptAccess: true,
+                    openUrlMode: "allow",
+                    wmode: "direct",
+                    letterbox: "on",
                     quality: (isMobileBrowser || prefQuality === "high") ? "low" : prefQuality,
                     frameRate: isAndroidBrowser ? 24 : (isIOSBrowser ? 24 : (isMobileBrowser ? 15 : 30)),
                     backgroundExecutionMode: "mainThread",
@@ -281,5 +290,19 @@
         });
         </script>
 </main>
+
+<div id="rotate-hint-mobile" style="display:none;position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:9999;background:rgba(16,37,27,0.92);color:#fff;padding:6px 12px;border-radius:8px;font:600 12px/1.3 sans-serif;border:1px solid #4caf50;pointer-events:none;">
+  Gira el telefono a horizontal para jugar comodo
+</div>
+<script>
+(function(){
+  const isMob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  const hint = document.getElementById("rotate-hint-mobile");
+  if (!isMob || !hint) return;
+  function upd(){ hint.style.display = window.innerHeight > window.innerWidth ? "block" : "none"; }
+  window.addEventListener("resize", upd);
+  upd();
+})();
+</script>
 </body>
 </html>
