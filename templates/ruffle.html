@@ -16,12 +16,13 @@
     <link rel="stylesheet" href="/static/game-social.css?v=1">
     <script>
         const override = new URLSearchParams(window.location.search).get('renderer');
+        const _isAndroidHead = /Android/i.test(navigator.userAgent);
         window.RufflePlayer = {config: {
             publicPath: {{ RUFFLE_ROOT | default('/static/vendor/ruffle/0.8.0/') | tojson }},
             polyfills: false,
             allowFullscreen: true,
-            preferredRenderer: override === 'webgl' || override === 'webgpu'
-                ? override : (window.isSecureContext && navigator.gpu ? 'webgpu' : 'webgl'),
+            preferredRenderer: override === 'webgl' || override === 'webgpu' || override === 'canvas'
+                ? override : (_isAndroidHead ? 'webgl' : (window.isSecureContext && navigator.gpu ? 'webgpu' : 'webgl')),
             requireGpuRenderer: false,
             maxDevicePixelRatio: 1,
             logLevel: 'error'
@@ -35,7 +36,7 @@
     <script defer src="{{ RUFFLE_ROOT | default('/static/vendor/ruffle/0.8.0/') }}ruffle.js"></script>
 </head>
 <body class="game-page ruffle-game-page">
-<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', {scope: '/'}).catch(() => {});</script>
+<script>if ('serviceWorker' in navigator && window.isSecureContext && !/Android/i.test(navigator.userAgent)) navigator.serviceWorker.register('/sw.js', {scope: '/'}).catch(() => {});</script>
 <main class="game-shell">
     <header class="game-header">
         <img src="/img/logo.png" alt="Social Empires">
@@ -114,12 +115,15 @@
                 const isAndroidBrowser = /Android/i.test(navigator.userAgent);
                 const isMobileBrowser = isAndroidBrowser || window.matchMedia?.('(pointer: coarse)').matches || /iPhone|iPad|iPod/i.test(navigator.userAgent);
                 const prefQuality = {{ preferences.quality | tojson }};
+                if (isAndroidBrowser) {
+                    ['weather-layer', 'night-layer', 'snow-layer'].forEach(id => document.getElementById(id)?.remove());
+                }
                 const playerConfig = {
                     url: staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion + "?v=uc1"),
                     backgroundColor: "#10251b",
                     allowFullscreen: true,
-                    quality: isAndroidBrowser ? (prefQuality === "high" ? "medium" : prefQuality) : ((isMobileBrowser || prefQuality === "high") ? "low" : prefQuality),
-                    frameRate: isAndroidBrowser ? 30 : (isMobileBrowser ? 15 : 30),
+                    quality: (isMobileBrowser || prefQuality === "high") ? "low" : prefQuality,
+                    frameRate: isAndroidBrowser ? 24 : (isMobileBrowser ? 15 : 30),
                     backgroundExecutionMode: "mainThread",
                     urlRewriteRules: [[/^https?:\/\/graph\.facebook\.com\/[^/?]+\/picture(?:\?.*)?$/, baseUrl + "/img/profile/1025.png"]],
                     allowScriptAccess: true,
