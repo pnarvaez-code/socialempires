@@ -84,7 +84,7 @@ def encoded_config(language):
 
 
 def config_response(language):
-    variants = encoded_config('es' if language == 'es' else 'en')
+    variants = encoded_config('es' if str(language or '').lower().startswith('es') else 'en')
     encoding = request.accept_encodings.best_match(('br', 'gzip', 'identity')) or 'identity'
     response = Response(variants[encoding], content_type='application/json; charset=utf-8')
     if encoding != 'identity':

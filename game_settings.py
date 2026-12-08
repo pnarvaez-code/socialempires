@@ -37,9 +37,32 @@ def localized_config(config, language):
             else:
                 yield value
     result = dict(config)
+    is_es = str(language or '').lower().startswith('es')
     result['localization_strings'] = [dict(item, text=TRANSLATIONS.get(str(item['id']), item['text'])
-                                         if language == 'es' else item['text'])
+                                         if is_es else item['text'])
                                       for item in records(config['localization_strings'])]
+    if is_es and isinstance(result.get('categories'), dict):
+        cat_es = {
+            'Village': 'Aldea', 'Houses': 'Casas', 'Resources': 'Recursos',
+            'Miscellaneous': 'Varios', 'Investigation': 'Investigación',
+            'Defense': 'Defensa', 'Turrets': 'Torretas', 'Walls': 'Murallas',
+            'Castles': 'Castillos', 'Refuges': 'Refugios', 'Army': 'Ejército',
+            'Infantry': 'Infantería', 'Archers': 'Arqueros', 'Cavalry': 'Caballería',
+            'Siege weapons': 'Armas de asedio', 'Specials': 'Especiales',
+            'Decorations': 'Decoraciones', 'Trees': 'Árboles', 'Flowers': 'Flores',
+            'Flags': 'Banderas', 'Statues': 'Estatuas', 'Others': 'Otros',
+            'Wonders': 'Maravillas', 'New': 'Nuevo',
+            'Limited Edition': 'Edición Limitada', 'All': 'Todo',
+        }
+        cats = {}
+        for cid, cval in result['categories'].items():
+            c_copy = dict(cval)
+            if c_copy.get('name') in cat_es:
+                c_copy['name'] = cat_es[c_copy['name']]
+            if isinstance(c_copy.get('sub'), list):
+                c_copy['sub'] = [dict(s, name=cat_es.get(s.get('name'), s.get('name'))) for s in c_copy['sub']]
+            cats[cid] = c_copy
+        result['categories'] = cats
     return result
 
 

@@ -18,3 +18,4 @@ pyvenv.cfg
 *.br
 *.bak
 gunicorn.log
+*.bak*

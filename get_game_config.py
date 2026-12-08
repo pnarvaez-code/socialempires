@@ -71,6 +71,8 @@ def patch_game_config():
     for item in __game_config.get("items", []):
         iid = str(item.get("id"))
         if iid == "116":
+            item["name"] = "Copa del Mundo"
+            item["subcategory_id"] = "43"
             item["in_store"] = "1"
             item["race"] = "a"
             item["min_level"] = "1"
