@@ -77,7 +77,7 @@ def patch_game_config():
             item["collect"] = "0"
 
     for item in __game_config.get("items", []):
-        if str(item.get("type")) == "u" and int(item.get("min_level", 0) or 0) > 1:
+        if str(item.get("type")) in ("u", "b") and int(item.get("min_level", 0) or 0) > 1:
             item["min_level"] = "1"
 
 print (" [+] Applying config patches and mods...")
