@@ -208,25 +208,6 @@ def setup(app):
                 flash('Usuario, correo y tipo de cuenta actualizados. Las sesiones anteriores fueron cerradas.', 'success')
                 return redirect('/admin')
             elif action == 'skip-tutorial':
-                target_id = request.form.get('user_id') or account['user_id']
-                target = database.account_by_id(target_id)
-                if not target:
-                    abort(404)
-                if target['is_admin'] and target_id != account['user_id'] and not is_primary_admin(account):
-                    abort(403)
-                save = database.load_save(target_id, lock=True)
-                if save is None:
-                    abort(404)
-                player_info = save.setdefault('playerInfo', {})
-                player_info['completed_tutorial'] = 1
-                player_info['tutorial_step'] = max(int(player_info.get('tutorial_step', 0) or 0), 45)
-                database.write_save(target_id, save)
-                database.execute(conn, 'UPDATE accounts SET game_generation=game_generation+1 WHERE user_id=%s', (target_id,))
-                g.setdefault('game_saves', {})[target_id] = save
-                database.record_event(conn, target_id, 'admin_action', 'tutorial_skipped by ' + account['username'])
-                flash('Tutorial omitido para esta cuenta. Recarga el juego para aplicar el cambio.', 'success')
-                return redirect('/admin')
-            elif action == 'skip-tutorial':
                 tid=request.form.get('user_id') or account['user_id'];t=database.account_by_id(tid)
                 if not t: abort(404)
                 if t['is_admin'] and tid!=account['user_id'] and not is_primary_admin(account): abort(403)
