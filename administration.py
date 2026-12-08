@@ -232,7 +232,7 @@ def setup(app):
                 # Grant the final unit directly so the admin account does not
                 # need to enter the game (the admin account is configuration-only).
                 if not any(int(item[0]) == 2003 for item in save['maps'][0].get('items', []) if item):
-                    save['maps'][0].setdefault('items', []).append([2003, 600, -600, 0, int(time.time()), 0, [], {}])
+                    save['maps'][0].setdefault('items', []).append([2003, 50, 50, 0, int(time.time()), 0, [], {}])
                 database.write_save(target_id, save)
                 database.execute(conn, 'UPDATE accounts SET game_generation=game_generation+1 WHERE user_id=%s', (target_id,))
                 database.record_event(conn, target_id, 'admin_action', 'supreme_dragon_unlocked by ' + account['username'])
