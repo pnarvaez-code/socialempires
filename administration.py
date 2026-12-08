@@ -156,6 +156,14 @@ def setup(app):
                     database.execute(conn, 'UPDATE game_saves SET last_command_at=NULL,last_command_size=0 WHERE user_id=%s', (target_id,))
                     database.execute(conn, 'DELETE FROM command_receipts WHERE user_id=%s', (target_id,))
                     summary = 'game_reset'
+                    if request.form.get('skip_tutorial') == '1':
+                        reset_save = database.load_save(target_id, lock=True)
+                        if reset_save is not None:
+                            pinfo = reset_save.setdefault('playerInfo', {})
+                            pinfo['completed_tutorial'] = 1
+                            pinfo['tutorial_step'] = 45
+                            database.write_save(target_id, reset_save)
+                        summary = 'game_reset_skip_tutorial'
                 database.record_event(conn, target_id, 'admin_action', summary + ' by ' + account['username'])
                 if target_id == account['user_id']:
                     session['session_version'] = database.account_by_id(target_id)['session_version']
@@ -193,6 +201,25 @@ def setup(app):
                     session['session_version'] = database.account_by_id(target_id)['session_version']
                     g.current_account = database.account_by_id(target_id)
                 flash('Usuario, correo y tipo de cuenta actualizados. Las sesiones anteriores fueron cerradas.', 'success')
+                return redirect('/admin')
+            elif action == 'skip-tutorial':
+                target_id = request.form.get('user_id') or account['user_id']
+                target = database.account_by_id(target_id)
+                if not target:
+                    abort(404)
+                if target['is_admin'] and target_id != account['user_id'] and not is_primary_admin(account):
+                    abort(403)
+                save = database.load_save(target_id, lock=True)
+                if save is None:
+                    abort(404)
+                player_info = save.setdefault('playerInfo', {})
+                player_info['completed_tutorial'] = 1
+                player_info['tutorial_step'] = max(int(player_info.get('tutorial_step', 0) or 0), 45)
+                database.write_save(target_id, save)
+                database.execute(conn, 'UPDATE accounts SET game_generation=game_generation+1 WHERE user_id=%s', (target_id,))
+                g.setdefault('game_saves', {})[target_id] = save
+                database.record_event(conn, target_id, 'admin_action', 'tutorial_skipped by ' + account['username'])
+                flash('Tutorial omitido para esta cuenta. Recarga el juego para aplicar el cambio.', 'success')
                 return redirect('/admin')
             elif action == 'unlock-supreme-dragon':
                 if not is_primary_admin(account):
