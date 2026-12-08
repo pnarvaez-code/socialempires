@@ -1,0 +1,39 @@
+# Registro de Actualizaciones (Changelog)
+
+Historial de mejoras funcionales, correcciones de compatibilidad y optimizaciones de servidor aplicadas al proyecto.
+
+---
+
+## Interfaz integrada y gestión de sesión
+
+- **Pantalla de login integrada al juego (`3b46618`):** rediseño de `templates/account.html` a pantalla completa con estética de Social Empires para iniciar sesión o registrar cuenta dentro de la ventana del juego (compatible con modo `--app` sin pestañas), manteniendo protección CSRF y acceso con usuario o correo.
+- **Menú de engranaje (`⚙`) dentro de la aldea (`3b46618`):** botón flotante sobre el reproductor en `templates/ruffle.html` (`wmode="opaque"`) con pantalla completa, recarga de aldea y botón **Cerrar sesión** conectado a `POST /logout` con token CSRF y vaciado previo de comandos pendientes (`flushPendingCommands`).
+- **Cierre de sesión en ajustes (`3b46618`):** botón seguro de **Cerrar sesión** añadido en `templates/game_settings.html`.
+
+---
+
+## Estabilidad del servidor y carga de recursos Flash
+
+- **Protección de rankings y diagnóstico HTTP (`0722984`):** manejo seguro en `get_continent_ranking_response` y registro automático de respuestas HTTP `>= 400`.
+- **Resolución de fuentes y assets locales (`3ca050d`, `15f5315`, `de4b429`):**
+  - Mapeo en `GAME_ASSET_ALIASES` de `fonts/en ErasBold.swf` hacia `fonts/en_ErasBold.swf`.
+  - Servicio directo de rutas `/fonts/`, `/swf/` e `/images_new/` desde `game_asset`.
+  - `dynamicUrl` apuntando al servidor local en `templates/ruffle.html`.
+- **Correcciones del cargador SWF y `flashvars` (`4fc8042`, `ee300db`, `cd93e04`, `8c566c6`, `322f9c9`):**
+  - Serialización JSON de `save_info` y `friendsInfo` en `flashvars`.
+  - Alineación de `GAMEVERSION` de sesión y uso consistente de `GAME_ASSET_ROOT` para evitar errores `404`.
+  - Simplificación del embed Flash en `templates/ruffle.html` para funcionar con navegadores Flash y extensión Ruffle.
+
+---
+
+## Compatibilidad multiplataforma y móviles
+
+- **Soporte en navegadores actuales de PC, Android e iOS (`14fdaf7`, `85d3d59`, `66ad017`):** unificación de reproducción y mejoras de control táctil móvil.
+- **Estabilidad y fluidez en Android (`688e4b3`, `5b4aca1`):** prevención de cuelgues al cargar el juego y mejora de velocidad de animaciones en Android sin alterar PC.
+
+---
+
+## Infraestructura y despliegue en producción (OCI / Ubuntu)
+
+- **Backend aislado con Gunicorn:** escucha privada en `127.0.0.1:5050` con worker `gthread` (`--workers 1 --threads 64 --keep-alive 5 --timeout 120`) gestionado por `socialempires.service`.
+- **Proxy inverso y caché en Nginx:** puerto `80` con caché de estáticos (`Cache-Control: public, max-age=604800`, `X-Cache-Status: HIT`) y bloqueo de archivos ocultos (`/.env` -> `404`).

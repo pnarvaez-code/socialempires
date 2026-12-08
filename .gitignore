@@ -16,3 +16,5 @@ pyvenv.cfg
 # Generated during the web build.
 *.gz
 *.br
+*.bak
+gunicorn.log

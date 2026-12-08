@@ -1,65 +1,97 @@
 ![Social Empires](templates/img/logo.png "Social Empires logo")
 
-The Social Empires preservation project by the Social Emperors team.
-This project is dedicated to preserving this Flash game so that it's not lost to time.
+# Social Empires — Servidor Privado y Proyecto de Preservación
 
-[![Downloads](https://img.shields.io/github/downloads/AcidCaos/socialemperors/total?label=downloads%40all)](../../releases/latest)
-[![Discord](https://img.shields.io/discord/984545703558783016?logo=discord&label=Discord&color=blue)](https://discord.gg/zW5gSbQJBw)
+Implementación y mantenimiento del servidor de **Social Empires**, basada en el proyecto de preservación de *The Social Emperors team*, con mejoras enfocadas en **cuentas persistentes**, **interfaz integrada de juego**, **compatibilidad con navegadores actuales**, **estabilidad del backend** y **rendimiento en producción**.
 
 ---
 
-## Latest Release
+## Características principales
 
-| Version | Release date | Source | Download |
-| --- | --- | --- | --- |
-| **alpha 0.04a** | September 26, 2025 | :label: [tag](../../releases/tag/0.04a) | :package: [Bundle](../../releases/download/0.04a/social-emperors_0.04a.zip) |
-
-:information_source: For older versions check [this](RELEASES.md).
-
-## Reporting Bugs and Contacting
-
-:speech_balloon: Check our [Discord group](https://discord.gg/zW5gSbQJBw)
-
-:paw_prints: The project [Contributors](../../contributors)
-
-## How to Install on Windows
-
-- Download a flash-compatible browser. :flashlight: **Recommended:** [FlashBrowser](https://github.com/radubirsan/FlashBrowser/releases/latest). Alternatives can be found [here](FLASH.md).
-- Download the latest Bundle version from the [Latest Release](#latest-release) section.
-- Extract the downloaded zip file to a suitable location.
-
-## How to Play
-
-- Run the *social-emperors* executable.
-- Open your flash browser and navigate to `http://127.0.0.1:5050/`.
-
-:information_source: To play on GNU/Linux check [this page](LINUX.md).
-
-## Render deployment and user accounts
-
-See [Render + Neon setup](RENDER.md) for persistent accounts, responsive Ruffle playback, and administrator setup.
-
-## Tools
-
-:penguin: [Social Empires on GNU/Linux](LINUX.md)
-
-:flashlight: [Flash Continuation](FLASH.md) documentation
-
-## On archives and accessibility to digital heritage
-
-- [Exemption to PCCPSACT](https://www.federalregister.gov/documents/2018/10/26/2018-23241/exemption-to-prohibition-on-circumvention-of-copyright-protection-systems-for-access-control), exemptions to the provision of the Digital Millennium Copyright Act (“DMCA”). 
-- [EFGAMP](https://efgamp.eu/), the European Federation of Video Game Archives, Museums and Preservation projects.
-- [UNESCO PERSIST Programme](https://unescopersist.org/), helps ensure that digital information can continue to be accessed in the future.
-- [The Internet Archive](https://archive.org/), a digital library of Internet sites and other cultural artifacts in digital form.
-- [BlueMaxima's Flashpoint](https://bluemaxima.org/flashpoint/), the webgame preservation project.
-- [Adobe Flash Player Archive](https://archive.org/download/flashplayerarchive/), the Adobe Inc. archive.org Flash Player Archive.
+- **Inicio de sesión integrado al juego:** pantalla completa con temática de Social Empires para iniciar sesión o crear una cuenta nueva (usuario/correo y contraseña con protección CSRF) sin abrir pestañas adicionales.
+- **Menú de engranaje (`⚙`) dentro de la aldea:** botón flotante siempre visible sobre el juego con acceso directo a:
+  - Pantalla completa (`⛶`)
+  - Recarga rápida de la aldea (`↻`)
+  - Cierre de sesión seguro (`POST /logout` con token CSRF y vaciado previo de comandos pendientes)
+- **Cuentas y progreso persistente:** sesiones seguras con control de versión, preferencias guardadas por cuenta y panel de administración.
+- **Compatibilidad de assets y fuentes Flash:** resolución directa de rutas `/fonts/`, `/swf/` e `/images_new/`, alias de fuentes (`en ErasBold.swf` -> `en_ErasBold.swf`) y serialización JSON en `flashvars`.
+- **Optimización para PC y móviles:** mejoras de fluidez, animaciones y controles táctiles en navegadores actuales (PC, Android e iOS).
+- **Despliegue listo para producción:** arquitectura con **Nginx** como proxy inverso con caché de estáticos y **Gunicorn** aislado en `127.0.0.1:5050` gestionado por `systemd`.
 
 ---
 
-## License [![GPL v3](https://img.shields.io/badge/GPL%20v3-blue)](http://www.gnu.org/licenses/gpl-3.0)
+## Cómo jugar
 
-```
-Social Empires preservation project.
-Copyright (C) 2022  The Social Emperors team
-See the GNU General Public License <https://www.gnu.org/licenses/>.
-```
+### Opción recomendada: ventana de escritorio sin pestañas web (Windows)
+
+Podés abrir el juego como una aplicación independiente, sin barra de direcciones ni pestañas:
+
+1. Hacé clic derecho en el escritorio -> **Nuevo** -> **Acceso directo**.
+2. Pegá la ruta según tu navegador (reemplazando `IP_DEL_SERVIDOR` por la dirección de tu servidor):
+
+- **Microsoft Edge:**
+
+      "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --app=http://IP_DEL_SERVIDOR/
+
+- **Google Chrome:**
+
+      "C:\Program Files\Google\Chrome\Application\chrome.exe" --app=http://IP_DEL_SERVIDOR/
+
+3. Nombralo **Social Empires** e iniciá sesión directamente dentro de la ventana.
+
+### Desde navegador con Flash o extensión Ruffle
+
+1. Abrí `http://IP_DEL_SERVIDOR/` en un navegador compatible con Flash (como [FlashBrowser](https://github.com/radubirsan/FlashBrowser/releases/latest)) o con la extensión de **Ruffle** instalada.
+2. Iniciá sesión o creá tu cuenta en el panel central.
+3. Usá el engranaje (**⚙**) en la esquina superior derecha para pantalla completa, recargar la aldea o cerrar sesión.
+
+---
+
+## Arquitectura en producción (Linux / Oracle Cloud)
+
+| Componente | Configuración | Función |
+| --- | --- | --- |
+| **Nginx** | Puerto `80` (proxy inverso) | Expone el juego, sirve estáticos con caché (`max-age=604800`) y bloquea archivos ocultos (`/.env` -> `404`). |
+| **Gunicorn (`gthread`)** | `127.0.0.1:5050`, 1 worker, 64 hilos, `keep-alive 5`, `timeout 120` | Ejecuta `server:app` en privado detrás de Nginx. |
+| **systemd** | `socialempires.service` | Mantiene el servicio activo, reinicia ante fallos y guarda logs en `journalctl`. |
+
+### Ejecución local rápida
+
+    python3 -m venv .venv
+    source .venv/bin/activate
+    pip install -r requirements.txt
+    python3 server.py
+
+Luego abrí `http://127.0.0.1:5050/` en tu navegador compatible.
+
+---
+
+## Documentación del repositorio
+
+| Documento | Contenido |
+| --- | --- |
+| [CHANGELOG.md](CHANGELOG.md) | Historial detallado de actualizaciones y mejoras recientes. |
+| [MULTIPLAYER.md](MULTIPLAYER.md) | Vecinos, continentes, rankings y PvP. |
+| [PERFORMANCE.md](PERFORMANCE.md) | Rendimiento, caché y optimización del servidor. |
+| [FLASH.md](FLASH.md) | Navegadores compatibles y reproducción Flash. |
+| [LINUX.md](LINUX.md) | Instalación y ejecución en GNU/Linux. |
+| [DOCKER.md](DOCKER.md) | Despliegue con Docker. |
+| [RENDER.md](RENDER.md) | Despliegue en Render + Neon y cuentas de administrador. |
+| [AZURE.md](AZURE.md) | Despliegue en Azure. |
+| [RELEASES.md](RELEASES.md) | Versiones base del proyecto original. |
+
+---
+
+## Preservación digital y créditos
+
+- Proyecto base por **The Social Emperors team** ([Discord](https://discord.gg/zW5gSbQJBw)).
+- [Exemption to PCCPSACT (DMCA)](https://www.federalregister.gov/documents/2018/10/26/2018-23241/exemption-to-prohibition-on-circumvention-of-copyright-protection-systems-for-access-control)
+- [EFGAMP](https://efgamp.eu/) · [UNESCO PERSIST](https://unescopersist.org/) · [The Internet Archive](https://archive.org/) · [BlueMaxima's Flashpoint](https://bluemaxima.org/flashpoint/) · [Adobe Flash Player Archive](https://archive.org/download/flashplayerarchive/)
+
+---
+
+## Licencia [![GPL v3](https://img.shields.io/badge/GPL%20v3-blue)](http://www.gnu.org/licenses/gpl-3.0)
+
+    Social Empires preservation project.
+    Copyright (C) 2022  The Social Emperors team
+    See the GNU General Public License <https://www.gnu.org/licenses/>.
