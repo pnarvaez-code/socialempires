@@ -66,6 +66,31 @@ def patch_game_config():
 
     remove_duplicate_items()
 
+    has_py_flag = False
+    flag_template = None
+    for item in __game_config.get("items", []):
+        iid = str(item.get("id"))
+        if iid == "116":
+            item["in_store"] = "1"
+            item["race"] = "a"
+            item["min_level"] = "1"
+            item["cost"] = "10"
+            item["cost_type"] = "c"
+        elif iid == "153":
+            flag_template = dict(item)
+        elif iid == "50032":
+            has_py_flag = True
+    if not has_py_flag and flag_template is not None:
+        flag_template["id"] = "50032"
+        flag_template["name"] = "Bandera de Paraguay"
+        flag_template["img_name"] = "flagpy"
+        flag_template["in_store"] = "1"
+        flag_template["race"] = "a"
+        flag_template["min_level"] = "1"
+        flag_template["cost"] = "3"
+        flag_template["cost_type"] = "c"
+        __game_config["items"].append(flag_template)
+
     for item in __game_config.get("items", []):
         if str(item.get("subcat_functional")) == "125":
             item["category_id"] = "4"
