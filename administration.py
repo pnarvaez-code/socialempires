@@ -156,6 +156,11 @@ def setup(app):
                     database.execute(conn, 'UPDATE game_saves SET last_command_at=NULL,last_command_size=0 WHERE user_id=%s', (target_id,))
                     database.execute(conn, 'DELETE FROM command_receipts WHERE user_id=%s', (target_id,))
                     summary = 'game_reset'
+                    if request.form.get('skip_tutorial')=='1':
+                        rs=database.load_save(target_id,lock=True)
+                        if rs is not None:
+                            rs.setdefault('playerInfo',{})['completed_tutorial']=1;rs['playerInfo']['tutorial_step']=45;database.write_save(target_id,rs);g.setdefault('game_saves',{})[target_id]=rs
+                        summary='game_reset_skip_tutorial'
                     if request.form.get('skip_tutorial') == '1':
                         reset_save = database.load_save(target_id, lock=True)
                         if reset_save is not None:
@@ -221,6 +226,13 @@ def setup(app):
                 database.record_event(conn, target_id, 'admin_action', 'tutorial_skipped by ' + account['username'])
                 flash('Tutorial omitido para esta cuenta. Recarga el juego para aplicar el cambio.', 'success')
                 return redirect('/admin')
+            elif action == 'skip-tutorial':
+                tid=request.form.get('user_id') or account['user_id'];t=database.account_by_id(tid)
+                if not t: abort(404)
+                if t['is_admin'] and tid!=account['user_id'] and not is_primary_admin(account): abort(403)
+                sv=database.load_save(tid,lock=True)
+                if sv is None: abort(404)
+                pi=sv.setdefault('playerInfo',{});pi['completed_tutorial']=1;pi['tutorial_step']=max(int(pi.get('tutorial_step',0) or 0),45);database.write_save(tid,sv);database.execute(conn,'UPDATE accounts SET game_generation=game_generation+1 WHERE user_id=%s',(tid,));g.setdefault('game_saves',{})[tid]=sv;database.record_event(conn,tid,'admin_action','tutorial_skipped by '+account['username']);flash('Tutorial omitido para esta cuenta.','success');return redirect('/admin')
             elif action == 'unlock-supreme-dragon':
                 if not is_primary_admin(account):
                     abort(403)
