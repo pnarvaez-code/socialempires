@@ -216,6 +216,16 @@ GAME_ASSET_ALIASES = {
 }
 
 
+@app.get('/swf/<path:path>')
+def root_swf_loader(path):
+    return game_asset(f'swf/{path}')
+
+
+@app.get('/images_new/<path:path>')
+def root_images_new_loader(path):
+    return game_asset(f'images_new/{path}')
+
+
 @app.get(GAME_ASSETS_ROOT + '<path:path>')
 def static_assets_loader(path):
     return game_asset(path)
