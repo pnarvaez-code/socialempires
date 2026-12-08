@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Social Empires</title>
+  <link rel="shortcut icon" href="/img/icon.gif" />
   <style>
     html, body {
       margin: 0;
@@ -12,6 +13,7 @@
       height: 100%;
       background: #10251b;
       overflow: hidden;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
     }
     #flash-wrap {
       width: 100vw;
@@ -19,31 +21,163 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      position: relative;
+      z-index: 1;
     }
     object, embed {
       width: 100%;
       height: 100%;
       display: block;
     }
+    #se-gear-btn {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      z-index: 9999;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 2px solid #d4a63a;
+      background: linear-gradient(180deg, rgba(28, 56, 41, 0.92) 0%, rgba(12, 26, 19, 0.95) 100%);
+      color: #f6df9d;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+      transition: transform 0.2s, filter 0.15s;
+    }
+    #se-gear-btn:hover { filter: brightness(1.15); transform: rotate(25deg); }
+    #se-gear-menu {
+      position: fixed;
+      top: 56px;
+      right: 10px;
+      z-index: 9999;
+      width: 220px;
+      background: linear-gradient(180deg, rgba(26, 52, 38, 0.97) 0%, rgba(13, 28, 20, 0.98) 100%);
+      border: 2px solid #c99b3b;
+      border-radius: 10px;
+      padding: 12px;
+      color: #f4ecd8;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+    }
+    #se-gear-menu[hidden] { display: none; }
+    .se-menu-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f0c969;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid rgba(201, 155, 59, 0.3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .se-menu-btn {
+      width: 100%;
+      margin-bottom: 7px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(201, 155, 59, 0.4);
+      background: rgba(8, 20, 14, 0.8);
+      color: #f4ecd8;
+      font-size: 13px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+    }
+    .se-menu-btn:hover { background: rgba(35, 74, 55, 0.9); }
+    .se-logout-btn {
+      width: 100%;
+      margin-top: 4px;
+      padding: 9px 10px;
+      border-radius: 7px;
+      border: 1px solid #e06c66;
+      background: linear-gradient(180deg, #b8322c 0%, #871f1a 100%);
+      color: #fff5f5;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .se-logout-btn:hover { filter: brightness(1.1); }
+    .se-logout-btn:disabled { opacity: 0.7; cursor: wait; }
   </style>
 </head>
 <body>
+  {% set base_url = request.host_url.rstrip("/") %}
   {% set flash_base = (GAME_ASSET_ROOT | default("/default01.static.socialpointgames.com/static/socialempires/")) ~ "flash/" %}
   {% set swf_name = (GAMEVERSION if GAMEVERSION is defined and GAMEVERSION else (game_version if game_version is defined and game_version else "SocialEmpires1.0.14sec-fast4.swf")) %}
   {% set swf_url = flash_base ~ "SELoaderSettings.swf?v=" ~ (LOADER_REVISION | default("1")) ~ "&swftoload=" ~ ((flash_base ~ swf_name ~ "?v=uc1") | urlencode) %}
   {% set save_json = (save_info if save_info is defined and save_info else {}) | tojson %}
   {% set friends_json = (friendsInfo if friendsInfo is defined and friendsInfo else []) | tojson %}
-  {% set dyn_base = (SERVER_URL if SERVER_URL is defined and SERVER_URL else request.host_url.rstrip("/")) ~ "/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/" %}
-  {% set fv = "userId=" ~ ((USERID | default("")) | string | urlencode) ~ "&serverTime=" ~ ((serverTime | default("")) | string | urlencode) ~ "&serverIP=" ~ ((SERVERIP | default("")) | string | urlencode) ~ "&dynamicUrl=" ~ (dyn_base | urlencode) ~ "&save_info=" ~ (save_json | urlencode) ~ "&friendsInfo=" ~ (friends_json | urlencode) ~ "&version=" ~ ((version | default("")) | string | urlencode) %}
+  {% set uid_val = (USERID if USERID is defined and USERID else ((save_info.userid if save_info is defined and save_info and save_info.userid is defined else ""))) %}
+  {% set static_url = base_url ~ "/default01.static.socialpointgames.com/static/socialempires/" %}
+  {% set dyn_url = base_url ~ "/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/" %}
+  {% set fv = "spdebug=notnull&brk=0&staticUrl=" ~ (static_url | urlencode) ~ "&brk=0&dynamicUrl=" ~ (dyn_url | urlencode) ~ "&brk=0&skiphash12341=notnull&brk=0&userId=" ~ ((uid_val | string) | urlencode) ~ "&fb_sig_user=" ~ ((uid_val | string) | urlencode) ~ "&user_key=123456789&language=en&serverTime=" ~ ((serverTime | default("")) | string | urlencode) ~ "&serverIP=" ~ ((SERVERIP | default(request.host)) | string | urlencode) ~ "&save_info=" ~ (save_json | urlencode) ~ "&friendsInfo=" ~ (friends_json | urlencode) ~ "&version=" ~ ((version | default("")) | string | urlencode) %}
+
+  <button type="button" id="se-gear-btn" title="Opciones y cuenta" aria-label="Opciones y cuenta" aria-expanded="false">⚙</button>
+  <div id="se-gear-menu" hidden>
+    <div class="se-menu-title">{{ save_info.name if save_info is defined and save_info and save_info.name is defined else 'Mi Imperio' }}</div>
+    <button type="button" class="se-menu-btn" id="se-btn-fullscreen">⛶ Pantalla completa</button>
+    <button type="button" class="se-menu-btn" id="se-btn-reload">↻ Recargar aldea</button>
+    <form method="post" action="/logout" id="se-logout-form" style="margin: 0;">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}" />
+      <button type="submit" class="se-logout-btn" id="se-btn-logout">Cerrar sesión</button>
+    </form>
+  </div>
+
   <div id="flash-wrap">
     <object id="se-flash" type="application/x-shockwave-flash" data="{{ swf_url }}" width="100%" height="100%">
       <param name="movie" value="{{ swf_url }}" />
       <param name="flashvars" value="{{ fv }}" />
       <param name="allowScriptAccess" value="always" />
       <param name="allowFullScreen" value="true" />
-      <param name="wmode" value="direct" />
-      <embed src="{{ swf_url }}" flashvars="{{ fv }}" type="application/x-shockwave-flash" width="100%" height="100%" allowScriptAccess="always" allowFullScreen="true" wmode="direct" />
+      <param name="wmode" value="opaque" />
+      <embed src="{{ swf_url }}" flashvars="{{ fv }}" type="application/x-shockwave-flash" width="100%" height="100%" allowScriptAccess="always" allowFullScreen="true" wmode="opaque" />
     </object>
   </div>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('se-gear-btn');
+      var menu = document.getElementById('se-gear-menu');
+      function setOpen(open) {
+        menu.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        setOpen(menu.hidden);
+      });
+      document.addEventListener('click', function (e) {
+        if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) setOpen(false);
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !menu.hidden) setOpen(false);
+      });
+      document.getElementById('se-btn-fullscreen').addEventListener('click', function () {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+        } else {
+          document.exitFullscreen && document.exitFullscreen();
+        }
+        setOpen(false);
+      });
+      document.getElementById('se-btn-reload').addEventListener('click', function () {
+        window.location.reload();
+      });
+      document.getElementById('se-logout-form').addEventListener('submit', function () {
+        try {
+          var swf = document.getElementById('se-flash');
+          if (swf && typeof swf.flushPendingCommands === 'function') swf.flushPendingCommands();
+        } catch (err) {}
+        var out = document.getElementById('se-btn-logout');
+        out.disabled = true;
+        out.textContent = 'Cerrando sesión...';
+      });
+    })();
+  </script>
 </body>
 </html>

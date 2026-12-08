@@ -147,7 +147,7 @@ def setup(app):
             account = g.current_account  # Refresh after the save lock, including concurrent admin resets.
             if session.get('session_version', 0) != account['session_version']:
                 return {'error': 'session_expired'}, 401
-            generation = request.headers.get('X-Game-Generation', native_generation or '0')
+            generation = request.headers.get('X-Game-Generation') or native_generation or str(account['game_generation'])
             if generation is not None and generation != str(account['game_generation']):
                 return {'error': 'game_reset', 'message': 'La partida fue reiniciada. Vuelve a abrir el juego.'}, 409
 

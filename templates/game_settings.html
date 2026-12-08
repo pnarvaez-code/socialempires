@@ -21,4 +21,5 @@
     <button type="button" id="save-settings" class="settings-save">Guardar y aplicar ajustes</button>
     <p class="settings-note">Los ajustes se guardan en tu cuenta. Los efectos visuales no cambian recursos ni habilidades.</p>
     <p id="settings-status" role="status"></p><button type="button" id="apply-language" hidden>Aplicar idioma y volver al juego</button>
+    <form method="post" action="/logout" style="margin-top:10px;padding-top:10px;border-top:1px solid #ad773b55;"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button type="submit" style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid #a93226;background:#c0392b;color:#fff;font-weight:700;cursor:pointer;">Cerrar sesión</button></form>
 </dialog>
