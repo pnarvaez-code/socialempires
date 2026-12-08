@@ -456,7 +456,10 @@ def command_response():
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_user_world.php", methods=['GET', 'POST'])
 def get_continent_ranking_response():
     from world import exploration_ranking
-    return exploration_ranking(session['USERID'])
+    uid = request.values.get('USERID') or session.get('USERID')
+    if not uid:
+        return {'result': 'error', 'error': 'missing_user'}, 400
+    return exploration_ranking(uid)
 
 _pvp_cursor = {}
 _pvp_alerts = {}
@@ -575,6 +578,14 @@ def log_400_route(e):
 def log_500_route(e):
     print(f"[500] {request.method} {request.full_path} err={e}", flush=True)
     return ("Internal Server Error", 500)
+
+@app.after_request
+def _log_bad_responses(resp):
+    if resp.status_code >= 400:
+        import sys
+        print(f"[HTTP {resp.status_code}] {request.method} {request.path} qs={request.query_string.decode('utf-8', 'replace')}", file=sys.stderr, flush=True)
+    return resp
+
 
 if __name__ == '__main__':
     # Production runs init_storage.py first; a local run must create the tables too.
