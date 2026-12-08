@@ -216,6 +216,11 @@ GAME_ASSET_ALIASES = {
 }
 
 
+@app.get('/fonts/<path:path>')
+def root_fonts_loader(path):
+    return game_asset(f'fonts/{path}')
+
+
 @app.get('/swf/<path:path>')
 def root_swf_loader(path):
     return game_asset(f'swf/{path}')
