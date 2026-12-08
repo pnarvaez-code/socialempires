@@ -614,3 +614,11 @@ def cache_static_30d_oci(response):
     if response.status_code == 200 and p.endswith((".swf", ".png", ".jpg", ".jpeg", ".gif", ".xml", ".mp3", ".js", ".css", ".wasm")):
         response.headers["Cache-Control"] = "public, max-age=2592000"
     return response
+
+# --- FX 77.SWF FALLBACK ---
+@app.errorhandler(404)
+def _fx_77_fallback(err):
+    req_path = (request.path or "").strip("/")
+    if req_path == "fx/77.swf" or req_path.endswith("/fx/77.swf"):
+        return game_asset("fx/t.smokeBig.swf")
+    return err
