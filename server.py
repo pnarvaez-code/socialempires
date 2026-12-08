@@ -210,6 +210,7 @@ def static(path):
 
 
 GAME_ASSET_ALIASES = {
+    'fonts/en ErasBold.swf': 'fonts/en_ErasBold.swf',
     'swf/05122012_projectiles.swf': 'swf/20130417_projectiles.swf',
     'swf/05122012_magicParticles.swf': 'swf/20131010_magicParticles.swf',
     'swf/05122012_dynamic.swf': 'swf/120608_dynamic.swf',
