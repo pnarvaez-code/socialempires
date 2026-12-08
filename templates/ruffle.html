@@ -31,7 +31,9 @@
   {% set flash_base = (GAME_ASSET_ROOT | default("/default01.static.socialpointgames.com/static/socialempires/")) ~ "flash/" %}
   {% set swf_name = (GAMEVERSION if GAMEVERSION is defined and GAMEVERSION else (game_version if game_version is defined and game_version else "SocialEmpires1.0.14sec-fast4.swf")) %}
   {% set swf_url = flash_base ~ "SELoaderSettings.swf?v=" ~ (LOADER_REVISION | default("1")) ~ "&swftoload=" ~ ((flash_base ~ swf_name ~ "?v=uc1") | urlencode) %}
-  {% set fv = "userId=" ~ ((USERID | default("")) | string | urlencode) ~ "&serverTime=" ~ ((serverTime | default("")) | string | urlencode) ~ "&serverIP=" ~ ((SERVERIP | default("")) | string | urlencode) ~ "&save_info=" ~ ((save_info | default("")) | string | urlencode) ~ "&friendsInfo=" ~ ((friendsInfo | default("")) | string | urlencode) %}
+  {% set save_json = (save_info if save_info is defined and save_info else {}) | tojson %}
+  {% set friends_json = (friendsInfo if friendsInfo is defined and friendsInfo else []) | tojson %}
+  {% set fv = "userId=" ~ ((USERID | default("")) | string | urlencode) ~ "&serverTime=" ~ ((serverTime | default("")) | string | urlencode) ~ "&serverIP=" ~ ((SERVERIP | default("")) | string | urlencode) ~ "&save_info=" ~ (save_json | urlencode) ~ "&friendsInfo=" ~ (friends_json | urlencode) ~ "&version=" ~ ((version | default("")) | string | urlencode) %}
   <div id="flash-wrap">
     <object id="se-flash" type="application/x-shockwave-flash" data="{{ swf_url }}" width="100%" height="100%">
       <param name="movie" value="{{ swf_url }}" />
