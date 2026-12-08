@@ -66,6 +66,10 @@ def patch_game_config():
 
     remove_duplicate_items()
 
+    for item in __game_config.get("items", []):
+        if str(item.get("type")) == "u" and int(item.get("min_level", 0) or 0) > 1:
+            item["min_level"] = "1"
+
 print (" [+] Applying config patches and mods...")
 patch_game_config()
 
