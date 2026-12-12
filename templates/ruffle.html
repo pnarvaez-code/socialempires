@@ -288,6 +288,11 @@
         logLevel: 'error'
       };
 
+      // El SWF fija stage.align TOP_LEFT y no reacomoda su interfaz a ventanas
+      // anchas: se escala entero (showAll), centrado y con bandas laterales.
+      // Diagnóstico: ?scale=noScale|exactFit y ?lb=off.
+      var SCALE_MODE = (/[?&]scale=(showAll|noScale|exactFit|noBorder)(?:&|$)/.exec(location.search) || [])[1] || 'showAll';
+      var LETTERBOX = (/[?&]lb=(on|off|fullscreen)(?:&|$)/.exec(location.search) || [])[1] || 'on';
       function boot(index) {
         var source = window.RufflePlayer.newest && window.RufflePlayer.newest();
         if (!source) {
@@ -328,9 +333,11 @@
           allowFullscreen: true,
           allowScriptAccess: true,
           wmode: 'opaque',
-          letterbox: 'fullscreen',
-          scale: 'showAll',
+          letterbox: LETTERBOX,
+          scale: SCALE_MODE,
           forceScale: true,
+          salign: '',              // centrado (el SWF fija TOP_LEFT)
+          forceAlign: true,
           autoplay: 'on',
           unmuteOverlay: 'hidden',
           splashScreen: false,

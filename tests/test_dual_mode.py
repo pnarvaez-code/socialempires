@@ -147,3 +147,29 @@ def test_flash_detection_logic_in_node():
         assert.equal(run({plugin: real, storageThrows: true}).result.mode, 'flash');
     """)
     subprocess.run(['node', '-e', script], check=True, cwd=ROOT)
+
+
+def test_pages_do_not_embed_a_foreign_server_url(monkeypatch):
+    """Azure: RENDER_EXTERNAL_URL de otro despliegue no debe desviar el juego."""
+    monkeypatch.setenv('RENDER_EXTERNAL_URL', 'https://otro-despliegue.onrender.com')
+    client = app.test_client()
+    register(client, 'azure_player')
+    for path in ('/flash.html', '/play.html'):
+        html = client.get(path).get_data(as_text=True)
+        assert 'onrender.com' not in html, path
+        assert 'window.location.origin' in html, path
+
+
+def test_origin_check_accepts_request_host_and_external_url(monkeypatch):
+    client = app.test_client()
+    register(client, 'origin_hosts')
+    uid = user_id(client)
+    form = {'USERID': uid, 'user_key': 'x', 'language': 'es'}
+    path = GAME_PREFIX + 'get_game_config.php'
+    monkeypatch.setenv('RENDER_EXTERNAL_URL', 'https://otro-despliegue.onrender.com')
+    # El propio host (aunque el proxy informe otro esquema) y la URL externa.
+    assert client.post(path, data=form, headers={'Origin': 'http://localhost'}).status_code == 200
+    assert client.post(path, data=form, headers={'Origin': 'https://localhost'}).status_code == 200
+    assert client.post(path, data=form, headers={'Origin': 'https://otro-despliegue.onrender.com'}).status_code == 200
+    assert client.post(path, data=form, headers={'Origin': 'https://evil.example'}).status_code == 403
+    assert client.post(path, data=form, headers={'Origin': 'ftp://localhost'}).status_code == 403
