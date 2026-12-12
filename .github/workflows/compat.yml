@@ -1,0 +1,82 @@
+name: Compatibilidad Ruffle / Flash nativo
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]   # main ya despliega con main_socialempires-2073.yml
+  workflow_dispatch:
+    inputs:
+      legacy_image:
+        description: 'Construir también la imagen legado (requiere vars.FLASH_TARBALL_URL y FLASH_SHA256)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    name: Contrato servidor + detección (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: pip install -r requirements-dev.txt
+      - run: python tools/prepare_web_assets.py
+      - name: Modo dual (bloqueante)
+        run: python -m pytest -q tests/test_dual_mode.py
+      - name: Suite completa (informativa mientras existan fallos previos)
+        continue-on-error: true
+        run: python -m pytest -q tests
+
+  ruffle-e2e:
+    name: Ruffle E2E · ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    needs: contract
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    # WebKit en Linux no equivale a Safari en macOS: informativo.
+    continue-on-error: ${{ matrix.browser == 'webkit' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements.txt playwright
+      - run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - run: python tools/prepare_web_assets.py
+      - name: Arrancar servidor (SQLite local)
+        env:
+          SECRET_KEY: ci-only
+          LOCAL_DATABASE_PATH: ${{ runner.temp }}/accounts.sqlite3
+        run: |
+          python server.py > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:5050/livez && break; sleep 1; done
+      - name: Prueba de humo
+        run: python tools/e2e_player_smoke.py --browser ${{ matrix.browser }} --screenshot ruffle-${{ matrix.browser }}.png
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ruffle-${{ matrix.browser }}
+          path: |
+            ruffle-${{ matrix.browser }}.png
+            server.log
+
+  legacy-image:
+    name: Imagen legado (Firefox 84 + Flash 32.0.0.371)
+    if: github.event_name == 'workflow_dispatch' && inputs.legacy_image && vars.FLASH_TARBALL_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar Flash Player NPAPI desde un origen propio
+        run: curl -fsSLo deploy/legacy-flash/flash_player_npapi_linux.x86_64.tar.gz "${{ vars.FLASH_TARBALL_URL }}"
+      - name: Construir
+        run: docker build --build-arg FLASH_SHA256=${{ vars.FLASH_SHA256 }} -t se-legacy-flash deploy/legacy-flash
+      - name: Comprobar Firefox y plugin
+        run: |
+          docker run --rm --entrypoint sh se-legacy-flash -c \
+            '/opt/firefox/firefox --version && grep -a -o -m1 -E "32[.,]0[.,]0[.,]371" /usr/lib/mozilla/plugins/libflashplayer.so'

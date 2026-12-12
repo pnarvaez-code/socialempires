@@ -103,54 +103,118 @@
     }
     .se-logout-btn:hover { filter: brightness(1.1); }
     .se-logout-btn:disabled { opacity: 0.7; cursor: wait; }
+    #flash-wrap ruffle-player {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #se-player-status {
+      position: fixed;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 20px;
+      text-align: center;
+      color: #f4ecd8;
+      background: rgba(16, 37, 27, 0.94);
+      z-index: 9990;
+    }
+    #se-player-status.is-visible { display: flex; }
+    #se-player-status a, #se-player-status button {
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 8px;
+      background: #2e7d32;
+      color: #fff;
+      font: 600 14px/1.2 inherit;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .se-menu-mode {
+      font-size: 11px;
+      color: #cdbf95;
+      margin: -2px 0 8px;
+    }
   </style>
+  <script src="/static/flash-detect.js?v=1"></script>
+  <script>
+    // Elegir reproductor antes de descargar Ruffle (unos 15 MB de WASM).
+    window.SE_PLAYER_CHOICE = window.SEFlashDetect.choose(window);
+    if (window.SE_PLAYER_CHOICE.mode === 'flash') window.location.replace('/flash.html');
+  </script>
 </head>
 <body>
-  {% set base_url = request.host_url.rstrip("/") %}
   {% set flash_base = (GAME_ASSET_ROOT | default("/default01.static.socialpointgames.com/static/socialempires/")) ~ "flash/" %}
-  {% set swf_name = (GAMEVERSION if GAMEVERSION is defined and GAMEVERSION else (game_version if game_version is defined and game_version else "SocialEmpires1.0.14sec-fast4.swf")) %}
-  {% set swf_url = flash_base ~ "SELoaderSettings.swf?v=" ~ (LOADER_REVISION | default("1")) ~ "&swftoload=" ~ ((flash_base ~ swf_name ~ "?v=uc1") | urlencode) %}
-  {% set save_json = (save_info if save_info is defined and save_info else {}) | tojson %}
-  {% set friends_json = (friendsInfo if friendsInfo is defined and friendsInfo else []) | tojson %}
-  {% set uid_val = (USERID if USERID is defined and USERID else ((save_info.userid if save_info is defined and save_info and save_info.userid is defined else ""))) %}
-  {% set static_url = base_url ~ "/default01.static.socialpointgames.com/static/socialempires/" %}
-  {% set dyn_url = base_url ~ "/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/" %}
-  {% set fv = "spdebug=notnull&brk=0&staticUrl=" ~ (static_url | urlencode) ~ "&brk=0&dynamicUrl=" ~ (dyn_url | urlencode) ~ "&brk=0&skiphash12341=notnull&brk=0&userId=" ~ ((uid_val | string) | urlencode) ~ "&fb_sig_user=" ~ ((uid_val | string) | urlencode) ~ "&user_key=123456789&language=" ~ ((preferences.language if preferences is defined and preferences and preferences.language is defined else "es") | urlencode) ~ "&serverTime=" ~ ((serverTime | default("")) | string | urlencode) ~ "&serverIP=" ~ ((SERVERIP | default(request.host)) | string | urlencode) ~ "&save_info=" ~ (save_json | urlencode) ~ "&friendsInfo=" ~ (friends_json | urlencode) ~ "&version=" ~ ((version | default("")) | string | urlencode) %}
+  {% set swf_name = GAMEVERSION if GAMEVERSION else "SocialEmpires1.0.14sec-fast4.swf" %}
+  {% set swf_path = flash_base ~ "SELoaderSettings.swf?v=" ~ LOADER_REVISION ~ "&swftoload=" ~ ((flash_base ~ swf_name ~ "?v=uc1") | urlencode) %}
+  {% set uid_val = (USERID if USERID is defined and USERID else (save_info.userid if save_info and save_info.userid is defined else "")) | string %}
+  {% set game_params = {
+      "spdebug": "notnull",
+      "brk": "0",
+      "skiphash12341": "notnull",
+      "userId": uid_val,
+      "fb_sig_user": uid_val,
+      "user_key": game_request_key(current_account.game_generation) if current_account else "",
+      "accessToken": "local-account",
+      "language": (preferences.language if preferences and preferences.language is defined else "es"),
+      "sex": "m",
+      "lastLoggedIn": "1349266517",
+      "dailyBonus": "0",
+      "serverTime": serverTime | string,
+      "serverIP": (SERVERIP | default(request.host)) | string,
+      "save_info": save_info | tojson,
+      "friendsInfo": friendsInfo | tojson,
+      "version": version | default("") | string,
+      "forceSyncError": "0",
+      "forceAttackReload": "0",
+      "forceQuestReload": "0"
+  } %}
 
   <button type="button" id="se-gear-btn" title="Opciones y cuenta" aria-label="Opciones y cuenta" aria-expanded="false">⚙</button>
   <div id="se-gear-menu" hidden>
-    <div class="se-menu-title">{{ save_info.name if save_info is defined and save_info and save_info.name is defined else 'Mi Imperio' }}</div>
+    <div class="se-menu-title">{{ save_info.name if save_info and save_info.name is defined else 'Mi Imperio' }}</div>
+    <div class="se-menu-mode" id="se-menu-mode">Reproductor: Ruffle</div>
     <button type="button" class="se-menu-btn" id="se-btn-fullscreen">⛶ Pantalla completa</button>
     <button type="button" class="se-menu-btn" id="se-btn-reload">↻ Recargar aldea</button>
+    <a class="se-menu-btn" id="se-btn-native" href="/flash.html?mode=flash" hidden style="display:block;text-decoration:none;box-sizing:border-box;">⚡ Usar Flash Player nativo</a>
     <form method="post" action="/logout" id="se-logout-form" style="margin: 0;">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}" />
       <button type="submit" class="se-logout-btn" id="se-btn-logout">Cerrar sesión</button>
     </form>
   </div>
 
-  <div id="flash-wrap">
-    <object id="se-flash" type="application/x-shockwave-flash" data="{{ swf_url }}" width="100%" height="100%">
-      <param name="movie" value="{{ swf_url }}" />
-      <param name="flashvars" value="{{ fv }}" />
-      <param name="allowScriptAccess" value="always" />
-      <param name="allowFullScreen" value="true" />
-      <param name="wmode" value="opaque" />
-      <embed src="{{ swf_url }}" flashvars="{{ fv }}" type="application/x-shockwave-flash" width="100%" height="100%" allowScriptAccess="always" allowFullScreen="true" wmode="opaque" />
-    </object>
+  <div id="flash-wrap"></div>
+  <div id="se-player-status" role="alert">
+    <div id="se-player-status-msg">Iniciando juego…</div>
+    <button type="button" onclick="window.location.reload()">Reintentar</button>
+    <a id="se-status-native" href="/flash.html?mode=flash" hidden>Usar Flash Player nativo</a>
   </div>
 
   <script>
     (function () {
+      'use strict';
+      var choice = window.SE_PLAYER_CHOICE || {mode: 'ruffle', detection: {}};
+      if (choice.mode !== 'ruffle') return;
+
       var btn = document.getElementById('se-gear-btn');
       var menu = document.getElementById('se-gear-menu');
+      var host = document.getElementById('flash-wrap');
+      var statusBox = document.getElementById('se-player-status');
+      var statusMsg = document.getElementById('se-player-status-msg');
+      var modeLabel = document.getElementById('se-menu-mode');
+      if (choice.detection && choice.detection.nativeFlash) {
+        document.getElementById('se-btn-native').hidden = false;
+        document.getElementById('se-status-native').hidden = false;
+      }
+
       function setOpen(open) {
         menu.hidden = !open;
         btn.setAttribute('aria-expanded', open ? 'true' : 'false');
       }
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        setOpen(menu.hidden);
-      });
+      btn.addEventListener('click', function (e) { e.stopPropagation(); setOpen(menu.hidden); });
       document.addEventListener('click', function (e) {
         if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) setOpen(false);
       });
@@ -165,18 +229,128 @@
         }
         setOpen(false);
       });
-      document.getElementById('se-btn-reload').addEventListener('click', function () {
-        window.location.reload();
-      });
+      document.getElementById('se-btn-reload').addEventListener('click', function () { window.location.reload(); });
+
+      // ExternalInterface: Ruffle expone la API versionada; Flash nativo, métodos del <object>.
+      function callGame(name) {
+        var player = window.socialEmpiresPlayer;
+        if (!player) return undefined;
+        var api = typeof player.ruffle === 'function' ? player.ruffle() : null;
+        if (api && typeof api.callExternalInterface === 'function') return api.callExternalInterface(name);
+        if (typeof player[name] === 'function') return player[name]();
+        return undefined;
+      }
+      window.seCallGame = callGame;
+
       document.getElementById('se-logout-form').addEventListener('submit', function () {
-        try {
-          var swf = document.getElementById('se-flash');
-          if (swf && typeof swf.flushPendingCommands === 'function') swf.flushPendingCommands();
-        } catch (err) {}
+        try { callGame('flushPendingCommands'); } catch (err) {}
         var out = document.getElementById('se-btn-logout');
         out.disabled = true;
         out.textContent = 'Cerrando sesión...';
       });
+
+      function showStatus(message) {
+        statusMsg.textContent = message;
+        statusBox.className = 'is-visible';
+      }
+
+      var ua = navigator.userAgent || '';
+      var isMobile = /Android|iPhone|iPad|iPod/i.test(ua) ||
+        Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      if (isMobile) {
+        host.style.touchAction = 'none';
+        host.style.userSelect = 'none';
+      }
+
+      // window.location.origin evita URLs absolutas incorrectas detrás de proxies.
+      var baseUrl = window.location.origin || {{ request.host_url.rstrip("/") | tojson }};
+      var params = {{ game_params | tojson }};
+      params.staticUrl = baseUrl + {{ (GAME_ASSET_ROOT | default("/default01.static.socialpointgames.com/static/socialempires/")) | tojson }};
+      params.dynamicUrl = baseUrl + '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/';
+      var swfUrl = baseUrl + {{ swf_path | tojson }};
+      var prefQuality = {{ (preferences.quality if preferences and preferences.quality is defined else "medium") | tojson }};
+
+      var override = (/[?&]renderer=(webgpu|wgpu-webgl|webgl|canvas)(?:&|$)/.exec(window.location.search) || [])[1];
+      // WebGPU queda como opción explícita: la wiki de Ruffle no lo recomienda en producción.
+      var renderers = override ? [override] : (isMobile ? ['webgl', 'canvas'] : ['webgl', 'wgpu-webgl', 'canvas']);
+
+      window.RufflePlayer = window.RufflePlayer || {};
+      window.RufflePlayer.config = {
+        publicPath: {{ RUFFLE_ROOT | default("/static/vendor/ruffle/0.8.0/") | tojson }},
+        polyfills: false,            // la página usa la API JS; no hay <object> que reemplazar
+        favorFlash: true,
+        allowScriptAccess: true,     // necesario para los callbacks de SELoaderSettings
+        allowNetworking: 'all',
+        openUrlMode: 'allow',
+        upgradeToHttps: window.location.protocol === 'https:',
+        requireGpuRenderer: false,
+        maxDevicePixelRatio: isMobile ? 1 : 2,
+        logLevel: 'error'
+      };
+
+      function boot(index) {
+        var source = window.RufflePlayer.newest && window.RufflePlayer.newest();
+        if (!source) {
+          showStatus('No se pudo inicializar Ruffle. Revisá la conexión y recargá la página.');
+          return;
+        }
+        if (index >= renderers.length) {
+          showStatus('Este navegador no pudo iniciar ningún renderizador de Ruffle (WebGL/Canvas). Activá la aceleración gráfica y recargá.');
+          return;
+        }
+        var renderer = renderers[index];
+        var player = source.createPlayer();
+        var failed = false;
+        function next() {
+          if (failed) return;
+          failed = true;
+          player.remove();
+          boot(index + 1);
+        }
+        player.id = 'ruffle-player';
+        window.socialEmpiresPlayer = player;
+        host.replaceChildren ? host.replaceChildren(player) : (host.innerHTML = '', host.appendChild(player));
+        player.addEventListener('rufflerendererunavailable', next, {once: true});
+        player.addEventListener('loadeddata', function () {
+          statusBox.className = '';
+          modeLabel.textContent = 'Reproductor: Ruffle · ' + (player.dataset.renderer || renderer);
+          var canvas = player.shadowRoot && player.shadowRoot.querySelector('canvas');
+          if (canvas) {
+            canvas.style.touchAction = 'none';
+            // Sin preventDefault el navegador no restaura el contexto WebGL perdido.
+            canvas.addEventListener('webglcontextlost', function (event) { event.preventDefault(); });
+          }
+        });
+        player.load({
+          url: swfUrl,
+          parameters: params,
+          backgroundColor: '#10251B',
+          allowFullscreen: true,
+          allowScriptAccess: true,
+          wmode: 'opaque',
+          letterbox: 'fullscreen',
+          scale: 'showAll',
+          forceScale: true,
+          autoplay: 'on',
+          unmuteOverlay: 'hidden',
+          splashScreen: false,
+          contextMenu: 'rightClickOnly',
+          backgroundExecutionMode: 'mainThread',
+          preferredRenderer: renderer,
+          quality: isMobile ? 'low' : prefQuality,
+          frameRate: isMobile ? 24 : null,
+          urlRewriteRules: [[/^https?:\/\/graph\.facebook\.com\/[^/?]+\/picture(?:\?.*)?$/, baseUrl + '/img/profile/1025.png']]
+        }).catch(function (error) {
+          console.error('Ruffle no pudo cargar el juego con ' + renderer, error);
+          next();
+        });
+      }
+
+      var script = document.createElement('script');
+      script.src = {{ ((RUFFLE_ROOT | default('/static/vendor/ruffle/0.8.0/')) ~ 'ruffle.js') | tojson }};
+      script.onload = function () { boot(0); };
+      script.onerror = function () { showStatus('No se pudo descargar Ruffle. Recargá la página.'); };
+      document.head.appendChild(script);
     })();
   </script>
 </body>
