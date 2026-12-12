@@ -152,7 +152,7 @@ def patch_game_config():
         cr7_hero["min_level"] = "1"
         cr7_hero["cost"] = "5"
         cr7_hero["cost_type"] = "c"
-        cr7_hero["life"] = "3500"
+        cr7_hero["life"] = "20000"
         cr7_hero["attack"] = "180"
         cr7_hero["attack_range"] = "9"
         cr7_hero["attack_interval"] = "30"
