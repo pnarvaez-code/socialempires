@@ -40,6 +40,25 @@ def game_request_key(generation):
     return f'{generation}.{signature}'
 
 
+def origin_allowed(source):
+    """True if an Origin/Referer belongs to this site.
+
+    Compares host:port only. The browser sets Host to the page's host, while
+    the scheme seen by Flask depends on proxy headers (Azure, Nginx, Render)
+    and RENDER_EXTERNAL_URL may name a different public hostname. Both the
+    request host and RENDER_EXTERNAL_URL are accepted.
+    """
+    try:
+        origin = urlsplit(source)
+        hosts = {urlsplit(request.host_url).netloc.lower()}
+        external = os.environ.get('RENDER_EXTERNAL_URL')
+        if external:
+            hosts.add(urlsplit(external).netloc.lower())
+    except ValueError:
+        return False
+    return origin.scheme in ('http', 'https') and origin.netloc.lower() in hosts
+
+
 def native_game_generation():
     key = request.args.get('user_key', '')
     if not session.get('csrf') or not re.fullmatch(r'[0-9]{1,10}\.[0-9a-f]{64}', key):
@@ -127,12 +146,7 @@ def setup(app):
         if request.method == 'POST':
             source = request.headers.get('Origin') or request.headers.get('Referer')
             if source and source != 'null':
-                try:
-                    from_origin = urlsplit(source)
-                    expected = urlsplit(os.environ.get('RENDER_EXTERNAL_URL') or request.host_url)
-                except ValueError:
-                    abort(403)
-                if (from_origin.scheme, from_origin.netloc) != (expected.scheme, expected.netloc):
+                if not origin_allowed(source):
                     abort(403)
             if 'X-Game-Generation' not in request.headers or not source or source == 'null':
                 native_generation = native_game_generation()

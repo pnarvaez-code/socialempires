@@ -73,14 +73,13 @@ def csrf_matches(received):
 
 
 def same_origin():
+    from accounts import origin_allowed
+    raw = request.headers.get('Origin', '')
     try:
-        origin = urlsplit(request.headers.get('Origin', ''))
-        expected = urlsplit(os.environ.get('RENDER_EXTERNAL_URL') or request.host_url)
+        origin = urlsplit(raw)
     except ValueError:
         return False
-    expected_scheme = {'ws': 'http', 'wss': 'https'}.get(expected.scheme, expected.scheme)
-    return (origin.scheme == expected_scheme and origin.netloc.lower() == expected.netloc.lower()
-            and not origin.path and not origin.query and not origin.fragment)
+    return (origin_allowed(raw) and not origin.path and not origin.query and not origin.fragment)
 
 
 def setup(app):
