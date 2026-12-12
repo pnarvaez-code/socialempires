@@ -1,0 +1,13 @@
+{
+  "package": "@ruffle-rs/ruffle",
+  "version": "0.9.0-nightly.2026.12.12",
+  "channel": "nightly",
+  "source": "https://registry.npmjs.org/@ruffle-rs/ruffle/-/ruffle-0.9.0-nightly.2026.12.12.tgz",
+  "tarball_sha256": "f023eb3a04b555701defea62e32a1faa4f30285e251eaf3baa2920bc39ae5f73",
+  "sha256": {
+    "ruffle.js": "acf235ab1859a514819b88d32a7f7144d9e70b334458638d6125db28bdd0a7f6",
+    "ruffle_web-wasm_mvp_bg.EXYPUMZY.wasm": "5198f4da6a93cf6b5a325f4ed6e641a94a17a039549a90998dc4dfc009e5f0dc",
+    "ruffle_web_bg.ASQHSTSI.wasm": "2a472760bde75c09047f418f82394b7ab662d3379f5fadc5baf4edc38306ec7d"
+  },
+  "patch": "Ninguno: build oficial sin modificar. Solo se usa con /play.html?ruffle=nightly."
+}
