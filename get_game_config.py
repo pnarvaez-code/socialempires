@@ -93,6 +93,50 @@ def patch_game_config():
         flag_template["cost_type"] = "c"
         __game_config["items"].append(flag_template)
 
+    statue_template = None
+    has_cr7 = False
+    has_messi = False
+    for item in __game_config.get("items", []):
+        iid = str(item.get("id"))
+        if iid == "122":
+            statue_template = dict(item)
+        elif iid == "50033":
+            has_cr7 = True
+        elif iid == "50034":
+            has_messi = True
+
+    if statue_template is None and flag_template is not None:
+        statue_template = dict(flag_template)
+
+    if statue_template is not None:
+        if not has_cr7:
+            cr7_item = dict(statue_template)
+            cr7_item["id"] = "50033"
+            cr7_item["name"] = "Estatua CR7"
+            cr7_item["img_name"] = "estatuaCr7"
+            cr7_item["category_id"] = "4"
+            cr7_item["subcategory_id"] = "44"
+            cr7_item["in_store"] = "1"
+            cr7_item["race"] = "a"
+            cr7_item["min_level"] = "1"
+            cr7_item["cost"] = "3"
+            cr7_item["cost_type"] = "c"
+            __game_config["items"].append(cr7_item)
+
+        if not has_messi:
+            messi_item = dict(statue_template)
+            messi_item["id"] = "50034"
+            messi_item["name"] = "Estatua Messi"
+            messi_item["img_name"] = "estatuaMessi"
+            messi_item["category_id"] = "4"
+            messi_item["subcategory_id"] = "44"
+            messi_item["in_store"] = "1"
+            messi_item["race"] = "a"
+            messi_item["min_level"] = "1"
+            messi_item["cost"] = "3"
+            messi_item["cost_type"] = "c"
+            __game_config["items"].append(messi_item)
+
     for item in __game_config.get("items", []):
         if str(item.get("subcat_functional")) == "125":
             item["category_id"] = "4"
