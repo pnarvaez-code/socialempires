@@ -137,6 +137,28 @@ def patch_game_config():
             messi_item["cost_type"] = "c"
             __game_config["items"].append(messi_item)
 
+    has_cr7_hero = any(str(it.get("id")) == "50035" for it in __game_config.get("items", []))
+    wizard_tpl = next((dict(it) for it in __game_config.get("items", []) if str(it.get("id")) == "550"), None)
+    if not has_cr7_hero and wizard_tpl is not None:
+        cr7_hero = dict(wizard_tpl)
+        cr7_hero["id"] = "50035"
+        cr7_hero["name"] = "Cristiano Ronaldo"
+        cr7_hero["img_name"] = "50035_cr7_hero"
+        cr7_hero["in_store"] = "1"
+        cr7_hero["race"] = "h"
+        cr7_hero["min_level"] = "1"
+        cr7_hero["cost"] = "5"
+        cr7_hero["cost_type"] = "c"
+        cr7_hero["life"] = "2500"
+        cr7_hero["attack"] = "120"
+        cr7_hero["attack_range"] = "8"
+        cr7_hero["attack_interval"] = "30"
+        cr7_hero["velocity"] = "24"
+        cr7_hero["population"] = "1"
+        cr7_hero["store_groups"] = "Specials"
+        cr7_hero["achievement_desc"] = "CR7 dispara balones de fuego imparables!"
+        __game_config["items"].append(cr7_hero)
+
     for item in __game_config.get("items", []):
         if str(item.get("subcat_functional")) == "125":
             item["category_id"] = "4"
