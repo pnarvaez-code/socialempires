@@ -182,9 +182,26 @@ def new():
     # Old bookmarks cannot create unowned or replacement empires.
     return redirect('/play.html' if session.get('USERID') else '/register')
 
+CROSSDOMAIN_TEMPLATE = """<?xml version="1.0"?>
+<!DOCTYPE cross-domain-policy SYSTEM "http://www.adobe.com/xml/dtds/cross-domain-policy.dtd">
+<cross-domain-policy>
+   <site-control permitted-cross-domain-policies="master-only"/>
+{rules}</cross-domain-policy>
+"""
+
+
 @app.route("/crossdomain.xml")
 def crossdomain():
-    return send_from_directory(STUB_DIR, "crossdomain.xml")
+    # Only native Flash Player reads this file; Ruffle relies on browser CORS.
+    # The game is same-origin, so allow just this server (or CROSSDOMAIN_ALLOW,
+    # a comma-separated list) instead of the former domain="*".
+    from xml.sax.saxutils import quoteattr
+    configured = os.environ.get('CROSSDOMAIN_ALLOW', '')
+    domains = [d.strip() for d in configured.split(',') if d.strip()] or [request.host.split(':')[0]]
+    rules = ''.join(f'   <allow-access-from domain={quoteattr(d)} secure="false"/>\n' for d in domains)
+    response = app.response_class(CROSSDOMAIN_TEMPLATE.format(rules=rules), mimetype='text/x-cross-domain-policy')
+    response.headers['Cache-Control'] = 'public, max-age=3600'
+    return response
 
 @app.route("/sw.js")
 def service_worker():
@@ -587,14 +604,6 @@ def _log_bad_responses(resp):
     return resp
 
 
-if __name__ == '__main__':
-    # Production runs init_storage.py first; a local run must create the tables too.
-    database.initialize()
-    from administration import bootstrap_admin
-    sys.modules.setdefault('server', sys.modules[__name__])
-    bootstrap_admin()
-    app.run(host=host, port=port, debug=False)
-
 from social_api import social_bp
 app.register_blueprint(social_bp)
 
@@ -610,8 +619,12 @@ def fix_swf_mimetype_oci(response):
 
 @app.after_request
 def cache_static_30d_oci(response):
+    # Default only. Never overwrite a policy chosen by the route: revisioned
+    # Ruffle/game URLs are immutable for a year and /sw.js must stay no-cache,
+    # otherwise ruffle.js and its hashed .wasm files can drift apart.
     p = (request.path or "").lower()
-    if response.status_code == 200 and p.endswith((".swf", ".png", ".jpg", ".jpeg", ".gif", ".xml", ".mp3", ".js", ".css", ".wasm")):
+    if (response.status_code == 200 and "Cache-Control" not in response.headers
+            and p.endswith((".swf", ".png", ".jpg", ".jpeg", ".gif", ".mp3", ".js", ".css", ".wasm"))):
         response.headers["Cache-Control"] = "public, max-age=2592000"
     return response
 
@@ -622,3 +635,12 @@ def _fx_77_fallback(err):
     if req_path == "fx/77.swf" or req_path.endswith("/fx/77.swf"):
         return game_asset("fx/t.smokeBig.swf")
     return err
+
+
+if __name__ == '__main__':
+    # Production runs init_storage.py first; a local run must create the tables too.
+    database.initialize()
+    from administration import bootstrap_admin
+    sys.modules.setdefault('server', sys.modules[__name__])
+    bootstrap_admin()
+    app.run(host=host, port=port, debug=False)

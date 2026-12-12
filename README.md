@@ -39,11 +39,25 @@ Podés abrir el juego como una aplicación independiente, sin barra de direccion
 
 3. Nombralo **Social Empires** e iniciá sesión directamente dentro de la ventana.
 
-### Desde navegador con Flash o extensión Ruffle
+### Desde cualquier navegador
 
-1. Abrí `http://IP_DEL_SERVIDOR/` en un navegador compatible con Flash (como [FlashBrowser](https://github.com/radubirsan/FlashBrowser/releases/latest)) o con la extensión de **Ruffle** instalada.
+1. Abrí `http://IP_DEL_SERVIDOR/` en Chrome, Edge, Firefox o Safari (PC, Android o iOS). No hace falta instalar nada: el servidor incluye **Ruffle**.
 2. Iniciá sesión o creá tu cuenta en el panel central.
 3. Usá el engranaje (**⚙**) en la esquina superior derecha para pantalla completa, recargar la aldea o cerrar sesión.
+
+---
+
+## Compatibilidad
+
+El juego funciona en dos modos y elige solo el adecuado:
+
+| Modo | Navegadores | Notas |
+| --- | --- | --- |
+| **Ruffle** (predeterminado) | Chrome, Edge, Firefox, Safari actuales; Android e iOS | Emulador WebAssembly servido por este servidor (Ruffle 0.8.0). |
+| **Flash nativo** (legado) | Firefox ≤ 84, Chromium ≤ 87, Basilisk, FlashBrowser con Flash Player 32.0.0.371 | Solo en un entorno aislado: Flash no tiene parches de seguridad. Hay una imagen Docker lista en `deploy/legacy-flash/`. |
+
+Forzar un modo: `/play.html?mode=ruffle`, `/play.html?mode=flash` o volver a `?mode=auto`.
+Detalles, configuración y solución de problemas en [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ---
 
@@ -62,7 +76,7 @@ Podés abrir el juego como una aplicación independiente, sin barra de direccion
     pip install -r requirements.txt
     python3 server.py
 
-Luego abrí `http://127.0.0.1:5050/` en tu navegador compatible.
+Luego abrí `http://127.0.0.1:5050/` en cualquier navegador actual.
 
 ---
 
@@ -73,6 +87,7 @@ Luego abrí `http://127.0.0.1:5050/` en tu navegador compatible.
 | [CHANGELOG.md](CHANGELOG.md) | Historial detallado de actualizaciones y mejoras recientes. |
 | [MULTIPLAYER.md](MULTIPLAYER.md) | Vecinos, continentes, rankings y PvP. |
 | [PERFORMANCE.md](PERFORMANCE.md) | Rendimiento, caché y optimización del servidor. |
+| [COMPATIBILITY.md](COMPATIBILITY.md) | Modos Ruffle y Flash nativo, detección, Nginx, Docker legado y pruebas. |
 | [FLASH.md](FLASH.md) | Navegadores compatibles y reproducción Flash. |
 | [LINUX.md](LINUX.md) | Instalación y ejecución en GNU/Linux. |
 | [DOCKER.md](DOCKER.md) | Despliegue con Docker. |

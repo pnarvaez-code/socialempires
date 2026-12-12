@@ -1,3 +1,8 @@
+> **Ya no hace falta Flash Player para jugar.** El servidor incluye Ruffle y `/play.html` lo usa
+> automáticamente en navegadores actuales. Esta página describe solo el **modo legado**
+> (`/flash.html`), pensado para entornos aislados. Ver [COMPATIBILITY.md](COMPATIBILITY.md), que
+> incluye una imagen Docker con Firefox 84 + Flash 32.0.0.371 lista para usar.
+
 ## Flash Continuation
 To play Social Empires you'll need either a *flash-capable browser*, or the *Adobe Flash Player* and a *browser with Flash support*:
 

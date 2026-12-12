@@ -1,0 +1,28 @@
+# Uso (desde la raíz del repositorio):
+#   docker compose -f docker-compose.yml -f deploy/legacy-flash/docker-compose.legacy.yml up --build
+# Luego abrir http://127.0.0.1:6080/vnc.html en el navegador del anfitrión.
+services:
+  legacy-flash:
+    build:
+      context: deploy/legacy-flash
+      args:
+        FLASH_SHA256: "${FLASH_SHA256:?Define FLASH_SHA256 en .env (sha256 del tarball de Flash 32.0.0.371)}"
+    environment:
+      GAME_URL: "http://socialempires:8000/"
+    ports:
+      - "127.0.0.1:6080:6080"     # solo accesible desde el propio equipo
+    depends_on:
+      - socialempires
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/player
+      - /etc/adobe:uid=10001
+      - /opt/firefox/distribution:uid=10001
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    shm_size: "512m"
+    mem_limit: 2g
+    pids_limit: 512
+    restart: "no"

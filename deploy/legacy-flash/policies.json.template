@@ -1,0 +1,12 @@
+{
+  "policies": {
+    "DisableAppUpdate": true,
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DontCheckDefaultBrowser": true,
+    "OverrideFirstRunPage": "",
+    "FlashPlugin": {"Allow": ["__ORIGIN__"], "Default": false, "Locked": true},
+    "WebsiteFilter": {"Block": ["<all_urls>"], "Exceptions": ["__PATTERN__/*"]}
+  }
+}
