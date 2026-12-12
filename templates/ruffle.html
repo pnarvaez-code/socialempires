@@ -271,8 +271,10 @@
       var prefQuality = {{ (preferences.quality if preferences and preferences.quality is defined else "medium") | tojson }};
 
       var override = (/[?&]renderer=(webgpu|wgpu-webgl|webgl|canvas)(?:&|$)/.exec(window.location.search) || [])[1];
-      // WebGPU queda como opción explícita: la wiki de Ruffle no lo recomienda en producción.
-      var renderers = override ? [override] : (isMobile ? ['webgl', 'canvas'] : ['webgl', 'wgpu-webgl', 'canvas']);
+      // wgpu-webgl primero: el backend "webgl" de Ruffle no implementa
+      // BitmapData.draw, que el juego usa para hornear animaciones y proyectiles
+      // (error en cada cuadro y gráficos faltantes). WebGPU solo con ?renderer=.
+      var renderers = override ? [override] : ['wgpu-webgl', 'webgl', 'canvas'];
 
       window.RufflePlayer = window.RufflePlayer || {};
       window.RufflePlayer.config = {

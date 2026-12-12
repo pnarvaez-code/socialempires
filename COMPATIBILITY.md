@@ -44,7 +44,7 @@ Definida en `templates/ruffle.html`:
 | `favorFlash` | `true` | Si alguien abre una página con `<object>`, Ruffle no tapa el Flash real. |
 | `allowScriptAccess` | `true` | `SELoaderSettings.swf` usa ExternalInterface (`flushPendingCommands`, ajustes). |
 | `allowNetworking` | `'all'` | El SWF carga SWF secundarios y llama a la API del juego (mismo origen). |
-| `preferredRenderer` | `webgl` → `wgpu-webgl` → `canvas` (móvil: `webgl` → `canvas`) | Un intento por renderizador; WebGPU solo con `?renderer=webgpu`. |
+| `preferredRenderer` | `wgpu-webgl` → `webgl` → `canvas` | El backend `webgl` no implementa `BitmapData.draw` (el juego lo usa para animaciones y proyectiles). WebGPU solo con `?renderer=webgpu`. |
 | `backgroundExecutionMode` | `'mainThread'` | Mantiene el envío de comandos con la pestaña oculta. |
 | `urlRewriteRules` | fotos de `graph.facebook.com` → `/img/profile/1025.png` | Evita peticiones a Facebook. |
 | `publicPath` | `/static/vendor/ruffle/0.8.0/build/<revisión>/` | URL inmutable: JS y WASM siempre de la misma versión. |
