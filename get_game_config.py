@@ -155,6 +155,7 @@ def patch_game_config():
         cr7_hero["life"] = "20000"
         cr7_hero["attack"] = "180"
         cr7_hero["attack_range"] = "9"
+        cr7_hero["projectile"] = "cr7Ball"
         cr7_hero["attack_interval"] = "30"
         cr7_hero["velocity"] = "22"
         cr7_hero["population"] = "2"
