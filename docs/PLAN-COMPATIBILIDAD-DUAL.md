@@ -105,7 +105,7 @@ origen. Es el perfil más favorable para Ruffle.
 - `templates/ruffle.html`: se conserva el diseño actual (pantalla completa + menú ⚙) y se reemplaza el `<object>` por
   la API de Ruffle. El runtime se inyecta **solo** si el modo elegido es Ruffle.
 - Flashvars como objeto JSON generado en Jinja (`game_params | tojson`), con `user_key` firmado.
-- Renderizadores: escritorio `webgl → wgpu-webgl → canvas`; móvil `webgl → canvas`; `?renderer=` para forzar uno.
+- Renderizadores: `wgpu-webgl → webgl → canvas` (el backend `webgl` no implementa `BitmapData.draw`); `?renderer=` para forzar uno.
   WebGPU queda opt-in porque la wiki de Ruffle no lo recomienda en producción.
 
 ### Fase 2 — Servidor ✔
@@ -261,7 +261,7 @@ geckodriver 0.28 dentro del contenedor, sobre Xvfb, para iniciar sesión y esper
 **Ruffle (Chrome, Edge, Firefox, Safari de escritorio; Chrome Android; Safari iOS)**
 
 - [ ] `/` → registro → la aldea carga sin extensión instalada; consola sin errores rojos.
-- [ ] `document.querySelector('ruffle-player').dataset.renderer` muestra `webgl` (o el forzado con `?renderer=`).
+- [ ] `document.querySelector('ruffle-player').dataset.renderer` muestra `wgpu-webgl` (o el forzado con `?renderer=`).
 - [ ] Construir, recolectar y mover una unidad; recargar (⚙ → ↻): el cambio persiste.
 - [ ] ⚙ → Cerrar sesión con acciones recientes: al volver a entrar están guardadas.
 - [ ] Pantalla completa (⚙ y botón del juego); rotación en móvil.
