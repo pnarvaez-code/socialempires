@@ -276,9 +276,24 @@
       // (error en cada cuadro y gráficos faltantes). WebGPU solo con ?renderer=.
       var renderers = override ? [override] : ['wgpu-webgl', 'webgl', 'canvas'];
 
+      // Canal de Ruffle: estable 0.8.0 por defecto; ?ruffle=nightly prueba la 0.9.0
+      // (se recuerda en este navegador; ?ruffle=stable vuelve a la estable).
+      var RUFFLE_CHANNELS = {
+        stable: {{ RUFFLE_ROOT | default("/static/vendor/ruffle/0.8.0/") | tojson }},
+        nightly: {{ RUFFLE_NIGHTLY_ROOT | default("/static/vendor/ruffle/nightly/") | tojson }}
+      };
+      var ruffleChannel = (/[?&]ruffle=(stable|nightly)(?:&|$)/.exec(window.location.search) || [])[1];
+      try {
+        if (ruffleChannel === 'stable') window.localStorage.removeItem('se.ruffleChannel');
+        else if (ruffleChannel) window.localStorage.setItem('se.ruffleChannel', ruffleChannel);
+        else ruffleChannel = window.localStorage.getItem('se.ruffleChannel');
+      } catch (err) {}
+      if (!RUFFLE_CHANNELS[ruffleChannel]) ruffleChannel = 'stable';
+      window.SE_RUFFLE_CHANNEL = ruffleChannel;
+
       window.RufflePlayer = window.RufflePlayer || {};
       window.RufflePlayer.config = {
-        publicPath: {{ RUFFLE_ROOT | default("/static/vendor/ruffle/0.8.0/") | tojson }},
+        publicPath: RUFFLE_CHANNELS[ruffleChannel],
         polyfills: false,            // la página usa la API JS; no hay <object> que reemplazar
         favorFlash: true,
         allowScriptAccess: true,     // necesario para los callbacks de SELoaderSettings
@@ -296,7 +311,11 @@
       var SCALE_MODE = (/[?&]scale=(showAll|noScale|exactFit|noBorder)(?:&|$)/.exec(location.search) || [])[1] || 'showAll';
       var LETTERBOX = (/[?&]lb=(on|off|fullscreen)(?:&|$)/.exec(location.search) || [])[1] || 'on';
       function boot(index) {
-        var source = window.RufflePlayer.newest && window.RufflePlayer.newest();
+        // Con la extensión Ruffle instalada, newest() puede devolver la extensión:
+        // en el canal nightly se usa explícitamente el runtime del servidor.
+        var sources = window.RufflePlayer.sources || {};
+        var source = (ruffleChannel === 'nightly' && sources.local) ||
+          (window.RufflePlayer.newest && window.RufflePlayer.newest());
         if (!source) {
           showStatus('No se pudo inicializar Ruffle. Revisá la conexión y recargá la página.');
           return;
@@ -320,7 +339,11 @@
         player.addEventListener('rufflerendererunavailable', next, {once: true});
         player.addEventListener('loadeddata', function () {
           statusBox.className = '';
-          modeLabel.textContent = 'Reproductor: Ruffle · ' + (player.dataset.renderer || renderer);
+          var runtimeVersion = '';
+          try { runtimeVersion = ' ' + source.version; } catch (err) {}
+          modeLabel.textContent = 'Reproductor: Ruffle' + runtimeVersion + ' · ' + renderer;
+          player.dataset.renderer = renderer;
+          player.dataset.ruffleVersion = runtimeVersion.trim();
           var canvas = player.shadowRoot && player.shadowRoot.querySelector('canvas');
           if (canvas) {
             canvas.style.touchAction = 'none';
@@ -356,7 +379,9 @@
       }
 
       var script = document.createElement('script');
-      script.src = {{ ((RUFFLE_ROOT | default('/static/vendor/ruffle/0.8.0/')) ~ 'ruffle.js') | tojson }};
+      script.src = ruffleChannel === 'nightly'
+        ? {{ ((RUFFLE_NIGHTLY_ROOT | default('/static/vendor/ruffle/nightly/')) ~ 'ruffle.js') | tojson }}
+        : {{ ((RUFFLE_ROOT | default('/static/vendor/ruffle/0.8.0/')) ~ 'ruffle.js') | tojson }};
       script.onload = function () { boot(0); };
       script.onerror = function () { showStatus('No se pudo descargar Ruffle. Recargá la página.'); };
       document.head.appendChild(script);

@@ -52,6 +52,18 @@ Definida en `templates/ruffle.html`:
 Forzar un renderizador para diagnosticar: `/play.html?renderer=canvas` (o `webgl`, `wgpu-webgl`, `webgpu`).
 Ver cuál arrancó: `document.querySelector('ruffle-player').dataset.renderer`.
 
+### Ruffle nightly (opcional)
+
+Además de la estable 0.8.0, el servidor incluye **Ruffle 0.9.0-nightly.2026.12.12** sin modificar
+(`static/vendor/ruffle/nightly/`, hashes en su `manifest.json`), solo para probar si rinde mejor:
+
+- Activar: `/play.html?ruffle=nightly`. El navegador lo recuerda; el menú ⚙ muestra la versión en uso.
+- Volver a la estable: `/play.html?ruffle=stable`.
+- Con la extensión Ruffle instalada, el canal nightly usa igualmente el runtime del servidor.
+
+Si la nightly resulta mejor y estable, se puede pasar a predeterminada. Al actualizarla, reemplazá los
+archivos y el `manifest.json`, y ejecutá `tools/prepare_web_assets.py`.
+
 ### Problemas frecuentes con Ruffle
 
 | Síntoma | Causa probable | Solución |

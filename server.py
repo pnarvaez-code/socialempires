@@ -47,6 +47,9 @@ STATIC_DIR = os.path.join(BASE_DIR, 'static')
 GAME_ASSETS_ROOT = '/default01.static.socialpointgames.com/static/socialempires/'
 RUFFLE_ROOT = '/static/vendor/ruffle/0.8.0/'
 RUFFLE_DIR = os.path.join(STATIC_DIR, 'vendor', 'ruffle', '0.8.0')
+# Ruffle nightly opcional (/play.html?ruffle=nightly) para comparar rendimiento.
+RUFFLE_NIGHTLY_ROOT = '/static/vendor/ruffle/nightly/'
+RUFFLE_NIGHTLY_DIR = os.path.join(STATIC_DIR, 'vendor', 'ruffle', 'nightly')
 
 try:
     with open(os.path.join(BASE_DIR, 'build', 'web-assets.json'), encoding='utf-8') as manifest:
@@ -83,7 +86,8 @@ def public_urls():
     return {"LOADER_REVISION": LOADER_REVISION,
             "SERVER_URL": (os.environ.get("RENDER_EXTERNAL_URL") or request.url_root).rstrip("/"),
             "GAME_ASSET_ROOT": build_root(GAME_ASSETS_ROOT, 'game'),
-            "RUFFLE_ROOT": build_root(RUFFLE_ROOT, 'ruffle')}
+            "RUFFLE_ROOT": build_root(RUFFLE_ROOT, 'ruffle'),
+            "RUFFLE_NIGHTLY_ROOT": build_root(RUFFLE_NIGHTLY_ROOT, 'ruffle_nightly')}
 
 @app.get("/livez")
 def livez():
@@ -324,6 +328,18 @@ def versioned_ruffle_runtime(revision, path):
     if revision != ASSET_REVISIONS.get('ruffle'):
         return redirect_old_asset(RUFFLE_ROOT, path, revision)
     return cached_file(RUFFLE_DIR, path, revision=revision)
+
+
+@app.get(RUFFLE_NIGHTLY_ROOT + '<path:path>')
+def ruffle_nightly_runtime(path):
+    return cached_file(RUFFLE_NIGHTLY_DIR, path)
+
+
+@app.get(RUFFLE_NIGHTLY_ROOT + 'build/<revision>/<path:path>')
+def versioned_ruffle_nightly_runtime(revision, path):
+    if revision != ASSET_REVISIONS.get('ruffle_nightly'):
+        return redirect_old_asset(RUFFLE_NIGHTLY_ROOT, path, revision)
+    return cached_file(RUFFLE_NIGHTLY_DIR, path, revision=revision)
 
 ## GAME DYNAMIC
 

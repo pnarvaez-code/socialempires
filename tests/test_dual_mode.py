@@ -173,3 +173,19 @@ def test_origin_check_accepts_request_host_and_external_url(monkeypatch):
     assert client.post(path, data=form, headers={'Origin': 'https://otro-despliegue.onrender.com'}).status_code == 200
     assert client.post(path, data=form, headers={'Origin': 'https://evil.example'}).status_code == 403
     assert client.post(path, data=form, headers={'Origin': 'ftp://localhost'}).status_code == 403
+
+
+def test_optional_ruffle_nightly_channel_is_served_and_selectable():
+    client = app.test_client()
+    register(client, 'nightly_channel')
+    html = client.get('/play.html').get_data(as_text=True)
+    assert "ruffle=(stable|nightly)" in html and 'se.ruffleChannel' in html
+    assert '/static/vendor/ruffle/nightly/' in html
+    # La estable sigue siendo la predeterminada.
+    assert "if (!RUFFLE_CHANNELS[ruffleChannel]) ruffleChannel = 'stable';" in html
+    manifest = json.loads((ROOT / 'static/vendor/ruffle/nightly/manifest.json').read_text())
+    wasm = next(name for name in manifest['sha256'] if name.startswith('ruffle_web_bg'))
+    response = client.get('/static/vendor/ruffle/nightly/' + wasm, headers={'Accept-Encoding': 'identity'})
+    assert response.status_code == 200 and response.mimetype == 'application/wasm'
+    import hashlib
+    assert hashlib.sha256(response.get_data()).hexdigest() == manifest['sha256'][wasm]

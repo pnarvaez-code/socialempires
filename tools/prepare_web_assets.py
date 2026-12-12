@@ -8,7 +8,10 @@ from pathlib import Path
 import brotli
 
 ROOT = Path(__file__).resolve().parents[1]
-RUFFLE = ROOT / 'static' / 'vendor' / 'ruffle' / '0.8.0'
+RUFFLE_RUNTIMES = {
+    'ruffle': ROOT / 'static' / 'vendor' / 'ruffle' / '0.8.0',            # estable (por defecto)
+    'ruffle_nightly': ROOT / 'static' / 'vendor' / 'ruffle' / 'nightly',  # opcional: ?ruffle=nightly
+}
 BUILD_MANIFEST = ROOT / 'build' / 'web-assets.json'
 
 
@@ -31,9 +34,13 @@ def asset_revision(directory, files):
 
 
 def prepare_assets():
-    runtime_files = [path for path in RUFFLE.iterdir()
-                     if path.is_file() and path.suffix not in ('.br', '.gz', '.tmp')]
-    runtime_sources = [path for path in runtime_files if path.suffix in ('.wasm', '.js')]
+    runtimes = {name: directory for name, directory in RUFFLE_RUNTIMES.items() if directory.is_dir()}
+    runtime_files = {name: [path for path in directory.iterdir()
+                            if path.is_file() and path.suffix not in ('.br', '.gz', '.tmp')]
+                     for name, directory in runtimes.items()}
+    runtime_sources = [path for files in runtime_files.values() for path in files
+                       if path.suffix in ('.wasm', '.js')]
+    owner = {directory: name for name, directory in runtimes.items()}
     shell_files = list((ROOT / 'static').glob('*.js')) + list((ROOT / 'static').glob('*.css'))
     shell_files += list((ROOT / 'templates' / 'css').glob('*.css'))
     for source in runtime_sources + shell_files:
@@ -44,15 +51,15 @@ def prepare_assets():
             target = source.with_name(source.name + extension)
             if len(compressed) < len(raw):
                 write_atomic(target, compressed)
-                if source.parent == RUFFLE:
-                    runtime_files.append(target)
+                if source.parent in owner:
+                    runtime_files[owner[source.parent]].append(target)
             else:
                 target.unlink(missing_ok=True)
 
     game_directory = ROOT / 'assets'
     game_files = [path for path in game_directory.rglob('*') if path.is_file()]
-    revisions = {'ruffle': asset_revision(RUFFLE, runtime_files),
-                 'game': asset_revision(game_directory, game_files)}
+    revisions = {name: asset_revision(runtimes[name], files) for name, files in runtime_files.items()}
+    revisions['game'] = asset_revision(game_directory, game_files)
     BUILD_MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     write_atomic(BUILD_MANIFEST, json.dumps(revisions).encode('utf-8'))
 
