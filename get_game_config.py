@@ -83,15 +83,16 @@ def patch_game_config():
         elif iid == "50032":
             has_py_flag = True
     if not has_py_flag and flag_template is not None:
-        flag_template["id"] = "50032"
-        flag_template["name"] = "Bandera de Paraguay"
-        flag_template["img_name"] = "flagpy"
-        flag_template["in_store"] = "1"
-        flag_template["race"] = "a"
-        flag_template["min_level"] = "1"
-        flag_template["cost"] = "3"
-        flag_template["cost_type"] = "c"
-        __game_config["items"].append(flag_template)
+        py_flag = dict(flag_template)
+        py_flag["id"] = "50032"
+        py_flag["name"] = "Bandera de Paraguay"
+        py_flag["img_name"] = "flagpy"
+        py_flag["in_store"] = "1"
+        py_flag["race"] = "a"
+        py_flag["min_level"] = "1"
+        py_flag["cost"] = "3"
+        py_flag["cost_type"] = "c"
+        __game_config["items"].append(py_flag)
 
     statue_template = None
     has_cr7 = False
@@ -166,6 +167,32 @@ def patch_game_config():
         cr7_hero["store_groups"] = "Specials"
         cr7_hero["achievement_desc"] = "CR7 dispara balones de fuego imparables!"
         __game_config["items"].append(cr7_hero)
+    has_cuyo = any(str(it.get("id")) == "9500" for it in __game_config.get("items", []))
+    cuyo_tpl = next((dict(it) for it in __game_config.get("items", []) if it.get("type") == "u" and "melee" in str(it.get("groups", ""))), None)
+    if not has_cuyo and cuyo_tpl is not None:
+        cuyo_unit = dict(cuyo_tpl)
+        cuyo_unit["id"] = "9500"
+        cuyo_unit["name"] = "Cuyo"
+        cuyo_unit["img_name"] = "cuyo"
+        cuyo_unit["type"] = "u"
+        cuyo_unit["category_id"] = "3"
+        cuyo_unit["subcategory_id"] = "35"
+        cuyo_unit["subcat_functional"] = "79"
+        cuyo_unit["groups"] = "melee small fast"
+        cuyo_unit["attack_range"] = "1"
+        cuyo_unit["attack_interval"] = "28"
+        cuyo_unit["velocity"] = "8"
+        cuyo_unit["attack"] = "85"
+        cuyo_unit["life"] = "1800"
+        cuyo_unit["cost"] = "5000"
+        cuyo_unit["cost_type"] = "g"
+        cuyo_unit["in_store"] = "1"
+        cuyo_unit["new_item"] = "1"
+        cuyo_unit["min_level"] = "1"
+        cuyo_unit["store_level"] = "1"
+        cuyo_unit["store_groups"] = "Specials"
+        cuyo_unit["achievement_desc"] = "Cuyo ataca mordiendo con toda su energia!"
+        __game_config["items"].append(cuyo_unit)
 
     for item in __game_config.get("items", []):
         if str(item.get("subcat_functional")) == "125":
