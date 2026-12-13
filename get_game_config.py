@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import jsonpatch
@@ -83,7 +84,7 @@ def patch_game_config():
         elif iid == "50032":
             has_py_flag = True
     if not has_py_flag and flag_template is not None:
-        py_flag = dict(flag_template)
+        py_flag = copy.deepcopy(flag_template)
         py_flag["id"] = "50032"
         py_flag["name"] = "Bandera de Paraguay"
         py_flag["img_name"] = "flagpy"
@@ -107,7 +108,7 @@ def patch_game_config():
             has_messi = True
 
     if statue_template is None and flag_template is not None:
-        statue_template = dict(flag_template)
+        statue_template = copy.deepcopy(flag_template)
 
     if statue_template is not None:
         if not has_cr7:
@@ -170,7 +171,7 @@ def patch_game_config():
     has_cuyo = any(str(it.get("id")) == "9500" for it in __game_config.get("items", []))
     cuyo_tpl = next((dict(it) for it in __game_config.get("items", []) if it.get("type") == "u" and "melee" in str(it.get("groups", ""))), None)
     if not has_cuyo and cuyo_tpl is not None:
-        cuyo_unit = dict(cuyo_tpl)
+        cuyo_unit = copy.deepcopy(cuyo_tpl)
         cuyo_unit["id"] = "9500"
         cuyo_unit["name"] = "Cuyo"
         cuyo_unit["img_name"] = "cuyo"
