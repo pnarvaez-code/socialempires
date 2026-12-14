@@ -388,6 +388,7 @@ def get_player_info_response():
 
     # Current Player
     if user is None or user == USERID:
+        _pvp_preview_targets.pop(str(USERID), None)
         if map >= len(player_session(USERID)["maps"]):
             abort(404)
         return compress_json_response(jsonify(get_player_info(USERID, map)))
@@ -403,7 +404,9 @@ def get_player_info_response():
         return get_quest_map(user)
     # Neighbor
     else:
-        return (get_neighbor_info(user, map), 200)
+        pend = _pvp_preview_targets.get(str(USERID))
+        is_pvp = bool(pend and pend[0] == str(user) and time.time() <= pend[1])
+        return (get_neighbor_info(user, map, pvp_center=is_pvp), 200)
 
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/sync_error_track.php", methods=['POST'])
 def sync_error_track_response():
@@ -524,6 +527,8 @@ def api_pvp_alerts():
     fresh = [a for a in arr if a['ts'] > since]
     return jsonify({'alerts': fresh, 'now': now})
 
+_pvp_preview_targets = {}
+
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/pvp/web/app.php/<path:subpath>", methods=['GET', 'POST'])
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/pvp/web/app.php/<path:subpath>", methods=['GET', 'POST'])
 @app.route("/pvp/web/app.php/<path:subpath>", methods=['GET', 'POST'])
@@ -551,10 +556,14 @@ def pvp_service_response(subpath):
         _pvp_cursor[str(uid)] = idx + 1
         target = pool[idx]
         pid = str(target['playerInfo']['pid'])
+        if uid:
+            _pvp_preview_targets[str(uid)] = (pid, time.time() + 30.0)
         print(f"[PVP] -> enemy pid={pid} name={target['playerInfo'].get('name')}", flush=True)
         return signed({'result': 'success', 'data': {'id': pid}})
     if subpath.endswith('pvp/attack/begin'):
         victim_id = str(pdata.get('attacked_id') or '')
+        if uid and victim_id:
+            _pvp_preview_targets[str(uid)] = (victim_id, time.time() + 600.0)
         attacker = player_session(uid) if uid else None
         aname = (attacker or {}).get('playerInfo', {}).get('name') or pdata.get('name') or 'Un jugador'
         alvl = pdata.get('level') or (attacker or {}).get('maps', [{}])[0].get('level', 1)
@@ -567,6 +576,8 @@ def pvp_service_response(subpath):
         return signed({'result': 'success', 'data': {'status': 'ok'}})
     if subpath.endswith('pvp/attack/end'):
         victim_id = str(pdata.get('attacked_id') or '')
+        if uid:
+            _pvp_preview_targets.pop(str(uid), None)
         attacker = player_session(uid) if uid else None
         aname = (attacker or {}).get('playerInfo', {}).get('name') or pdata.get('name') or 'Un jugador'
         pct = pdata.get('percentage', 0)
@@ -584,9 +595,12 @@ def pvp_service_response(subpath):
 
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_public_player_info.php", methods=['GET', 'POST'])
 def get_public_player_info_response():
-    user = request.values.get('user') or session['USERID']
+    uid = session.get('USERID') or request.values.get('USERID') or ''
+    user = request.values.get('user') or uid
     map_id = int(request.values.get('map', 0) or 0)
-    return (get_neighbor_info(user, map_id), 200)
+    pend = _pvp_preview_targets.get(str(uid))
+    is_pvp = bool(pend and pend[0] == str(user) and time.time() <= pend[1])
+    return (get_neighbor_info(user, map_id, pvp_center=is_pvp), 200)
 
 
 ########
