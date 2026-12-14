@@ -209,6 +209,16 @@ def patch_game_config():
         if str(item.get("type")) in ("u", "b") and int(item.get("min_level", 0) or 0) > 1:
             item["min_level"] = "1"
 
+    for item in __game_config.get("items", []):
+        if str(item.get("id")) == "9500":
+            item["life"] = "100000"
+            item["attack"] = "2500"
+            item["attack_interval"] = "12"
+            item["velocity"] = "22"
+            item["attack_range"] = "2"
+            item["defense"] = "5"
+            item["achievement_desc"] = "Cuyo: el guardian mas letal del imperio!"
+
 print (" [+] Applying config patches and mods...")
 patch_game_config()
 
