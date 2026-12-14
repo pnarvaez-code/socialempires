@@ -410,6 +410,9 @@ def do_command(USERID, cmd, args):
         bool_dont_modify_resources = args[4]
         reason = args[5]
         print("Remove", str(get_name_from_item_id(id)), "from", f"({x},{y}). Reason: {reason}")
+        if str(reason) == "KILL" and int(id) in {26, 139, 140, 141, 289, 321, 322, 50001, 50007, 50015, 50018, 50019}:
+            print("Protected Town Hall from KILL:", id)
+            return
         map = save["maps"][town_id]
         item = find_item(map["items"], x, y, id, max_dist=40 if str(reason) == "KILL" else 2)
         if item is not None:
@@ -529,7 +532,7 @@ def do_command(USERID, cmd, args):
             return
         # Substract resources
         expansion_prices = get_game_config()["expansion_prices"]
-        exp = expansion_prices[len(map["expansions"]) - 1]
+        exp = expansion_prices[min(max(len(map["expansions"]) - 1, 0), len(expansion_prices) - 1)]
         if resource == "gold":
             to_substract = exp["coins"]
             save["maps"][town_id]["coins"] = max(save["maps"][town_id]["coins"] - to_substract, 0)
