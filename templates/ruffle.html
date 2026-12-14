@@ -178,6 +178,8 @@
     <div class="se-menu-title">{{ save_info.name if save_info and save_info.name is defined else 'Mi Imperio' }}</div>
     <div class="se-menu-mode" id="se-menu-mode">Reproductor: Ruffle</div>
     <button type="button" class="se-menu-btn" id="se-btn-fullscreen">⛶ Pantalla completa</button>
+    <button type="button" class="se-menu-btn" id="se-btn-fluid">⚡ Modo fluido: ON</button>
+    <button type="button" class="se-menu-btn" id="se-btn-channel">🚀 Ruffle 0.9 (Nightly)</button>
     <button type="button" class="se-menu-btn" id="se-btn-reload">↻ Recargar aldea</button>
     <a class="se-menu-btn" id="se-btn-native" href="/flash.html?mode=flash" hidden style="display:block;text-decoration:none;box-sizing:border-box;">⚡ Usar Flash Player nativo</a>
     <form method="post" action="/logout" id="se-logout-form" style="margin: 0;">
@@ -291,6 +293,27 @@
       if (!RUFFLE_CHANNELS[ruffleChannel]) ruffleChannel = 'stable';
       window.SE_RUFFLE_CHANNEL = ruffleChannel;
 
+      var fluidMode = true;
+      try { fluidMode = window.localStorage.getItem('se.fluidMode') !== '0'; } catch (err) {}
+      var fluidBtn = document.getElementById('se-btn-fluid');
+      var chanBtn = document.getElementById('se-btn-channel');
+      if (fluidBtn) {
+        fluidBtn.textContent = fluidMode ? '⚡ Modo fluido: ON' : '✨ Calidad alta: ON';
+        fluidBtn.addEventListener('click', function () {
+          try { window.localStorage.setItem('se.fluidMode', fluidMode ? '0' : '1'); } catch (err) {}
+          window.location.reload();
+        });
+      }
+      if (chanBtn) {
+        chanBtn.textContent = ruffleChannel === 'nightly' ? '🛡 Usar Ruffle 0.8 (Estable)' : '🚀 Probar Ruffle 0.9 (Nightly)';
+        chanBtn.addEventListener('click', function () {
+          var nextCh = ruffleChannel === 'nightly' ? 'stable' : 'nightly';
+          var u = new URL(window.location.href);
+          u.searchParams.set('ruffle', nextCh);
+          window.location.href = u.toString();
+        });
+      }
+
       window.RufflePlayer = window.RufflePlayer || {};
       window.RufflePlayer.config = {
         publicPath: RUFFLE_CHANNELS[ruffleChannel],
@@ -301,7 +324,7 @@
         openUrlMode: 'allow',
         upgradeToHttps: window.location.protocol === 'https:',
         requireGpuRenderer: false,
-        maxDevicePixelRatio: isMobile ? 1 : 2,
+        maxDevicePixelRatio: (isMobile || fluidMode) ? 1 : 2,
         logLevel: 'error'
       };
 
@@ -369,7 +392,7 @@
           contextMenu: 'rightClickOnly',
           backgroundExecutionMode: 'mainThread',
           preferredRenderer: renderer,
-          quality: isMobile ? 'low' : prefQuality,
+          quality: (isMobile || fluidMode) ? 'low' : prefQuality,
           frameRate: isMobile ? 24 : null,
           urlRewriteRules: [[/^https?:\/\/graph\.facebook\.com\/[^/?]+\/picture(?:\?.*)?$/, baseUrl + '/img/profile/1025.png']]
         }).catch(function (error) {

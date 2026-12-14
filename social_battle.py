@@ -69,14 +69,22 @@ def build_opponent(save, attack_id, defender_username):
         raise ValueError('invalid opponent map')
     if len(town['items']) > MAX_BATTLE_ITEMS:
         raise ValueError('opponent map exceeds practice limit')
-    items = [item for row in town['items'] if (item := _battle_item(row)) is not None]
-    if not items:
-        raise ValueError('empty opponent map')
-
     expansions = town.get('expansions')
     if not isinstance(expansions, list):
         expansions = []
-    tiles = sorted({_number(tile, 0, 1, 25) for tile in expansions[:100]} - {0}) or [13]
+    raw_tiles = sorted({_number(tile, 0, 1, 81) for tile in expansions[:100]} - {0}) or [13]
+    is_9x9 = any(t > 25 for t in raw_tiles)
+    raw_items = town['items']
+    if is_9x9:
+        raw_items = [[r[0], _number(r[1], -1, 0, 179) - 40, _number(r[2], -1, 0, 179) - 40, *r[3:]]
+                     for r in raw_items if isinstance(r, list) and len(r) >= 3]
+        tiles = sorted({((t - 1) // 9 - 2) * 5 + ((t - 1) % 9 - 2) + 1
+                        for t in raw_tiles if 2 <= (t - 1) % 9 <= 6 and 2 <= (t - 1) // 9 <= 6}) or [13]
+    else:
+        tiles = raw_tiles
+    items = [item for row in raw_items if (item := _battle_item(row)) is not None]
+    if not items:
+        raise ValueError('empty opponent map')
     state = save.get('privateState')
     strategy = _number(state.get('strategy'), 8, 7, 10) if isinstance(state, dict) else 8
     race = town.get('race')
