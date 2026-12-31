@@ -113,6 +113,7 @@ try:
     click('#place-ok')
     until('se.engine.world.entities.some(entity => entity.id === 10)')
     check(True, 'construir una granja desde la tienda')
+    click('#place-cancel')  # «Terminar»: el cursor sigue armado para construir en serie.
 
     speed = driver.execute_async_script(FPS)
     check(speed >= options.fps, f'imperio: {speed} FPS')
