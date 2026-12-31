@@ -55,10 +55,16 @@ function makeGlow() {
   return canvas;
 }
 
-// La automática recuerda si este equipo mueve bien Ultra: solo se prueba una vez.
+// La automática recuerda si este equipo mueve bien Ultra. Un «no» se vuelve a probar a la semana: pudo ser un tirón puntual.
 const MEMO = 'social-empires-ultra';
-const remembered = () => { try { return localStorage.getItem(MEMO); } catch { return null; } };
-const remember = value => { try { localStorage.setItem(MEMO, value); } catch { /* Navegación privada: se probará otra vez. */ } };
+const WEEK = 7 * 86400e3;
+const remembered = () => {
+  try {
+    const [answer, at] = (localStorage.getItem(MEMO) || '').split(' ');
+    return answer === 'no' && !(Date.now() - at < WEEK) ? null : answer || null;
+  } catch { return null; }
+};
+const remember = value => { try { localStorage.setItem(MEMO, `${value} ${Date.now()}`); } catch { /* Navegación privada: se probará otra vez. */ } };
 
 export class Engine {
   constructor(canvas) {

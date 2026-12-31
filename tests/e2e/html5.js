@@ -883,6 +883,8 @@ const flows = {
     const t = await Tester.open(browser, 'memoria');
     const { page } = t;
     await t.register();
+    // La prueba de Ultra carga dibujos más finos una sola vez: se empieza a contar cuando ha terminado.
+    await t.until(() => localStorage.getItem('social-empires-ultra'));
     const cdp = browserName === 'firefox' || browserName === 'webkit' ? null : await t.context.newCDPSession(page);
     const measure = async () => {
       if (cdp) { await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.collectGarbage'); }
