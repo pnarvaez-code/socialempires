@@ -26,10 +26,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" -q .build_type 2>/dev/null)" = workflow ]; then
+          state=$(gh api "repos/$GITHUB_REPOSITORY/pages" -q '"build_type=\(.build_type) rama=\(.source.branch) estado=\(.status)"' 2>&1) || true
+          echo "$state"
+          if [[ "$state" == build_type=workflow* ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::GitHub Pages no está activado: Settings → Pages → Source → GitHub Actions."
+            echo "::notice::No se publica: Settings → Pages → Source debe ser GitHub Actions. Respuesta de GitHub: $state"
           fi
 
   deploy:
