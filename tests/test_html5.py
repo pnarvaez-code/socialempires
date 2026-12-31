@@ -489,6 +489,7 @@ def test_football_statues_are_equally_big(player):
     assert [(items[key]['width'], items[key]['height']) for key in (50033, 50034)] == [(3, 3)] * 2
     heights = []
     for key in (50033, 50034):
+        assert 'puppet' not in items[key], 'el dibujo de cerca es el pequeño: la estatua encogería al acercarse'
         with open('.' + items[key]['sprite'].split('?')[0] + '.json') as source:
             meta = json.load(source)
         heights.append(meta['frames'][0][3] / meta['scale'])
