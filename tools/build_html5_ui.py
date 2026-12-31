@@ -1,0 +1,119 @@
+"""Extrae del SWF original las piezas de la interfaz de 2011 para el cliente HTML5.
+
+El SWF solo se lee aquí, en el equipo de desarrollo: el navegador recibe imágenes
+WebP y las dos tipografías del juego. Hace falta Java y FFDec
+(https://github.com/jindrapetrik/jpexs-decompiler).
+
+    python tools/build_html5_ui.py --ffdec /ruta/ffdec-cli.jar
+"""
+import argparse
+import subprocess
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+SWF = ROOT / 'assets/flash/SocialEmpires1.0.14sec-fast.swf'
+OUT = ROOT / 'assets/html5/ui/2011'
+FONTS = {'ErasBold': 'eras-bold', 'ArialRoundedBold': 'arial-rounded'}
+ZOOM = 3
+
+# nombre del archivo: número del símbolo dentro del SWF
+SHAPES = {
+    'loading': 6, 'scroll-bar': 88, 'resources': 226, 'xp-bar': 286, 'xp-star': 292, 'add-cash': 296, 'cash-pill': 298,
+    'ribbon': 271, 'plaque': 276, 'people': 278, 'bubble': 708,
+    'window': 1366, 'title': 1367, 'title-scroll': 2131, 'info': 215, 'cell': 3039,
+    'button-blue': 437, 'button-green': 432, 'button-grey': 1870, 'button-brown': 378,
+    'ally': 2785, 'ally-star': 2798, 'assist': 2788, 'hanger-tool': 158,
+    'square': 139, 'zoom-track': 565, 'zoom-out': 568, 'zoom-in': 571,
+    'stat-attack': 1605, 'stat-interval': 1634, 'stat-range': 1638, 'stat-speed': 2985, 'stat-people': 3442, 'sell': 3343, 'bills': 23,
+}
+BUTTONS = {
+    'close': 76, 'build': 105, 'pointer': 98, 'gift': 111, 'world': 118, 'remove': 92, 'collect': 123, 'collections': 173, 'news': 179,
+    'units': 185, 'gears': 243, 'music-on': 246, 'sound-on': 249,
+    'music-off': 258, 'sound-off': 261, 'move': 3399, 'store': 3403, 'flip': 3406,
+}
+SPLIT = {'button-brown', 'title-scroll'}
+SPRITES = {'daily': 981}
+IMAGES = {'add-ally': 3281}
+KING = 2310  # GameShowHostMC: el rey Arturo que presenta los objetivos.
+KING_FRAMES = [round(1 + step * 267 / 24) for step in range(24)]  # Su bucle de espera, a 24 fotogramas por segundo.
+
+
+def export(jar, kind, ids, folder, zoom=ZOOM):
+    subprocess.run(['java', '-jar', str(jar), '-zoom', str(zoom), '-selectid', ','.join(map(str, ids)), '-format', f'{kind}:png', '-export', kind,
+                    str(folder), str(SWF)], check=True, capture_output=True)
+
+
+def find(folder, number):
+    """Un archivo por símbolo («88.png», «3281_Nombre.png») o una carpeta con sus fotogramas."""
+    for path in folder.rglob('*.png'):
+        inside = path.relative_to(folder).parts
+        if len(inside) > 1 and path.stem == '1' and inside[0].split('_')[1] == str(number):
+            return path
+        if len(inside) == 1 and path.stem.split('_')[0] == str(number):
+            return path
+    raise SystemExit(f'FFDec no ha exportado el símbolo {number}')
+
+
+def seamless(image):
+    """Flash estira el centro de estas piezas; FFDec deja huecos entre los cortes. Se unen los extremos."""
+    alpha = image.getchannel('A').crop((0, image.height // 2, image.width, image.height // 2 + 1)).tobytes()
+    right = max(x for x in range(image.width * 2 // 3, image.width - 20) if alpha[x] < 250) + 3
+    left = image.width // 4
+    joined = Image.new('RGBA', (left + 60 + image.width - right, image.height))
+    joined.paste(image.crop((0, 0, left, image.height)), (0, 0))
+    joined.paste(image.crop((left - 1, 0, left, image.height)).resize((60, image.height)), (left, 0))
+    joined.paste(image.crop((right, 0, image.width, image.height)), (left + 60, 0))
+    return joined
+
+
+def save(path, name):
+    with Image.open(path) as image:
+        image = image.convert('RGBA')
+        image = image.crop(image.getchannel('A').getbbox())
+        if name in SPLIT:
+            image = seamless(image)
+        image.save(OUT / f'{name}.webp', quality=88, method=6, alpha_quality=95)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--ffdec', type=Path, required=True)
+    jar = parser.parse_args().ffdec
+    OUT.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as work:
+        work = Path(work)
+        for kind, table in (('shape', SHAPES), ('button', BUTTONS), ('sprite', SPRITES), ('image', IMAGES)):
+            export(jar, kind, table.values(), work / kind)
+            for name, number in table.items():
+                save(find(work / kind, number), name)
+        king(jar, work / 'king')
+        fonts(jar, work / 'fonts')
+
+
+def king(jar, work):
+    """Tira horizontal con el busto del rey, reflejado como lo colocaba el juego."""
+    export(jar, 'sprite', [KING], work, zoom=1)
+    folder = next(work.iterdir())
+    frames = [Image.open(folder / f'{number}.png').convert('RGBA') for number in KING_FRAMES]
+    width, height = frames[0].width, round(frames[0].height * 0.62)
+    strip = Image.new('RGBA', (width * len(frames), height))
+    for index, frame in enumerate(frames):
+        strip.paste(frame.transpose(Image.Transpose.FLIP_LEFT_RIGHT).crop((0, 0, width, height)), (index * width, 0))
+    strip.save(OUT / 'king.webp', quality=86, method=6, alpha_quality=90)
+
+
+def fonts(jar, work):
+    from fontTools.ttLib import TTFont
+    for name, slug in FONTS.items():
+        folder = work / name
+        subprocess.run(['java', '-jar', str(jar), '-format', 'font:ttf', '-export', 'font', str(folder), str(ROOT / f'assets/fonts/en_{name}.swf')], check=True, capture_output=True)
+        font = TTFont(next(folder.rglob('*.ttf')))
+        font.flavor = 'woff2'
+        font.save(ROOT / f'assets/html5/fonts/{slug}.woff2')
+
+
+if __name__ == '__main__':
+    main()
