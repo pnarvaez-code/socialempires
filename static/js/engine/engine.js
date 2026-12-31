@@ -17,7 +17,9 @@ const GIANT = /\b(dragon|god|colossus)\b/;
 export const GIANT_SIZE = { small: 0.7, original: 1, large: 1.35 };
 const PIECES = 2600; // Piezas de marionetas por fotograma; el resto se dibuja con su atlas.
 const BAKES = 4; // Poses que se montan como mucho en cada fotograma.
-const QUALITY = { low: 0.75, medium: 1 };
+// Puntos del lienzo por punto de pantalla. Ultra dibuja al doble aunque la pantalla no lo pida y el navegador lo reduce.
+const COARSE = Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches);
+const PIXELS = COARSE ? 5e6 : 8.4e6; // Hasta 4K; un iPhone no admite lienzos mucho mayores.
 const FONT = '"Eras Bold", "Arial Rounded", system-ui, sans-serif';
 
 // En algunos edificios los fotogramas no son una animación sino variantes:
@@ -53,6 +55,11 @@ function makeGlow() {
   return canvas;
 }
 
+// La automática recuerda si este equipo mueve bien Ultra: solo se prueba una vez.
+const MEMO = 'social-empires-ultra';
+const remembered = () => { try { return localStorage.getItem(MEMO); } catch { return null; } };
+const remember = value => { try { localStorage.setItem(MEMO, value); } catch { /* Navegación privada: se probará otra vez. */ } };
+
 export class Engine {
   constructor(canvas) {
     this.canvas = canvas;
@@ -74,8 +81,10 @@ export class Engine {
     this.handlers = {};
     this.visible = [];
     this.stats = { fps: 60, frame: 0 };
-    this.maxQuality = Math.min(window.devicePixelRatio || 1, 2);
-    this.quality = this.maxQuality;
+    this.fallen = 0; // Escalones que ha bajado la calidad automática.
+    this.quality = 1;
+    this.extra = remembered() === 'si'; // ¿La automática está en Ultra?
+    this.trial = 0; // Segundos fluidos antes de probar Ultra; después, segundos de prueba.
     this.slow = 0;
     this.glow = makeGlow();
     this.input = new Input(this);
@@ -91,13 +100,26 @@ export class Engine {
   setQuality(mode) {
     if (this.mode === mode) return;
     this.mode = mode;
-    this.quality = Math.min(QUALITY[mode] || this.maxQuality, this.maxQuality);
+    this.fallen = 0;
     this.saving = mode === 'low' && canBake;
     this.sky.density = mode === 'low' ? 0.4 : 1;
     this.slow = 0;
     this.resize();
   }
-  get level() { return this.quality >= Math.min(1.5, this.maxQuality) ? 'high' : this.quality >= 1 ? 'medium' : 'low'; }
+  get level() { return this.quality >= this.sharpness('ultra') - 0.01 ? 'ultra' : this.quality >= this.sharpness('high') - 0.01 ? 'high' : this.quality >= 1 ? 'medium' : 'low'; }
+
+  sharpness(mode) {
+    const screen = window.devicePixelRatio || 1; // Cambia al mover la ventana a otra pantalla o con Ctrl +.
+    const high = Math.min(screen, 2);
+    const wanted = { ultra: Math.min(3, Math.max(2, screen)), high, medium: Math.min(1, high), low: 0.75 }[mode];
+    return Math.min(wanted, Math.max(0.75, Math.sqrt(PIXELS / (this.width * this.height))));
+  }
+
+  // La automática empieza con la nitidez de la pantalla, sube a Ultra si va sobrada y baja poco a poco si no llega.
+  chosen() {
+    if (this.mode !== 'auto') return this.sharpness(this.mode);
+    return this.extra ? this.sharpness('ultra') : Math.max(0.75, this.sharpness('high') - 0.35 * this.fallen);
+  }
 
   // Con la nieve de Navidad los prados se ven nevados, sin tocar la partida.
   landOf(world) { return world.skin === 0 && this.sky.snow ? ICE : world.skin; }
@@ -138,6 +160,8 @@ export class Engine {
     this.height = clientHeight || 1;
     this.camera.width = this.width;
     this.camera.height = this.height;
+    this.camera.zoom = Math.max(this.camera.zoom, this.camera.minZoom);
+    this.quality = this.chosen();
     this.canvas.width = Math.round(this.width * this.quality);
     this.canvas.height = Math.round(this.height * this.quality);
     if (this.world) this.draw(0); // Cambiar el tamaño borra el lienzo: se repinta ya para que no parpadee.
@@ -154,11 +178,14 @@ export class Engine {
     if (elapsed < 400) {
       this.stats.fps += (1000 / Math.max(1, elapsed) - this.stats.fps) * 0.05;
       // En equipos lentos se baja la resolución antes que la fluidez.
-      this.slow = Math.max(0, this.slow + (elapsed > 21 ? 1 : -0.5));
+      this.slow = Math.max(0, this.slow + (elapsed > 21 ? Math.min(5, elapsed / 21) : -0.5));
+      if (this.mode === 'auto') this.tryUltra(elapsed);
       if (this.mode === 'auto' && this.slow > 80) {
         this.slow = 0;
-        if (!this.saving && canBake) this.saving = true;
-        else if (this.quality > 0.75) { this.quality = Math.max(0.75, this.quality - 0.35); this.resize(); }
+        // Primero la nitidez extra, luego las poses guardadas y al final la resolución.
+        if (this.extra) this.leaveUltra();
+        else if (!this.saving && canBake) this.saving = true;
+        else if (this.quality > 0.75) { this.fallen += 1; this.resize(); }
       }
     }
     const seconds = Math.min(elapsed / 1000, 0.1);
@@ -172,6 +199,23 @@ export class Engine {
     this.draw(seconds);
     tick(this.now);
     this.stats.frame += 1;
+  }
+
+  // En móvil no se prueba: gasta batería y la pantalla ya es muy densa.
+  tryUltra(elapsed) {
+    if (COARSE || this.fallen || this.saving || remembered() || this.sharpness('ultra') <= this.sharpness('high')) return;
+    this.trial = elapsed > 21 && !this.extra ? 0 : this.trial + elapsed / 1000;
+    if (!this.extra && this.trial > 3) {
+      Object.assign(this, { extra: true, trial: 0, slow: 0 });
+      this.resize();
+    } else if (this.extra && this.slow > 15) this.leaveUltra();
+    else if (this.extra && this.trial > 8) remember('si');
+  }
+
+  leaveUltra() {
+    remember('no');
+    Object.assign(this, { extra: false, slow: 0 });
+    this.resize();
   }
 
   resolveHover() {
@@ -194,7 +238,8 @@ export class Engine {
     this.base = { a: zoom, b: 0, c: 0, d: zoom, e: matrix[4], f: matrix[5] };
     this.pieces = 0;
     g.setTransform(...matrix);
-    g.imageSmoothingQuality = 'medium';
+    // Con las copias reducidas nunca se encoge a menos de la mitad: solo al ver el mapa entero hace falta más filtro.
+    g.imageSmoothingQuality = zoom < 0.125 ? 'medium' : 'low';
     const from = this.toWorld(0, 0);
     const to = this.toWorld(this.width, this.height);
     this.view = { left: from.x, top: from.y, right: to.x, bottom: to.y };
@@ -260,10 +305,11 @@ export class Engine {
           g.fill();
           continue;
         }
+        const [picture, share] = land.view(this.camera.zoom * this.quality / land.scale);
         const { box, frame } = frameOf(land, world.tiles ? world.tiles[number - 1] - 1 : mine ? 2 : 0, 0);
         if (!frame) continue;
         // Un píxel de solape: evita rendijas entre losetas al hacer zoom.
-        g.drawImage(land.image, frame[0], frame[1], frame[2], frame[3],
+        g.drawImage(picture, frame[0] * share, frame[1] * share, frame[2] * share, frame[3] * share,
           point.x - box[0] / 2 + frame[4] - 1, point.y - box[1] + frame[5] - 1, frame[2] / land.scale + 2, frame[3] / land.scale + 2);
       }
     }
@@ -418,6 +464,8 @@ export class Engine {
     const place = this.placement(entity, now);
     if (!place) { this.drawPlaceholder(g, entity); return; }
     const { image, frame } = place;
+    const [source, share] = image.view(this.camera.zoom * this.quality / image.scale);
+    const cut = [frame[0] * share, frame[1] * share, frame[2] * share, frame[3] * share];
     // Rebote al construir o al recibir una orden, desde la base del sprite.
     const grow = this.bounce(entity, now);
     if (entity.fade !== undefined) g.globalAlpha = Math.max(0, entity.fade);
@@ -425,10 +473,10 @@ export class Engine {
       g.save();
       g.translate(entity.sx, entity.sy);
       g.scale(place.mirror * (2 - grow), grow);
-      g.drawImage(image.image, frame[0], frame[1], frame[2], frame[3], place.x, place.y, place.w, place.h);
+      g.drawImage(source, ...cut, place.x, place.y, place.w, place.h);
       g.restore();
     } else {
-      g.drawImage(image.image, frame[0], frame[1], frame[2], frame[3], entity.sx + place.x, entity.sy + place.y, place.w, place.h);
+      g.drawImage(source, ...cut, entity.sx + place.x, entity.sy + place.y, place.w, place.h);
     }
     if (entity.fade !== undefined) g.globalAlpha = 1;
   }

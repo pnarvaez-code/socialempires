@@ -1,5 +1,6 @@
 // Pergamino de abajo y columna derecha, como en 2011: tarjetas de aliados, submenús de madera,
 // deslizador de zoom, sonido rápido y el rey Arturo con los objetivos.
+import { MAX_ZOOM } from '../engine/camera.js';
 import { app } from '../core/app.js';
 import { number, short } from '../core/format.js';
 import { account, onChange, setAccount } from '../core/settings.js';
@@ -46,7 +47,7 @@ function drawSound() {
   }
 }
 
-const slider = camera => Math.log(camera.zoom / camera.minZoom) / Math.log(1.6 / camera.minZoom) * 100;
+const slider = camera => Math.log(camera.zoom / camera.minZoom) / Math.log(MAX_ZOOM / camera.minZoom) * 100;
 export function syncZoom() {
   const range = $('zoom-range');
   if (document.activeElement !== range || !range.matches(':active')) range.value = slider(app.engine.camera);
@@ -62,7 +63,7 @@ export function setupDock(travel) {
   document.addEventListener('pointerdown', event => { if (!event.target.closest('.hang')) closeHangers(); }, true);
   $('zoom-in').addEventListener('click', () => camera.zoomBy(1.3));
   $('zoom-out').addEventListener('click', () => camera.zoomBy(1 / 1.3));
-  $('zoom-range').addEventListener('input', event => { camera.halt(); camera.zoomTo(camera.minZoom * (1.6 / camera.minZoom) ** (event.target.value / 100)); });
+  $('zoom-range').addEventListener('input', event => { camera.halt(); camera.zoomTo(camera.minZoom * (MAX_ZOOM / camera.minZoom) ** (event.target.value / 100)); });
   for (const [id, name] of [['quick-music', 'music'], ['quick-sound', 'effects']]) {
     $(id).addEventListener('click', () => setAccount(name, !account[name]).catch(error => toast(error.message, 'error')));
   }

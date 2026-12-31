@@ -8,7 +8,7 @@ import { canFight, comrades } from '../game/combat.js';
 import { state } from '../game/economy.js';
 import { closeDialog, closeSheet, h, openDialog, toast } from '../ui/dom.js';
 
-export const defaultZoom = () => clamp(app.engine.width / 1500, 0.55, 0.95);
+export const defaultZoom = () => clamp(app.engine.width / 2000, 0.45, 0.8);
 export const columnsOf = map => (map.expansions.some(land => land > 25) || map.items.some(row => Math.max(row[1], row[2]) >= 100) ? 9 : 5);
 export const keepOf = world => world.entities.find(entity => state.config.townHalls.includes(entity.id));
 export const anchorOf = world => keepOf(world) || { x: world.size / 2, y: world.size / 2 };

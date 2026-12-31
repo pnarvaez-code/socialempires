@@ -287,6 +287,16 @@ const flows = {
     const near = await zoom();
     await page.locator('#zoom-range').fill('10');
     check(near > before && await zoom() < before, 'el deslizador acerca y aleja el mapa');
+    await page.locator('#zoom-range').fill('0');
+    check(await t.state(() => {
+      const { engine } = window.socialEmpires;
+      const far = 54 * engine.world.size;
+      const [west, east, north, south] = [[-far, far / 2], [far, far / 2], [0, 0], [0, far]].map(([x, y]) => engine.toScreen(x, y));
+      return west.x >= 0 && east.x <= engine.width && north.y >= 0 && south.y <= engine.height;
+    }), 'alejando del todo se ve el mapa entero');
+    await t.until(() => { const { engine } = window.socialEmpires; return engine.quality < 0.5 / engine.camera.zoom; });
+    await t.shot('41-mapa-entero');
+    await page.locator('#zoom-range').fill('60');
     await page.locator('[data-tool="home"]').click();
     await page.waitForTimeout(900);
 
@@ -906,6 +916,19 @@ const flows = {
     const t = await Tester.open(browser, 'fluidez');
     const { page } = t;
     await t.register();
+    // La calidad automática prueba Ultra una sola vez por equipo; se mide lo que queda después.
+    const trial = await t.state(async () => {
+      const { engine } = window.socialEmpires;
+      let worst = 0;
+      for (let last = performance.now(), end = last + 14000; performance.now() < end && !localStorage.getItem('social-empires-ultra');) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const now = performance.now();
+        if (engine.extra) worst += now - last > 21 ? now - last : 0;
+        last = now;
+      }
+      return { answer: localStorage.getItem('social-empires-ultra'), worst: Math.round(worst) };
+    });
+    check(trial.worst < 1500, `la prueba de Ultra (${trial.answer}) no molesta: ${trial.worst} ms lentos, una sola vez`);
     const measure = async name => {
       await t.state(() => {
         const { engine } = window.socialEmpires;

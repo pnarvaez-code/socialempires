@@ -2,18 +2,25 @@
 import { TILE_X, TILE_Y, toWorld } from './world.js';
 import { clamp } from '../core/format.js';
 
+export const MAX_ZOOM = 1.6;
+
 export class Camera {
   constructor() {
     Object.assign(this, { x: 0, y: 0, zoom: 0.8, width: 1, height: 1, size: 100, speed: null, zooming: null, flight: null });
   }
 
-  get minZoom() { return clamp(this.width / 4200, 0.22, 0.4); }
+  // Alejando del todo cabe el mapa entero, con hueco para las barras de arriba y abajo.
+  get minZoom() { return clamp(Math.min(this.width / (2 * TILE_X), this.height * 0.7 / (2 * TILE_Y)) / this.size * 0.96, 0.015, 0.4); }
   toWorld(sx, sy) { return { x: (sx - this.width / 2) / this.zoom + this.x, y: (sy - this.height / 2) / this.zoom + this.y }; }
   toScreen(wx, wy) { return { x: (wx - this.x) * this.zoom + this.width / 2, y: (wy - this.y) * this.zoom + this.height / 2 }; }
 
   clamp() {
-    this.x = clamp(this.x, -this.size * TILE_X, this.size * TILE_X);
-    this.y = clamp(this.y, 0, this.size * TILE_Y * 2);
+    // Cuanto más mapa cabe en pantalla, menos se puede apartar del centro.
+    const reach = (half, view) => half * clamp(2 - view / this.zoom / half, 0, 1);
+    const x = reach(this.size * TILE_X, this.width);
+    const y = reach(this.size * TILE_Y, this.height);
+    this.x = clamp(this.x, -x, x);
+    this.y = clamp(this.y, this.size * TILE_Y - y, this.size * TILE_Y + y);
   }
 
   halt() { this.speed = null; this.flight = null; this.zooming = null; }
@@ -42,13 +49,13 @@ export class Camera {
   // Mantiene fijo bajo el puntero el mismo punto del mundo.
   zoomTo(zoom, sx = this.width / 2, sy = this.height / 2) {
     const before = this.toWorld(sx, sy);
-    this.zoom = clamp(zoom, this.minZoom, 1.6);
+    this.zoom = clamp(zoom, this.minZoom, MAX_ZOOM);
     const after = this.toWorld(sx, sy);
     this.pan(before.x - after.x, before.y - after.y);
   }
 
   zoomBy(factor, sx = this.width / 2, sy = this.height / 2) {
-    const goal = clamp((this.zooming?.goal ?? this.zoom) * factor, this.minZoom, 1.6);
+    const goal = clamp((this.zooming?.goal ?? this.zoom) * factor, this.minZoom, MAX_ZOOM);
     this.flight = null;
     this.zooming = { goal, sx, sy };
   }
@@ -68,7 +75,7 @@ export class Camera {
     if (this.zooming) {
       const { goal, sx, sy } = this.zooming;
       const next = this.zoom + (goal - this.zoom) * (1 - Math.exp(-16 * seconds));
-      const done = Math.abs(goal - next) < 0.002;
+      const done = Math.abs(goal - next) < goal * 0.002;
       this.zoomTo(done ? goal : next, sx, sy);
       if (done) this.zooming = null;
     }

@@ -260,6 +260,8 @@ export const WORDS = {
   'Automática': 'Automatic',
   'Automática ({})': 'Automatic ({0})',
   'Alta': 'High',
+  'Hasta 4K, para equipos potentes': 'Up to 4K, for powerful devices',
+  'La nitidez de tu pantalla': 'Your screen\'s own sharpness',
   'Media': 'Medium',
   'Baja': 'Low',
   'Se adapta a tu equipo': 'Adapts to your device',

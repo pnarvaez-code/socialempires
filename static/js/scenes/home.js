@@ -87,7 +87,7 @@ export const home = {
     app.engine.show(this.world, center ? { x: anchor.x - 2, y: anchor.y - 1 } : null, center ? defaultZoom() : null);
   },
 
-  home() { const { x, y } = anchorOf(this.world); app.engine.camera.fly(x - 2, y - 1, Math.max(app.engine.camera.zoom, 0.6)); },
+  home() { const { x, y } = anchorOf(this.world); app.engine.camera.fly(x - 2, y - 1, Math.max(app.engine.camera.zoom, defaultZoom())); },
   soldiers() { return this.world.entities.filter(entity => isSoldier(entity) && entity.side === 0 && !entity.dead); },
 
   // --------------------------------------------------------- servidor → mapa

@@ -16,7 +16,7 @@ const KEYS = [['B', 'Construir'], ['E', 'Elegir ejército'], ['R', 'Elegir con r
 const THEMES = { auto: 'Automático', light: 'De día', dark: 'De noche' };
 const PACE_NAMES = { original: 'Original', fast: 'Rápida', max: 'Muy rápida' };
 const DRAGONS = { small: 'Reducido', original: 'Original', large: 'Grande' };
-const QUALITIES = { auto: 'Automática', high: 'Alta', medium: 'Media', low: 'Baja' };
+const QUALITIES = { auto: 'Automática', ultra: 'Ultra', high: 'Alta', medium: 'Media', low: 'Baja' };
 const LANGUAGES = { es: 'Español', en: 'English' };
 const NETWORKS = { discord: ['Discord', '#5865f2'], facebook: ['Facebook', '#0866ff'], instagram: ['Instagram', '#d6296b'], whatsapp: ['WhatsApp', '#128c4a'], tiktok: ['TikTok', '#111111'] };
 const SPENT = { buy: 'Compra', exchange: 'Cambio por oro', expand: 'Ampliación de terreno', upgrade: 'Mejora', time_buy: 'Reloj de arena', skin: 'Paisaje' };
@@ -54,7 +54,7 @@ const pace = () => page('Velocidad de los personajes', [h('p', {}, 'Lo rápido q
   choices('pace', PACE_NAMES, device.pace, value => setDevice('pace', value))]);
 const quality = () => page('Calidad gráfica', [h('p', {}, 'Bájala si el juego va lento o tu móvil se calienta.'),
   choices('quality', QUALITIES, device.quality, value => setDevice('quality', value),
-    { auto: 'Se adapta a tu equipo', high: 'Máxima nitidez', medium: 'Equilibrada', low: 'Menos nitidez y menos efectos' })]);
+    { auto: 'Se adapta a tu equipo', ultra: 'Hasta 4K, para equipos potentes', high: 'La nitidez de tu pantalla', medium: 'Equilibrada', low: 'Menos nitidez y menos efectos' })]);
 const languages = () => page('Idioma', [h('p', {}, 'El juego se recarga al cambiar de idioma.'), choices('language', LANGUAGES, language, chooseLanguage)]);
 
 export async function chooseLanguage(value) {

@@ -32,6 +32,7 @@ class Sprite {
     this.ready = false;
     this.failed = false;
     this.used = 0;
+    this.minis = {}; // Copias a la mitad y a la cuarta parte para ver el mapa de lejos.
   }
 
   async load() {
@@ -43,7 +44,7 @@ class Sprite {
         const [meta, image] = await Promise.all([
           fetch(file(this.puppet ? 'bin' : 'json')).then(response => (!response.ok ? Promise.reject(response) : this.puppet ? unpack(response) : response.json())),
           fetch(file('webp')).then(response => (response.ok ? response.blob() : Promise.reject(response)))
-            .then(blob => { if (this.puppet) this.blob = blob; return createImageBitmap(blob); }),
+            .then(blob => { this.blob = blob; return createImageBitmap(blob); }),
         ]);
         this.meta = meta;
         this.share = this.puppet ? this.shareFor(this.need) : 1;
@@ -79,16 +80,61 @@ class Sprite {
     this.resizing = false;
   }
 
+  // Imagen que toca a esta distancia y su reducción respecto al atlas. De lejos se dibuja con una copia
+  // pequeña: no parpadea en ningún navegador y permite soltar la grande si falta memoria.
+  view(need) {
+    if (this.detail) return [this.image, 1];
+    const share = need <= 0.25 ? 0.25 : need <= 0.5 ? 0.5 : 1;
+    if (share === 1) {
+      this.near = clock;
+      if (this.image) return [this.image, 1];
+      this.make(1);
+    } else if (this.minis[share]) return [this.minis[share], share];
+    else this.make(share);
+    if (this.image) return [this.image, 1];
+    return this.minis[0.5] ? [this.minis[0.5], 0.5] : [this.minis[0.25], 0.25];
+  }
+
+  async make(share) {
+    if (this.making || making >= 3) return;
+    this.making = true;
+    making += 1;
+    try {
+      const image = await shrink(await createImageBitmap(this.blob), share);
+      if (sprites.get(this.url) !== this) image.close();
+      else {
+        if (share === 1) this.image = image; else this.minis[share] = image;
+        this.pixels += image.width * image.height;
+        used += image.width * image.height;
+      }
+    } catch { /* Sin memoria para otra copia: sigue valiendo la que hay. */ }
+    making -= 1;
+    this.making = false;
+  }
+
+  // Suelta el atlas grande mientras solo se use de lejos.
+  slim() {
+    if (!this.image || clock - this.near < 3 || !(this.minis[0.5] || this.minis[0.25])) return;
+    const pixels = this.image.width * this.image.height;
+    this.image.close();
+    this.image = null;
+    this.pixels -= pixels;
+    used -= pixels;
+  }
+
+  close() { for (const image of [this.image, ...Object.values(this.minis)]) image?.close(); }
+
   // ¿Hay dibujo en ese punto del atlas? La máscara se calcula una vez, no en cada clic.
   opaque(x, y) {
     if (!this.mask) {
-      const width = Math.ceil(this.image.width / MASK);
-      const height = Math.ceil(this.image.height / MASK);
+      const [image, share] = this.image ? [this.image, 1] : this.view(0.5);
+      const width = Math.ceil(image.width / share / MASK);
+      const height = Math.ceil(image.height / share / MASK);
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
       const g = canvas.getContext('2d', { willReadFrequently: true });
-      g.drawImage(this.image, 0, 0, width, height);
+      g.drawImage(image, 0, 0, width, height);
       const { data } = g.getImageData(0, 0, width, height);
       this.mask = new Uint8Array(width * height);
       this.maskWidth = width;
@@ -105,6 +151,7 @@ let detailed = 0;
 // Lo que se reserva por cada atlas de detalle hasta conocer su tamaño.
 const DETAIL_GUESS = 2 * MEGA;
 let clock = 0;
+let making = 0;
 let sweep = 0;
 let loading = 0;
 const waiting = [];
@@ -164,11 +211,12 @@ export function tick(now) {
   const full = detailed + DETAIL_GUESS > DETAIL_BUDGET;
   if ((used <= BUDGET && !full) || now - sweep < 1) return;
   sweep = now;
+  if (used > BUDGET) for (const entry of sprites.values()) if (entry.ready && !entry.detail && used > BUDGET * 0.85) entry.slim();
   const old = [...sprites.values()].filter(entry => entry.ready && now - entry.used > 6).sort((a, b) => a.used - b.used);
   for (const entry of old) {
     if (entry.detail ? detailed <= DETAIL_BUDGET * 0.7 : used <= BUDGET * 0.85) continue;
     if (entry.detail) detailed -= entry.pixels; else used -= entry.pixels;
-    entry.image.close();
+    entry.close();
     sprites.delete(entry.url);
   }
 }

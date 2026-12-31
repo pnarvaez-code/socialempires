@@ -95,6 +95,15 @@ describe('cámara', () => {
     view.pan(1e6, 1e6);
     assert.deepEqual([view.x, view.y], [5400, 5400]);
   });
+  it('alejando del todo cabe el mapa entero, centrado, en móvil y escritorio', () => {
+    for (const [width, height, size] of [[1920, 1080, 180], [1366, 768, 100], [390, 844, 180], [844, 390, 180], [3840, 2160, 180]]) {
+      const view = Object.assign(new Camera(), { width, height, size });
+      view.center(3, size - 3);
+      view.zoomTo(0);
+      const [left, right, top, bottom] = [view.toScreen(-54 * size, 0).x, view.toScreen(54 * size, 0).x, view.toScreen(0, 0).y, view.toScreen(0, 54 * size).y];
+      assert.ok(left >= 0 && right <= width && top >= 0 && bottom <= height, `${width}x${height}: ${[left, right, top, bottom]}`);
+    }
+  });
   it('la inercia se detiene sola', () => {
     const view = camera();
     view.center(50, 50);
