@@ -84,6 +84,9 @@ fi
 
 say "Copia de seguridad en $copy"
 [[ ! -f .env ]] || cp -p .env "$copy/"
+if grep -qsE '^ *(export +)?DATABASE_URL=.*postgres' .env; then
+    echo "  AVISO: usas PostgreSQL y este script solo copia SQLite; haz antes un pg_dump."
+fi
 python3 - "$copy" <<'PY'
 import pathlib, sqlite3, sys
 target = pathlib.Path(sys.argv[1])

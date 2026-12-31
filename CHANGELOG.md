@@ -4,6 +4,16 @@ Historial de mejoras funcionales, correcciones de compatibilidad y optimizacione
 
 ---
 
+## Interfaz de 2011 en el cliente HTML5
+
+- **Aspecto original:** barras, botones, ventanas, pergamino inferior, rey Arturo, letras y pantalla de carga extraídos del cliente de 2011 (`tools/build_html5_ui.py`).
+- **Bono diario** con los premios originales, cobrado una sola vez por día en el servidor.
+- **Recoger todo** (tecla T) y **quitar** desde el submenú de la flecha, como en el original.
+- **Combate:** la cámara acompaña también cuando se ataca tocando a un enemigo.
+- **Seguridad:** `TRUSTED_HOSTS` rechaza cabeceras `Host` ajenas.
+
+---
+
 ## Compatibilidad dual: Ruffle + Flash nativo
 
 - **Ruffle integrado de nuevo en `templates/ruffle.html`:** el juego arranca con la API JS de Ruffle 0.8.0 servida desde `RUFFLE_ROOT` (URL con revisión inmutable), sin depender de la extensión. Se mantiene el menú de engranaje; el cierre de sesión vacía la cola con `callExternalInterface('flushPendingCommands')`.

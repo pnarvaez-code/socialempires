@@ -45,7 +45,8 @@ Primera versión HTML5 completa, que este rediseño sustituye:
 | `html5_api.py` | Rutas: página, sesión, registro, catálogo, partida, órdenes y batallas |
 | `html5_game.py`, `html5_names.py` | Reglas que valida el servidor y nombres en español |
 | `assets/html5/sprites/` | 1591 atlas WebP generados desde los SWF originales con `tools/build_html5_sprites.py` |
-| `assets/html5/fonts/` | Inter y Bricolage Grotesque (licencia OFL), servidas desde aquí |
+| `assets/html5/ui/2011/` | Piezas de la interfaz original: barras, botones, ventanas, rey Arturo… |
+| `assets/html5/fonts/` | Eras Bold y Arial Rounded, las letras del juego original |
 
 El motor no conoce las reglas: cada escena le pasa sus manejadores con `engine.bind({tap, update, overlay…})` y desaparecen al salir. Así no se acumulan al ir y volver.
 
@@ -99,6 +100,27 @@ El botón «Menú» reúne sonido, juego, cuenta, ayuda y comunidad (`static/js/
 - **Comunidad y reportes:** se gestionan en `/admin`. Las redes sin enlace no se muestran.
 - **Recuperar contraseña:** `python3 tools/configurar_correo.py` en el servidor pide los datos SMTP, prueba el envío y los guarda en `saves/correo.json`.
 - **Inglés:** `core/english.js`. Las pruebas fallan si queda un texto sin traducir.
+
+## Interfaz de 2011
+
+La pantalla usa las piezas del cliente original, no imitaciones. `tools/build_html5_ui.py` las extrae una sola vez de `SocialEmpires1.0.14sec-fast.swf` con FFDec y las guarda en WebP; el navegador nunca abre un SWF:
+
+```bash
+python tools/build_html5_ui.py --ffdec ruta/a/ffdec-cli.jar
+```
+
+- El escenario original medía 760×600. En CSS, `--u` es un píxel de aquel escenario: toda la interfaz crece o encoge a la vez y conserva las proporciones.
+- `static/js/ui/dock.js` lleva el pergamino inferior (aliados, flecha, BUILD, batallas, regalos), los submenús de madera, el zum y los objetivos del rey.
+- De serie el mapa es de día y despejado, como en 2011. El clima y la noche se activan en el menú.
+- En móvil son las mismas piezas recolocadas.
+
+### Bono diario
+
+`html5_game.py` (`daily`) y `static/js/ui/daily.js`. Los premios salen de la configuración original (`DAILY_BONUS_CONFIG`): 250 de oro, un héroe, 1 de cash, un héroe y 3 de cash. El día cambia a las 00:00 UTC; si se salta uno, la serie empieza de nuevo. Comparte `bonusNextId` y `timestampLastBonus` con el cliente Flash.
+
+### Qué falta respecto a 2011
+
+El escudo y las medallas de JcJ y el botón «assist» de los aliados: dependían de servicios de Social Point que este servidor no tiene.
 
 ## Movimiento original
 
@@ -181,6 +203,14 @@ Cuyo no sale de su SWF, que traía el suelo pegado a los pies: `tools/build_cuyo
 - «Almacén» pide confirmación. Lo guardado, y las tropas del almacén del cliente antiguo, se colocan desde Construir → Almacén.
 - Los elementos que el catálogo no reconoce se apartan en `unknownItems` y no se borran.
 - `bash oci/cuentas.sh` compara todas las cuentas con la copia previa al primer despliegue; con `--recuperar` devuelve lo que falte al almacén.
+
+## Origen de las peticiones
+
+Cada orden exige sesión, `X-CSRF-Token` y que `Origin` sea el propio sitio o GitHub Pages (`PAGES_ORIGIN`). Para no confiar en la cabecera `Host` recibida, añade al `.env` del servidor los nombres válidos; con cualquier otro se responde 400:
+
+```
+TRUSTED_HOSTS=socialempires.duckdns.org
+```
 
 ## Despliegue en Oracle Cloud
 
