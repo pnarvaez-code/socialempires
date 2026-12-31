@@ -36,6 +36,8 @@ let busy = false;
 async function send(cmd, args, redraw, note = '') {
   if (busy) return null;
   busy = true;
+  // Hasta que responda el servidor no se puede pulsar otra cosa: ese clic se perdería sin avisar. Al repintar vuelven.
+  for (const node of document.querySelectorAll('#dialog-body button:enabled')) node.disabled = true;
   const answer = await app.home.act(cmd, args).finally(() => { busy = false; });
   if (answer) { sound('collect'); if (note) toast(note, 'good'); }
   if (dialogOpen()) redraw();
