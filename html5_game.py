@@ -639,6 +639,39 @@ def cmd_exchange(game, args):
     game.gain('g', num(values['EXCHANGE_GOLD'], 2500))
 
 
+# -------------------------------------------------------------------- bono diario
+
+def daily(game):
+    """Bono diario del original: cinco premios seguidos; si se salta un día, se empieza otra vez.
+
+    Comparte bonusNextId y timestampLastBonus con el cliente Flash. El día cambia a las 00:00 UTC.
+    """
+    days = game.now // 86400 - num(game.private.get('timestampLastBonus')) // 86400
+    streak = max(0, num(game.private.get('bonusNextId')) - 1) if days <= 1 else 0
+    return {'ready': days >= 1, 'day': streak % len(daily_prizes())}
+
+
+def daily_prizes():
+    return get_game_config()['globals']['DAILY_BONUS_CONFIG']
+
+
+def cmd_daily(game, args):
+    state = daily(game)
+    if not state['ready']:
+        raise Rejected('not_ready', 'Ya has recogido el bono de hoy. Vuelve mañana.')
+    prize = daily_prizes()[state['day']]
+    hero = None
+    if prize['type'] == 'hero':
+        hero = random.choice(get_game_config()['globals']['DAILY_BONUS_CONFIG_HEROES'])
+        game.change_stored(hero, 1)
+    else:
+        game.gain(prize['type'], num(prize['qty']))
+    game.private['bonusNextId'] = state['day'] + 2
+    game.private['timestampLastBonus'] = game.now
+    game.count('daily')
+    game.events.append({'type': 'daily', 'kind': prize['type'], 'amount': num(prize['qty']), 'id': hero})
+
+
 # ------------------------------------------------- máquinas del tiempo y del clima
 
 WEATHER_MACHINE, TIME_MACHINE = 373, 1463

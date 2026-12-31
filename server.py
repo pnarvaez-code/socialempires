@@ -65,6 +65,9 @@ if os.environ.get("RENDER") and not os.environ.get("SECRET_KEY"):
     raise RuntimeError("SECRET_KEY must be set in Render")
 from werkzeug.middleware.proxy_fix import ProxyFix
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+# Con TRUSTED_HOSTS=midominio.org se rechaza (400) cualquier petición con otra cabecera Host.
+if os.environ.get('TRUSTED_HOSTS', '').strip():
+    app.config['TRUSTED_HOSTS'] = ['localhost', '127.0.0.1', *(host.strip() for host in os.environ['TRUSTED_HOSTS'].split(',') if host.strip())]
 from accounts import setup, account_form, persistent_secret_key
 app.secret_key = persistent_secret_key()
 setup(app)

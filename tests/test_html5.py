@@ -1,4 +1,5 @@
 """API del cliente HTML5: cuentas, recursos, reglas de juego y batallas."""
+import concurrent.futures
 import json
 import os
 import re
@@ -773,3 +774,69 @@ def test_cuyo_has_every_animation_and_its_portrait(client):
         for number, state in enumerate(meta['states']):
             assert all(0 <= frame < len(meta['frames']) for frame in state['f'])
             assert len(set(state['f'])) > 2, f'el estado {number} no se anima'
+
+
+def test_daily_bonus_follows_the_original_calendar(player):
+    """Cinco premios seguidos, uno por día, sin cobrar dos veces; saltarse un día reinicia la serie."""
+    prizes = rules.daily_prizes()
+    assert [(prize['type'], prize['qty']) for prize in prizes] == [('g', 250), ('hero', 1), ('c', 1), ('hero', 1), ('c', 3)]
+    assert player.save()['daily'] == {'ready': True, 'day': 0}
+
+    def rewind(days):
+        player.edit(lambda save, town: save['privateState'].update(timestampLastBonus=save['privateState']['timestampLastBonus'] - days * 86400))
+
+    for day, prize in enumerate(prizes + prizes[:1]):
+        before = player.save()
+        assert before['daily'] == {'ready': True, 'day': day % 5}
+        answer = player.do('daily')
+        assert answer.status_code == 200, answer.data
+        after = answer.json
+        key = {'g': 'coins', 'c': 'cash'}.get(prize['type'])
+        if key:
+            assert after['resources'][key] == before['resources'][key] + prize['qty']
+        else:
+            assert sum(after['stored'].values()) == sum(before['stored'].values()) + 1
+        assert not after['daily']['ready'] and player.do('daily').status_code in (400, 409)
+        assert player.save()['resources'] == after['resources']
+        rewind(1)
+    rewind(1)
+    assert player.save()['daily'] == {'ready': True, 'day': 0}
+
+
+def test_simultaneous_purchases_never_overspend(player):
+    """Doce compras a la vez con oro para tres: se cobran tres, ni una más, y ninguna se pierde."""
+    player.edit(lambda save, town: (rich(save, town), town.update(coins=3 * rules.num(rules.attr(512, 'cost')), increasedPopulation=400)))
+    before = len(rows(player, 512))
+    cookie = player.http.get_cookie('session').value
+
+    def buy(index):
+        http = server.app.test_client()
+        http.set_cookie('session', cookie)
+        return http.post('/api/html5/command', json={'cmd': 'buy', 'args': {'id': 512, 'x': 40 + index, 'y': 58}, 'request': f'simultanea-{index:04}'},
+                         headers={'X-CSRF-Token': player.csrf}).status_code
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        answers = list(pool.map(buy, range(12)))
+    assert answers.count(200) == 3, answers
+    assert player.save()['resources']['coins'] == 0 and len(rows(player, 512)) == before + 3
+
+
+def user_of(player):
+    with player.http.session_transaction() as signed:
+        return signed['USERID']
+
+
+def test_players_cannot_touch_each_other(player):
+    other = Player().register()
+    before = other.save()['map']['items']
+    row = before[0]
+    player.edit(rich)
+    assert player.post('/api/html5/command', {'cmd': 'sell', 'args': {'id': row[0], 'x': row[1], 'y': row[2]}, 'USERID': user_of(other), 'user': user_of(other)}).status_code in (200, 400, 409)
+    assert other.save()['map']['items'] == before
+
+
+def test_trusted_hosts_reject_a_forged_host(client, monkeypatch):
+    monkeypatch.setitem(server.app.config, 'TRUSTED_HOSTS', ['localhost', '127.0.0.1', 'socialempires.duckdns.org'])
+    assert client.get('/api/html5/session', headers={'Host': 'socialempires.duckdns.org'}).status_code == 200
+    assert client.get('/api/html5/session', headers={'Host': '127.0.0.1:8085'}).status_code == 200
+    assert client.get('/api/html5/session', headers={'Host': 'evil.example'}).status_code == 400

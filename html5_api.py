@@ -287,6 +287,7 @@ def client_config(language='es'):
             'categories': [{'id': int(key), 'name': value['name'], 'sub': [[sub['id'], sub['name']] for sub in value['sub']]}
                            for key, value in config['categories'].items() if value.get('name')],
             'exchange': [rules.num(values['EXCHANGE_CASH']), rules.num(values['EXCHANGE_GOLD'])],
+            'daily': [[prize['type'], rules.num(prize['qty'])] for prize in rules.daily_prizes()], 'dailyHeroes': values['DAILY_BONUS_CONFIG_HEROES'],
             'enemies': sorted(rules.ENEMY_PATROL_IDS), 'townHalls': sorted(rules.TOWN_HALLS),
             'timePackets': rules.time_packets(), 'skins': rules.SKINS, 'skinCost': rules.num(values['COST_UNLOCK_SKIN']),
             'trees': sorted(rules.TREES), 'stones': sorted(rules.STONES), 'golds': sorted(rules.GOLDS),
@@ -311,7 +312,7 @@ def game_payload(game):
     names = player.get('map_names') or ['Mi imperio']
     name = names[game.town_index] if game.town_index < len(names) else names[0]
     return {'resources': game.resources(), 'stored': game.stored(), 'market': rules.market_prices(game),
-            'objective': rules.objective(game), 'name': name, 'hourglasses': rules.hourglasses(game),
+            'objective': rules.objective(game), 'daily': rules.daily(game), 'name': name, 'hourglasses': rules.hourglasses(game),
             'legends': rules.legends.payload(game), 'skin': rules.num(game.town.get('skin')), 'skins': rules.skins_owned(game),
             'expansionPrice': [rules.num(rules.expansion_price(game.town)[key]) for key in ('coins', 'cash')]}
 
@@ -326,12 +327,13 @@ def neighbor_list(user_id, limit=20):
     for other, username, payload in rows:
         save = json.loads(payload)
         town = save['maps'][0]
-        result.append({'pid': other, 'name': username, 'level': rules.num(town.get('level'), 1),
+        result.append({'pid': other, 'name': username, 'level': rules.num(town.get('level'), 1), 'xp': rules.num(town.get('xp')),
                        'pic': local_picture(save['playerInfo'].get('pic')), 'npc': False})
     for village in public_neighbors():
         info, town = village['playerInfo'], village['maps'][0]
         result.append({'pid': str(info['pid']), 'name': info.get('name') or info['map_names'][0],
-                       'level': rules.num(town.get('level'), 1), 'pic': local_picture(info.get('pic')), 'npc': True})
+                       'level': rules.num(town.get('level'), 1), 'xp': rules.num(town.get('xp')),
+                       'pic': local_picture(info.get('pic')), 'npc': True})
     return result
 
 
