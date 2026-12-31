@@ -35,6 +35,8 @@ async function loadCatalog() {
     buy: (item, x, y) => home.buy(item, x, y),
     placeStored: (item, x, y) => home.placeStored(item, x, y),
     move: (entity, x, y) => home.moveBuilding(entity, x, y),
+    land: () => home.showLand(),
+    battles: () => app.tool('battles'),
   });
 }
 
@@ -330,6 +332,14 @@ export const home = {
   landAt(tap) {
     const point = app.engine.toWorld(tap.x, tap.y);
     return this.landsForSale().find(land => Math.abs(point.x - land.at.x) < 80 && point.y < land.at.y + 10 && point.y > land.at.y - 130);
+  },
+  // Lleva la cámara al terreno en venta más cercano y lo ofrece.
+  showLand() {
+    const { camera } = app.engine;
+    const lands = [...this.landsForSale()].sort((a, b) => Math.hypot(a.at.x - camera.x, a.at.y - camera.y) - Math.hypot(b.at.x - camera.x, b.at.y - camera.y));
+    if (!lands.length) { toast('Ya tienes todo el territorio de esta isla.'); return; }
+    camera.glide?.(lands[0].at.x, lands[0].at.y);
+    this.expand(lands[0]);
   },
   expand(land) {
     const [gold, cash] = eco.state.expansionPrice;

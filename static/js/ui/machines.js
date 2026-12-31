@@ -73,7 +73,7 @@ const battles = ['Ir a batallas', 'ship', () => app.tool('battles')];
 const allies = ['Ver aliados', 'users', () => app.tool('allies')];
 const MENUS = new Map([
   [1463, ['Viajar en el tiempo', 'hourglass', timeMachine]], [373, ['Cambiar el paisaje', 'cloud-sun', weather]],
-  [1284, ['Abrir almacén', 'archive', () => { app.engine.select([]); app.shop.open({ category: 'stored', sub: 0, text: '' }); }]],
+  [1284, ['Abrir almacén', 'archive', () => { app.engine.select([]); app.shop.open({ category: 'storage', sub: 0, text: '' }); }]],
   [486, ['Abrir cementerio', 'skull', legends.graveyard]], [239, ['Revivir héroes', 'heart', legends.heroGrave]], [150, ['Contratar héroes', 'crown', legends.heroAltar]],
   [225, ['Sacrificar unidades', 'flame', legends.altar]], [1394, ['Entrar en el templo', 'gem', legends.temple]],
   [1233, ['Criar dragones', 'egg', legends.dragonNest]], [1255, ['Criar monstruos', 'egg', legends.monsterNest]],

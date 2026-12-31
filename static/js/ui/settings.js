@@ -14,6 +14,7 @@ import { startTutorial } from './tutorial.js';
 
 const KEYS = [['B', 'Construir'], ['E', 'Elegir ejército'], ['R', 'Elegir con recuadro'], ['V', 'Aliados'], ['H', 'Ir al ayuntamiento'], ['Esc', 'Cancelar']];
 const THEMES = { auto: 'Automático', light: 'Claro', dark: 'Oscuro' };
+const PACE_NAMES = { original: 'Original', fast: 'Rápida', max: 'Muy rápida' };
 const DRAGONS = { small: 'Reducido', original: 'Original', large: 'Grande' };
 const QUALITIES = { auto: 'Automática', high: 'Alta', medium: 'Media', low: 'Baja' };
 const LANGUAGES = { es: 'Español', en: 'English' };
@@ -49,6 +50,8 @@ const volume = () => page('Volumen', h('label', { class: 'slider' }, h('span', {
 const theme = () => page('Tema', [h('p', {}, 'Cambia el color de los paneles y botones.'), choices('theme', THEMES, device.theme, value => setDevice('theme', value))]);
 const dragons = () => page('Tamaño de dragones y dioses', [h('p', {}, 'Cambia solo cómo se ven en tu pantalla. Su fuerza es la misma.'),
   choices('dragons', DRAGONS, device.dragons, value => setDevice('dragons', value))]);
+const pace = () => page('Velocidad de los personajes', [h('p', {}, 'Lo rápido que caminan y corren tus aldeanos, tropas y dragones.'),
+  choices('pace', PACE_NAMES, device.pace, value => setDevice('pace', value))]);
 const quality = () => page('Calidad gráfica', [h('p', {}, 'Bájala si el juego va lento o tu móvil se calienta.'),
   choices('quality', QUALITIES, device.quality, value => setDevice('quality', value),
     { auto: 'Se adapta a tu equipo', high: 'Máxima nitidez', medium: 'Equilibrada', low: 'Menos nitidez y menos efectos' })]);
@@ -176,6 +179,7 @@ function openMenu(returning = false) {
         inHome ? row('open-collections', 'puzzle', '#8a4fc4', 'Colecciones', 'Piezas y premios', () => collections(() => openMenu(true))) : null,
         row('open-volume', 'sliders-horizontal', '#a8622a', 'Volumen', `${account.volume} %`, volume),
         row('open-quality', 'gem', '#2f7fd6', 'Calidad gráfica', qualityNow(), quality),
+        row('open-pace', 'zap', '#1d8a6a', 'Velocidad de los personajes', PACE_NAMES[device.pace], pace),
         row('open-dragons', 'flame', '#c4511d', 'Tamaño de dragones y dioses', DRAGONS[device.dragons], dragons),
         row('open-theme', 'palette', '#5b6b2f', 'Tema', THEMES[device.theme], theme),
         row('open-language', 'languages', '#1d7d5a', 'Idioma', LANGUAGES[language], languages),

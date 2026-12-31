@@ -1,0 +1,153 @@
+"""Tienda completa: personajes sueltos, torres, precios y paquetes de oferta."""
+import random
+from collections import Counter
+
+import pytest
+
+import html5_game as rules
+import html5_shop as shop
+from get_game_config import get_game_config, get_item_from_id
+from test_html5 import client, player, rich, rows  # noqa: F401  (accesorios de pytest)
+from test_html5_legends import REFUSED, ok, prepare
+
+ITEMS = get_game_config()['items']
+TOWERS = (199, 214, 243, 270, 376, 384, 395, 413, 426, 447, 474, 1219, 1238, 1251, 1258, 1318, 1426, 1443, 1501)
+
+
+def cash(player, amount):
+    player.edit(lambda save, town: save['playerInfo'].update(cash=amount))
+
+
+def test_every_drawn_character_is_for_sale_except_enemies():
+    units = [item for item in ITEMS if item['type'] == 'u' and item['img_name'] in shop._drawn()]
+    missing = [item['name'] for item in units if not shop.for_sale(item) and int(item['id']) not in rules.ENEMY_PATROL_IDS]
+    assert not missing and sum(map(shop.for_sale, units)) >= 650
+
+
+def test_everything_for_sale_has_a_price_and_a_drawing():
+    for item in filter(shop.for_sale, ITEMS):
+        kind, cost = shop.price(item)
+        assert kind in 'gwsfc' and cost > 0, item['name']
+        assert item['img_name'] in shop._drawn(), item['name']
+        assert int(item['id']) not in rules.TOWN_HALLS
+
+
+def test_towers_of_every_civilization_are_sold():
+    assert all(shop.for_sale(get_item_from_id(tower)) for tower in TOWERS)
+
+
+def test_a_dragon_and_a_tower_can_be_bought_one_by_one(player):
+    prepare(player)
+    cash(player, 1000)
+    before = player.save()['playerInfo']['cash']
+    dragon = next(item for item in ITEMS if item['name'] == 'Supreme Bahamut Dragon')
+    ok(player.do('buy', id=int(dragon['id']), x=50, y=50))
+    ok(player.do('buy', id=199, x=54, y=50))
+    assert len(rows(player, int(dragon['id']))) == 1 and len(rows(player, 199)) == 1
+    assert player.save()['playerInfo']['cash'] == before - int(dragon['cost']) - 9
+
+
+def test_units_without_price_in_the_catalog_get_one_from_their_strength(player):
+    prepare(player)
+    eagle = get_item_from_id(543)
+    kind, cost = shop.price(eagle)
+    before = player.save()['map']['coins']
+    after = ok(player.do('buy', id=543, x=50, y=50))['resources']['coins']
+    assert kind == 'g' and cost >= 100 and before - after == cost
+
+
+@pytest.mark.parametrize('item', [26, 1357, 49987, -1, 999999])
+def test_what_is_not_for_sale_is_refused(player, item):
+    prepare(player)
+    assert player.do('buy', id=item, x=50, y=50).status_code in REFUSED
+
+
+# ----------------------------------------------------------------- paquetes
+
+def test_packs_are_unique_and_only_hold_real_items():
+    packs = shop.packs()
+    assert len(packs) > 40 and 70 not in packs
+    assert len({(pack['kind'], str(pack['items'])) for pack in packs.values()}) == len(packs)
+    for pack in packs.values():
+        ids = pack['items'] if pack['kind'] == shop.SINGLE else [i[0] for i in pack['items']] if pack['kind'] == shop.LUCKY else sum(pack['items'], [])
+        assert ids and all(get_item_from_id(rules.num(entry)) for entry in ids), pack['id']
+        assert all(cost > 0 for cost in pack['prices'])
+
+
+def test_a_fixed_pack_delivers_everything_and_charges_once(player):
+    prepare(player)
+    cash(player, 500)
+    pack = shop.packs()[1]
+    before = player.save()['map']['coins']
+    answer = ok(player.do('pack_buy', pack=1))
+    stored = Counter(str(rules.num(entry)) for entry in pack['items'])
+    assert answer['result']['items'] == [rules.num(entry) for entry in pack['items']]
+    assert all(answer['stored'][key] >= amount for key, amount in stored.items())
+    assert player.save()['playerInfo']['cash'] == 500 - pack['prices'][0]
+    assert answer['resources']['coins'] == before + 5000
+
+
+def test_boxes_deliver_what_their_size_promises(player):
+    prepare(player)
+    cash(player, 5000)
+    pack = next(pack for pack in shop.packs().values() if pack['kind'] == shop.SUPER and len(pack['prices']) == 3)
+    for size, amount in enumerate((1, 2, 4)):
+        answer = ok(player.do('pack_buy', pack=pack['id'], size=size))
+        won = answer['result']['items']
+        assert len(won) == amount and set(won) <= set(sum(pack['items'], []))
+        assert all(answer['stored'][str(entry)] for entry in won)
+    assert player.save()['playerInfo']['cash'] == 5000 - sum(pack['prices'])
+
+
+def test_the_large_box_always_has_a_rare_prize_and_lucky_odds_hold():
+    rng = random.Random(7)
+    pack = next(pack for pack in shop.packs().values() if pack['kind'] == shop.SUPER)
+    assert all(set(shop.draw(pack, 2, rng)) & set(pack['items'][0]) for _ in range(200))
+    lucky = next(pack for pack in shop.packs().values() if pack['kind'] == shop.LUCKY)
+    tally = Counter(shop.draw(lucky, 0, rng)[0] for _ in range(20000))
+    last, chances = 0, Counter()
+    for item, until in lucky['items']:
+        chances[rules.num(item)] += float(until) - last
+        last = float(until)
+    for item, chance in chances.items():
+        assert abs(tally[item] / 200 - chance) < 1.5
+
+
+@pytest.mark.parametrize('args', [{'pack': 70}, {'pack': 9999}, {'pack': 1, 'size': 1}, {'pack': 1, 'size': -1}, {'pack': 'x'}, {}])
+def test_bad_packs_change_nothing(player, args):
+    prepare(player)
+    cash(player, 5000)
+    before = player.save()['playerInfo']['cash']
+    assert player.do('pack_buy', **args).status_code in REFUSED
+    assert player.save()['playerInfo']['cash'] == before
+
+
+def test_a_pack_without_cash_is_refused(player):
+    prepare(player)
+    cash(player, 1)
+    assert player.do('pack_buy', pack=1).status_code in REFUSED
+    assert player.save()['playerInfo']['cash'] == 1
+
+
+# -------------------------------------------------------------- marionetas
+
+def test_puppets_match_their_header_and_are_offered_in_the_catalog():
+    import json
+    import os
+    import struct
+    import zlib
+    import html5_api
+    offered = {item['img']: item for item in html5_api.catalog_items() if item.get('puppet')}
+    names = [name[:-4] for name in os.listdir(html5_api.PUPPETS) if name.endswith('.bin')]
+    assert len(names) > 1000 and all(os.path.exists(os.path.join(html5_api.PUPPETS, name + '.webp')) for name in names)
+    dragons = [item for item in html5_api.catalog_items() if 'dragon' in item['groups'].split() and item['sprite']]
+    assert dragons and all('puppet' in item or 'hd' in item for item in dragons)
+    for name in sorted(names)[::40]:
+        with open(os.path.join(html5_api.PUPPETS, name + '.bin'), 'rb') as source:
+            data = zlib.decompress(source.read())
+        size = struct.unpack_from('<I', data)[0]
+        head = json.loads(data[4:4 + size])
+        starts = struct.unpack_from(f"<{head['lists'] + 1}I", data, 4 + size)
+        assert (4 + size) % 4 == 0 and len(data) == 4 + size + 4 * len(starts) + 16 * head['poses'] + 2 * starts[-1]
+        assert max(max(state) for state in head['states'] if state) < head['lists']
+    assert len(offered) > 900

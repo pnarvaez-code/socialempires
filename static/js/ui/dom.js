@@ -100,6 +100,7 @@ export function openSheet(name, title, body) {
   if (!sheetName) { opener = document.activeElement; sound('open'); }
   const same = sheetName === name;
   sheetName = name;
+  sheet.dataset.kind = name;
   $('sheet-title').textContent = title;
   $('sheet-body').replaceChildren(...[body].flat().filter(Boolean));
   if (!same) $('sheet-body').scrollTop = 0;
@@ -120,6 +121,7 @@ export const sheetOpen = () => sheetName;
 export function setupOverlays() {
   hydrate();
   const dialog = $('dialog');
+  $('shade').addEventListener('click', closeSheet);
   $('dialog-close').addEventListener('click', closeDialog);
   $('dialog-back').addEventListener('click', () => onBack?.());
   dialog.addEventListener('cancel', event => { if (dialog.dataset.locked) event.preventDefault(); });

@@ -2,6 +2,8 @@
 import { ANIM } from '../engine/assets.js';
 import { animate, dyingTime, face, TILE_X, TILE_Y, toWorld } from '../engine/world.js';
 
+export const PACES = { original: 1, fast: 2, max: 3 };
+export const motion = { pace: 1 }; // Ajuste «Velocidad de los personajes».
 const LOGIC_FPS = 30; // attack_interval del juego original va en fotogramas a 30 por segundo
 const AGGRO = 10; // AGGRO_RANGE del original.
 
@@ -316,7 +318,7 @@ export class Simulation {
 
   // Píxeles por fotograma de cada unidad; los aldeanos dependen del ayuntamiento y el gimnasio.
   speed(entity) {
-    return Math.max(1, (isWorker(entity) && entity.side === 0 && this.handlers.workerSpeed?.()) || entity.item.velocity) * (entity.fast || 1);
+    return Math.max(1, (isWorker(entity) && entity.side === 0 && this.handlers.workerSpeed?.()) || entity.item.velocity) * (entity.fast || 1) * motion.pace;
   }
 
   // Como en el original, la velocidad se mide en la pantalla y sobre el eje que más avanza.

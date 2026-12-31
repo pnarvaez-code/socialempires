@@ -89,6 +89,7 @@ COUNTRIES = {
 
 
 DRAGONS = {
+    'Bahamut Dragon': 'Bahamut', 'Waterborn Bahamut Dragon': 'Bahamut nacido del agua',
     'Furious Dragon': 'Dragón furioso', 'Stormy Dragon': 'Dragón de tormenta', 'Sayan Dragon': 'Dragón sayan', 'Golden Dragon': 'Dragón dorado',
     'Two-Headed Dragon': 'Dragón de dos cabezas', 'Black Dragon': 'Dragón negro', 'Epic 2-Head Dragon': 'Dragón épico bicéfalo',
     'Infernal Dragon': 'Dragón infernal', 'Heavy Dragon': 'Dragón pesado', 'Crystal Dragon': 'Dragón de cristal', 'Furious Bull Dragon': 'Dragón toro furioso',
@@ -116,14 +117,176 @@ NAMES.update({
     'Bahamut Heart': 'Corazón de Bahamut',
 })
 
+# Personajes, civilizaciones y maravillas.
+NAMES |= {
+    '2-Head Orc': 'Orco bicéfalo', '4-Weapons Gladiator': 'Gladiador de cuatro armas', 'Abu Simbel Statue': 'Estatua de Abu Simbel',
+    'Albino Werewolf': 'Hombre lobo albino', 'Alexandria Library': 'Biblioteca de Alejandría', 'Ally Cart': 'Carro aliado',
+    'Amazon Warrior': 'Guerrera amazona', 'Ancient Ruins': 'Ruinas antiguas', 'Antimatter Golem': 'Gólem de antimateria',
+    'Antimatter Wizard': 'Mago de antimateria', 'Anubis Avatar': 'Avatar de Anubis', 'Anubis God': 'Dios Anubis',
+    'Anubis Statue': 'Estatua de Anubis', 'Anubis Temple': 'Templo de Anubis', 'Atlantis Archer': 'Arquero de la Atlántida',
+    'Atlantis Decoration': 'Adorno de la Atlántida', 'Atlantis Warrior': 'Guerrero de la Atlántida', 'Atlas Titan': 'Titán Atlas',
+    'Atomic Godzilla': 'Godzilla atómico', 'Atrocity': 'Atrocidad', 'Attack Booster Wizard': 'Mago potenciador',
+    'Avenging Paladin': 'Paladín vengador', 'Axe Viking': 'Vikingo con hacha', 'Aztec Ball Field': 'Juego de pelota azteca',
+    'Aztec Boss': 'Jefe azteca', 'Aztec Calendar': 'Calendario azteca', 'Aztec Decoration': 'Adorno azteca',
+    'Babylon Gardens': 'Jardines de Babilonia', 'Bamboo Mill': 'Molino de bambú', 'Barbarian': 'Bárbaro', 'Beholder Eye': 'Ojo vigilante',
+    'Black Anubis': 'Anubis negro', 'Black Castle': 'Castillo negro', 'Black Elephant': 'Elefante negro', 'Black Ninja': 'Ninja negro',
+    'Black Witch': 'Bruja negra', 'Black Wizard': 'Mago negro', 'Black Yeti': 'Yeti negro', 'Blade Gladiator': 'Gladiador de cuchillas',
+    'Bleeding Sculpture': 'Escultura sangrante', 'Blow-Bug': 'Insecto explosivo', 'Blue Phoenix': 'Fénix azul', 'Boar': 'Jabalí',
+    'Boar Axe Rider': 'Jinete de jabalí con hacha', 'Boat': 'Bote', 'Boomerang Orc': 'Orco con bumerán', 'Boulderthrower': 'Lanzarrocas',
+    'Brutal Slasher': 'Tajador brutal', 'Brute Knight': 'Caballero bruto', 'Brute Swordsman': 'Espadachín bruto', 'Buddha': 'Buda',
+    'Caesar Gladiator Minion': 'Esbirro del gladiador César', 'Camel': 'Camello', 'Camel Rider': 'Jinete de camello',
+    'Camel Stables': 'Establo de camellos', 'Cat Statue': 'Estatua de gato', 'Cauldron': 'Caldero', 'Celestial Archer': 'Arquero celestial',
+    'Celestial Cloud': 'Nube celestial', 'Celestial Garden': 'Jardín celestial', 'Celestial Lancer': 'Lancero celestial',
+    'Celestial Priest': 'Sacerdote celestial', 'Celestial Reaper': 'Segador celestial', 'Celestial Shrine': 'Santuario celestial',
+    'Centaur': 'Centauro', 'Centaur Gladiator': 'Gladiador centauro', 'Cerberus': 'Cerbero', 'Chained Chest': 'Cofre encadenado',
+    'Chameleon': 'Camaleón', 'Chariot Gladiator': 'Gladiador en cuadriga', 'Chimera': 'Quimera', 'Cobra Rider': 'Jinete de cobra',
+    'Coliseum': 'Coliseo', 'Colossal Cobra': 'Cobra colosal', 'Corrupted Ent': 'Ent corrupto', 'Corrupted Wizard': 'Mago corrupto',
+    'Corrupted wizard': 'Mago corrupto', 'Crab Knight': 'Caballero cangrejo', 'Crab Stables': 'Establo de cangrejos',
+    'Crimson Scale Boss': 'Jefe Escama Carmesí', 'Cyclops': 'Cíclope', 'Dark Abomination': 'Abominación oscura',
+    'Dark Blow-Bug': 'Insecto explosivo oscuro', 'Dark Devourer': 'Devorador oscuro', 'Dark Evil God': 'Dios maligno oscuro',
+    'Dark Evil God Minion': 'Esbirro del dios maligno', 'Dark Orks Banner': 'Estandarte de los orcos oscuros', 'Dark Spider': 'Araña oscura',
+    'Deadly Dragon Boss': 'Jefe dragón mortal', 'Death Warrior': 'Guerrero de la muerte', 'Demolisher Gladiator': 'Gladiador demoledor',
+    'Devil Gladiator': 'Gladiador demonio', 'Devourer': 'Devorador', 'Dolphin Fountain': 'Fuente del delfín', 'Draco Fountain': 'Fuente del dragón',
+    'Dracula': 'Drácula', 'Draggy Boss': 'Jefe dragoncito', 'Dragon City': 'Ciudad dragón', 'Dragon Hunter': 'Cazador de dragones',
+    'Dragon Killer Fortress': 'Fortaleza matadragones', "Druid's Hut": 'Cabaña del druida', "Druids' Council": 'Consejo de druidas', 'Drum': 'Tambor',
+    'Drummer': 'Tamborilero', 'Dual Axe Orc': 'Orco de dos hachas', 'Earth Wizard': 'Mago de tierra', 'Egyptian Warrior': 'Guerrero egipcio',
+    'Elemental Fire Colossus': 'Coloso elemental de fuego', 'Elemental Fire God': 'Dios elemental de fuego',
+    'Elemental Forest Colossus': 'Coloso elemental del bosque', 'Elemental Forest God': 'Dios elemental del bosque',
+    'Elemental Forest Minion': 'Esbirro elemental del bosque', 'Elemental Light Colossus': 'Coloso elemental de luz',
+    'Elemental Light God': 'Dios elemental de luz', 'Elemental Light Goddess': 'Diosa elemental de luz',
+    'Elemental Light Minion': 'Esbirro elemental de luz', 'Elemental Soul Colossus': 'Coloso elemental de almas',
+    'Elemental Soul God': 'Dios elemental de almas', 'Elemental Soul Minion': 'Esbirro elemental de almas',
+    'Elemental Water Colossus': 'Coloso elemental de agua', 'Elemental Water God': 'Dios elemental de agua',
+    'Elemental Water Minion': 'Esbirro elemental de agua', 'Elf Archer': 'Arquero elfo', 'Elf Ballista': 'Balista élfica', 'Elf Druid': 'Druida elfo',
+    'Elf Eagle Aviary': 'Aviario de águilas élfico', 'Elf Fountain': 'Fuente élfica', 'Elf Gazebo': 'Cenador élfico',
+    'Elf Hero Statue': 'Estatua del héroe elfo', 'Elf Life Tree': 'Árbol de la vida élfico', 'Elf Royal Archer': 'Arquero real elfo',
+    'Elf Tiger': 'Tigre élfico', 'Elf Warrior': 'Guerrero elfo', 'Elf Workshop': 'Taller élfico', 'Elven Crossbow': 'Ballestero elfo',
+    'Ent Ancient Twister': 'Torbellino ent ancestral', 'Ent Spirit': 'Espíritu ent', 'Evil Anubis': 'Anubis maligno',
+    'Evil Crows Whirlwind': 'Torbellino de cuervos', 'Evil Demon': 'Demonio maligno', 'Evil Mummy': 'Momia maligna',
+    'Evil Pumpkin Monster': 'Monstruo calabaza maligno', 'Evil Scorpion': 'Escorpión maligno', 'Fire Soul Eater': 'Devorador de almas de fuego',
+    'Fire T-Rex': 'T-Rex de fuego', 'Fire Tower': 'Torre de fuego', 'Forest': 'Bosque', 'Forest Bug': 'Insecto del bosque',
+    'Furious Zeus': 'Zeus furioso', 'Genesis Earth Colossus': 'Coloso Génesis de tierra', 'Genesis Earth God': 'Dios Génesis de tierra',
+    'Genesis Earth God Minion': 'Esbirro Génesis de tierra', 'Genesis Ice God': 'Dios Génesis de hielo',
+    'Genesis Ice Minion': 'Esbirro Génesis de hielo', 'Genesis Iron Colossus': 'Coloso Génesis de hierro',
+    'Genesis Iron God': 'Dios Génesis de hierro', 'Genesis Iron Minion': 'Esbirro Génesis de hierro', 'Genesis Shadow God': 'Dios Génesis de sombra',
+    'Genesis Shadow Minion': 'Esbirro Génesis de sombra', 'Genesis Wind Colossus': 'Coloso Génesis de viento',
+    'Genesis Wind God': 'Dios Génesis de viento', 'Genesis Wind Minion': 'Esbirro Génesis de viento', 'Ghost': 'Fantasma',
+    'Giant Cyclops': 'Cíclope gigante', 'Giant Mamooth': 'Mamut gigante', 'Gladiator Bust Deco': 'Busto de gladiador',
+    'Goat Sphynx': 'Esfinge de cabra', 'God Zeus': 'Dios Zeus', 'Golden Castle': 'Castillo dorado', 'Golden Dragon Boss': 'Jefe dragón dorado',
+    'Golden Gladiator Statue': 'Estatua dorada de gladiador', 'Golden Golem': 'Gólem dorado', 'Golden Hall': 'Ayuntamiento dorado',
+    'Golden Structure': 'Estructura dorada', 'Golden Tower': 'Torre dorada', 'Green Emerald': 'Esmeralda verde', 'Green Phoenix': 'Fénix verde',
+    'Grim Reaper': 'La Parca', 'Grove': 'Arboleda', 'Gryphon Knight': 'Caballero grifo', 'Guardian Archer': 'Guardián arquero',
+    'Guardian Axe': 'Guardián con hacha', 'Guardian Swordsman': 'Guardián espadachín', 'Halloween SuperTower': 'Súper torre de Halloween',
+    'Happy Tree': 'Árbol feliz', 'Harpy': 'Arpía', 'Haunted House': 'Casa encantada', "Hell's Forge Island": 'Isla de la forja infernal',
+    'Helmet Statue': 'Estatua de yelmo', 'Hercules': 'Hércules', 'Hercules Statue': 'Estatua de Hércules', 'Hermes Spearman': 'Lancero de Hermes',
+    'Hermes Swordsman': 'Espadachín de Hermes', 'Hermit': 'Ermitaño', 'Hidros Titan': 'Titán Hidros', 'Horus Gryphon': 'Grifo de Horus',
+    'Horus Herald': 'Heraldo de Horus', 'Huge Egg': 'Huevo enorme', 'Hurricane': 'Huracán', 'Ice Golem': 'Gólem de hielo',
+    'Ice Tower': 'Torre de hielo', 'Iguazu Waterfalls': 'Cataratas del Iguazú', 'Impaler': 'Empalador', 'Imperial Elf Axe': 'Elfo imperial con hacha',
+    'Imperial Elf Catapult': 'Catapulta élfica imperial', 'Imperial Elf Knight': 'Caballero elfo imperial', 'Inca God': 'Dios inca',
+    'Infernal Archer': 'Arquero infernal', 'Infernal Halberdier': 'Alabardero infernal', 'Infernal Halberdiery': 'Cuartel de alabarderos infernales',
+    'Infernal Kamikaze': 'Kamikaze infernal', 'Infernal Knight': 'Caballero infernal', 'Infernal Minion': 'Esbirro infernal',
+    'Infernal Sculpture': 'Escultura infernal', 'Infernal Warrior': 'Guerrero infernal', 'Invisible Killer': 'Asesino invisible',
+    'Isis Healer': 'Sanadora de Isis', 'Isis Statue': 'Estatua de Isis', 'Keops Pyramid': 'Pirámide de Keops', 'King Arthur': 'Rey Arturo',
+    'Kite': 'Cometa', 'Knight Gladiator': 'Gladiador caballero', 'Krazy Kamikaze': 'Kamikaze loco', 'Level Up Statue': 'Estatua de nivel',
+    'Leviathan': 'Leviatán', 'Library': 'Biblioteca', 'Lightning Tower': 'Torre del rayo', 'Limit Wizard': 'Mago del límite',
+    'Lion Soul Gladiator': 'Gladiador alma de león', 'Little Spiky Spider': 'Arañita de púas', 'Luring Warrior': 'Guerrero señuelo',
+    'Lythos Minion': 'Esbirro de Lythos', 'Mad Balrog': 'Balrog loco', 'Magma Fountain': 'Fuente de magma', 'Manticora': 'Mantícora',
+    'Medieval Ether Messiah': 'Mesías del éter', 'Medieval Golden Slayer': 'Verdugo dorado medieval', 'Medieval Samurai': 'Samurái medieval',
+    'Megahealing Angel': 'Ángel megasanador', 'Metal T-Rex': 'T-Rex metálico', 'Minotaur': 'Minotauro', 'Minotaur Gladiator': 'Gladiador minotauro',
+    'Monster Hunter': 'Cazador de monstruos', 'Monster Mole': 'Topo monstruoso', 'Morocco Dealer': 'Mercader marroquí', 'Mr. Bones': 'Señor Huesos',
+    'Mr. Troll': 'Señor Troll', 'Mrs. Troll': 'Señora Troll', 'Myth Statue': 'Estatua mítica', 'Necro  Abomination': 'Abominación necro',
+    'Necro  Harvester': 'Segador necro', 'Necro  Multi-arms': 'Necro de muchos brazos', 'Necro Archer': 'Arquero necro',
+    'Necro Doublesword': 'Necro de dos espadas', 'Necro Ghost': 'Fantasma necro', 'Necro Gryphon Knight': 'Caballero grifo necro',
+    'Necro Horseman': 'Jinete necro', 'Necro King': 'Rey necro', 'Necro Paladin': 'Paladín necro', 'Necro Rhino': 'Rinoceronte necro',
+    'Necro Shark Monster': 'Tiburón necro', 'Necro Warrior': 'Guerrero necro', 'Necro Winged Warrior': 'Guerrero alado necro',
+    'Necro Worm': 'Gusano necro', 'Noodles': 'Fideos chinos', 'Orc Battering Ram': 'Ariete orco', 'Orc Spear Warrior': 'Orco lancero',
+    'Parthenon': 'Partenón', 'Pharaoh': 'Faraón', 'Phoenix Blue Egg': 'Huevo de fénix azul', 'Phoenix Egg': 'Huevo de fénix', 'Poseidon': 'Poseidón',
+    'Predator Lizard': 'Lagarto depredador', 'Priest Gladiator': 'Gladiador sacerdote', 'Priest Gladiator Pet': 'Mascota del gladiador sacerdote',
+    'Priest Orc': 'Orco sacerdote', 'Pumpkin Monster': 'Monstruo calabaza', 'Pyros Titan': 'Titán Pyros', 'Queen Beast': 'Reina bestia',
+    'Queen Beast Spawn': 'Cría de la reina bestia', 'Quetzacoatl': 'Quetzalcóatl', 'Ra Sphynx': 'Esfinge de Ra', 'Ra Statue': 'Estatua de Ra',
+    'Red Samurai': 'Samurái rojo', 'Red Wizard': 'Mago rojo', 'Reptile Knight': 'Caballero reptil',
+    'Reptile Knight Statue': 'Estatua del caballero reptil', 'Rhino Rider': 'Jinete de rinoceronte', 'Rhino Stables': 'Establo de rinocerontes',
+    'Rockdriller': 'Perforarrocas', 'Rodas Colossus': 'Coloso de Rodas', 'Royal Archer Knight': 'Caballero arquero real',
+    'Royal Archery': 'Arquería real', 'Royal Elf': 'Elfo real', 'Saint Basil Basilica': 'Catedral de San Basilio',
+    'Sand Storm Whirlwind': 'Torbellino de arena', 'Sanddriller': 'Perforaarenas', 'Scarab': 'Escarabajo', 'Scarab Minion': 'Esbirro escarabajo',
+    'Scarecrow': 'Espantapájaros', 'Seahorse': 'Caballito de mar', 'Seahorse Stables': 'Establo de caballitos de mar',
+    'Silver Paladin': 'Paladín plateado', 'Skeleton Archer': 'Esqueleto arquero', 'Skull Statue': 'Estatua de calavera',
+    'Skullz Big Amulet': 'Gran amuleto de calaveras', 'Slayer Minion': 'Esbirro verdugo', 'Snake Statue': 'Estatua de serpiente',
+    'Snowy Kong': 'Kong de las nieves', 'Solar Structure': 'Estructura solar', 'Soul Eater': 'Devorador de almas',
+    'Souls Whirlwind': 'Torbellino de almas', 'Spartan Champion': 'Campeón espartano', 'Spartan Swordsman': 'Espadachín espartano',
+    'Sphinx': 'Esfinge', 'Sphynx': 'Esfinge egipcia', 'Spider Orc Rider': 'Orco jinete de araña', 'Spiky Spider': 'Araña de púas',
+    'Sun Wizard': 'Mago del sol', 'Super Chameleon': 'Súper camaleón', 'Swamp Minion': 'Esbirro del pantano', 'Swamp Monster': 'Monstruo del pantano',
+    'Sword Gladiator': 'Gladiador con espada', 'Sword Lion Warrior': 'Guerrero león', 'Sword Skeleton': 'Esqueleto con espada',
+    'T-Rex Knight': 'Caballero T-Rex', 'TNT Orc': 'Orco dinamitero', 'The Phoenix': 'El Fénix', 'Tiny Fire God': 'Pequeño dios del fuego',
+    'Tiny Water God': 'Pequeño dios del agua', 'Torch': 'Antorcha', 'Tornado Heaven': 'Tornado celestial', 'Trojan Horse': 'Caballo de Troya',
+    'Troll Archer': 'Arquero troll', 'Troll Cannon': 'Cañón troll', 'Troll Catapult': 'Catapulta troll', 'Troll Ram': 'Ariete troll',
+    'Troll Scorpion': 'Escorpión troll', 'Turkish Archer': 'Arquero turco', 'Turkish Axeman': 'Hachero turco', 'Turkish Horseman': 'Jinete turco',
+    'Turkish Swordsman': 'Espadachín turco', 'Tuthankamon': 'Tutankamón', 'Unicorn Statue': 'Estatua de unicornio',
+    'Unleashed Balrog': 'Balrog desatado', 'Valkyr': 'Valquiria', 'Viking': 'Vikingo', 'Viking Axe Quarters': 'Cuartel de hacheros vikingos',
+    'Viking Mistress': 'Dama vikinga', 'Viking Ship': 'Barco vikingo', 'Vulcano Golem': 'Gólem volcánico', 'Vulcano Minion': 'Esbirro volcánico',
+    'Water Wizard': 'Mago del agua', 'Water well': 'Pozo de agua', 'Werewolf': 'Hombre lobo', 'Whirlpool': 'Remolino',
+    'Whirlwind Minion': 'Esbirro torbellino', 'White Wizard': 'Mago blanco', 'Willy Wallace': 'William Wallace', 'Winged Knight': 'Caballero alado',
+    'Winged Paladin': 'Paladín alado', 'Zeppelin': 'Zepelín', 'Pyramid': 'Pirámide', 'Garden': 'Jardín', 'Golden Fountain': 'Fuente dorada',
+    'Guillotine': 'Guillotina', 'Prison': 'Prisión', 'Crocodile Pit': 'Foso de cocodrilos', 'Life Tree': 'Árbol de la vida',
+    'Chinese Temple': 'Templo chino', 'Aztec Temple': 'Templo azteca', 'Atlantis Archery': 'Arquería de la Atlántida',
+}
+
+# Lo que sigue a «Dragón» o «Dragoncito» cuando el adulto no está en DRAGONS.
+KINDS = {
+    '2-Head Holydeath': 'bicéfalo sagrado', '3-Head Primal': 'primigenio de tres cabezas', 'Abyss Ancient': 'ancestral del abismo',
+    'Ancient': 'ancestral', 'Black Demon Epic': 'épico demonio negro', 'Black Epic': 'épico negro', 'Blue Fire Djinn': 'genio de fuego azul',
+    'Bones Cerberus': 'cerbero de huesos', 'Bull Armor': 'toro acorazado', 'Bull Extreme': 'toro extremo', 'Celestial': 'celestial',
+    'Core Ancient': 'ancestral del núcleo', 'Corpse Ancient': 'ancestral cadáver', 'Corrupted': 'corrupto', 'Dark Punky': 'punk oscuro',
+    'Dark Shogun Epic': 'épico shogun oscuro', 'Devil Ancient': 'ancestral diablo', 'Diamonds Savage': 'salvaje de diamantes', 'Easter': 'de Pascua',
+    'Electric Epic': 'épico eléctrico', 'Enel Epic': 'épico Enel', 'Ent Ancient': 'ancestral ent', 'Evil Orc': 'orco maligno',
+    'Fire Cerberus': 'cerbero de fuego', 'Fire Extreme': 'extremo de fuego', 'Forest Extreme': 'extremo del bosque',
+    'Frost Extreme': 'extremo helado', 'Frostfire': 'de hielo y fuego', 'Ghost Epic': 'épico fantasma', 'Golden Armor': 'de armadura dorada',
+    'Golden Epic': 'épico dorado', 'Hellborn Ancient': 'ancestral infernal', 'Horned': 'cornudo', 'Horror Ancient': 'ancestral del horror',
+    'Ivory Dinasty': 'de la dinastía de marfil', 'Jewel Epic': 'épico de joyas', 'Laser Epic': 'épico láser', 'Nebula Epic': 'épico nebulosa',
+    'Neon Epic': 'épico de neón', 'Night Enel': 'Enel nocturno', 'Night Forge': 'de la forja nocturna', 'Orc': 'orco', 'Pharaoh': 'faraón',
+    'Platinum Armor': 'de armadura de platino', 'Red Armor': 'de armadura roja', 'Red Djinn': 'genio rojo', 'Red-Hot Epic': 'épico al rojo vivo',
+    'Rock Extreme': 'extremo de roca', 'Rock Savage': 'salvaje de roca', 'Rune Ancient': 'ancestral de runas', 'Saint George': 'de San Jorge',
+    'Savage': 'salvaje', 'Scorch Savage': 'salvaje abrasador', 'Shaman Ancient': 'ancestral chamán', 'Shock Savage': 'salvaje eléctrico',
+    'Shogun Epic': 'épico shogun', 'Skull Epic': 'épico calavera', 'Soul Extreme': 'extremo de almas', 'Space Savage': 'salvaje espacial',
+    'Spawn Savage': 'salvaje engendro', 'Spectrum': 'espectro', 'Taiji Epic': 'épico taichí', 'Thunder Epic': 'épico del trueno',
+    'Thunder Forge': 'de la forja del trueno', 'Venom Cerberus': 'cerbero venenoso', 'Wind Extreme': 'extremo del viento',
+    'Wolf Ancient': 'ancestral lobo', 'Wraith Extreme': 'extremo espectral', 'Vulcano': 'volcánico',
+}
+PEOPLE = {
+    'Aztec': ('azteca', 'azteca'), 'Viking': ('vikingo', 'vikinga'), 'Egyptian': ('egipcio', 'egipcia'), 'Chinese': ('chino', 'china'),
+    'Elf': ('élfico', 'élfica'), 'Celestial': ('celestial', 'celestial'), 'Infernal': ('infernal', 'infernal'), 'Necro': ('necro', 'necro'),
+    'Mythological': ('mitológico', 'mitológica'), 'Atlantis': ('de la Atlántida',) * 2, 'Halloween': ('de Halloween',) * 2, 'Gladiator': ('de gladiadores',) * 2,
+    'Dark Orc': ('de los orcos oscuros',) * 2, 'Imperial Elf': ('de los elfos imperiales',) * 2, 'Pharaohs': ('del faraón',) * 2,
+}
+PLACES = {
+    'House': ('Casa', 1), 'Tower': ('Torre', 1), 'Wall': ('Muralla', 1), 'Statue': ('Estatua', 1), 'Mine': ('Mina', 1), 'Archery': ('Arquería', 1), 'Farm': ('Granja', 1),
+    'Field': ('Campo', 0), 'Mill': ('Molino', 0), 'Quarters': ('Cuartel', 0), 'Stables': ('Establo', 0),
+}
+
 
 def spanish(name):
     if name in NAMES:
         return NAMES[name]
+    name = ' '.join(name.split())
     rider = re.fullmatch(r'(.+?)(?: Dragon)? Rider', name)
-    if rider and rider[1] + ' Dragon' in DRAGONS:
-        dragon = DRAGONS[rider[1] + ' Dragon']
-        return 'Jinete del ' + dragon[0].lower() + dragon[1:] if dragon.startswith('Dragón') else 'Jinete de ' + dragon
+    if rider:
+        dragon = spanish(rider[1] + ' Dragon')
+        if dragon != rider[1] + ' Dragon':
+            return 'Jinete del ' + dragon[0].lower() + dragon[1:] if dragon.startswith('Dragón') else 'Jinete de ' + dragon
+    beast = re.fullmatch(r'(.+?) (Dragon|Draggy|Draggie)', name)
+    if name in DRAGONS:
+        return DRAGONS[name]
+    if beast:
+        adult = DRAGONS.get(beast[1] + ' Dragon')
+        young = beast[2] != 'Dragon'
+        if adult:
+            return adult.replace('Dragón', 'Dragoncito', 1) if adult.startswith('Dragón') else 'Dragoncito ' + adult
+        if beast[1] in KINDS:
+            return f"{'Dragoncito' if young else 'Dragón'} {KINDS[beast[1]]}"
+    place = re.fullmatch(f"({'|'.join(PEOPLE)}) ({'|'.join(PLACES)})", name)
+    if place:
+        noun, feminine = PLACES[place[2]]
+        return f'{noun} {PEOPLE[place[1]][feminine]}'
     level = re.fullmatch(r'(.+?) (I{1,3}|IV|V|VI|\d+)', name)
     if level and level[1] in NAMES:
         return f'{NAMES[level[1]]} {level[2]}'

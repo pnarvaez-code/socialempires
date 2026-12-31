@@ -500,8 +500,10 @@ def test_football_statues_are_equally_big(player):
 
 
 def test_detailed_characters_match_the_normal_ones(client):
-    items = [item for item in client.get('/api/html5/catalog').json if item.get('hd')]
-    assert len(items) > 500 and all(item['type'] == 'u' for item in items)
+    items = [item for item in client.get('/api/html5/catalog').json if item['type'] == 'u' and (item.get('hd') or item.get('puppet'))]
+    assert len(items) > 600  # Los grandes van como marionetas y el resto con su atlas en alta definición.
+    items = [item for item in items if item.get('hd')]
+    assert len(items) > 200 and all(item['type'] == 'u' for item in items)
     for path, normal in {(item['hd'].split('?')[0], item['sprite'].split('?')[0]) for item in items}:
         with open('.' + path + '.json') as fine, open('.' + normal + '.json') as rough:
             fine, rough = json.load(fine), json.load(rough)

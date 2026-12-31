@@ -1,15 +1,30 @@
 // Recursos: carga, caché con presupuesto de memoria y elección del fotograma.
 
 import { asset } from '../net/site.js';
+import { supported, unpack } from './puppet.js';
 
 export const ANIM = { IDLE: 0, WALK: 1, ATTACK: 2, DIE: 3, HARVEST: 4, REPAIR: 5 };
 const MEGA = 1048576;
 // Píxeles descomprimidos (4 bytes cada uno). Safari en iPhone cierra la pestaña si se abusa.
 const BUDGET = (globalThis.matchMedia?.('(pointer: coarse)').matches ? 45 : 100) * MEGA;
 // Aparte, la versión en alta definición de los personajes que se ven de cerca.
-const DETAIL_BUDGET = (globalThis.matchMedia?.('(pointer: coarse)').matches ? 14 : 60) * MEGA;
+const DETAIL_BUDGET = (globalThis.matchMedia?.('(pointer: coarse)').matches ? 24 : 90) * MEGA;
 const MASK = 4; // La máscara de clics guarda un punto de cada 4x4.
 const pause = time => new Promise(resolve => setTimeout(resolve, time));
+
+async function shrink(image, share) {
+  if (share === 1) return image;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(image.width * share);
+  canvas.height = Math.round(image.height * share);
+  const g = canvas.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  const small = await createImageBitmap(canvas);
+  canvas.width = 0;
+  return small;
+}
 
 class Sprite {
   constructor(url) {
@@ -26,14 +41,15 @@ class Sprite {
       if (attempt) await pause(600 * attempt);
       try {
         const [meta, image] = await Promise.all([
-          fetch(file('json')).then(response => (response.ok ? response.json() : Promise.reject(response))),
+          fetch(file(this.puppet ? 'bin' : 'json')).then(response => (!response.ok ? Promise.reject(response) : this.puppet ? unpack(response) : response.json())),
           fetch(file('webp')).then(response => (response.ok ? response.blob() : Promise.reject(response)))
-            .then(blob => createImageBitmap(blob)),
+            .then(blob => { if (this.puppet) this.blob = blob; return createImageBitmap(blob); }),
         ]);
         this.meta = meta;
-        this.image = image;
+        this.share = this.puppet ? this.shareFor(this.need) : 1;
+        this.image = await shrink(image, this.share);
         this.scale = meta.scale || 1;
-        this.pixels = image.width * image.height;
+        this.pixels = this.image.width * this.image.height;
         if (this.detail) detailed += this.pixels - DETAIL_GUESS; else used += this.pixels;
         this.ready = true;
       } catch (error) {
@@ -43,6 +59,24 @@ class Sprite {
     this.failed = !this.ready;
     if (this.failed && this.detail) detailed -= DETAIL_GUESS;
     return this;
+  }
+
+  // Las marionetas se guardan en memoria al tamaño que pide el zoom: entera, a la mitad o a la cuarta parte.
+  shareFor(need) { return [0.25, 0.5].find(share => this.meta.detail * share >= need) || 1; }
+
+  async resize(share) {
+    if (this.resizing) return;
+    this.resizing = true;
+    try {
+      const image = await shrink(await createImageBitmap(this.blob), share);
+      const old = this.image;
+      Object.assign(this, { image, share });
+      const pixels = image.width * image.height;
+      if (sprites.get(this.url) === this) detailed += pixels - this.pixels; else image.close();
+      this.pixels = pixels;
+      old.close();
+    } catch { /* Sin memoria para el cambio: sigue valiendo la que hay. */ }
+    this.resizing = false;
   }
 
   // ¿Hay dibujo en ese punto del atlas? La máscara se calcula una vez, no en cada clic.
@@ -69,7 +103,7 @@ const sprites = new Map();
 let used = 0;
 let detailed = 0;
 // Lo que se reserva por cada atlas de detalle hasta conocer su tamaño.
-const DETAIL_GUESS = 1.8 * MEGA;
+const DETAIL_GUESS = 2 * MEGA;
 let clock = 0;
 let sweep = 0;
 let loading = 0;
@@ -98,13 +132,16 @@ export function sprite(url) {
   return entry;
 }
 
-// Versión en alta definición, o null mientras no esté lista o no quepa en memoria.
-export function detail(url) {
+// Versión en alta definición o marioneta; null mientras no esté lista o no quepa en memoria.
+export function detail(url, puppet = false, need = 1) {
+  if (puppet && !supported) return null;
   let entry = sprites.get(url);
   if (!entry) {
     if (detailed + DETAIL_GUESS > DETAIL_BUDGET) return null;
     entry = new Sprite(url);
     entry.detail = true;
+    entry.puppet = puppet;
+    entry.need = need;
     entry.resolve = () => {};
     detailed += DETAIL_GUESS;
     sprites.set(url, entry);
@@ -112,7 +149,13 @@ export function detail(url) {
     pump();
   }
   entry.used = clock;
-  return entry.ready ? entry : null;
+  if (!entry.ready) return null;
+  if (puppet) {
+    const share = entry.shareFor(need);
+    // Al alejarse solo se encoge si hace falta sitio; al acercarse, en cuanto se nota.
+    if (share > entry.share ? detailed + entry.pixels * 3 <= DETAIL_BUDGET : share < entry.share && detailed + DETAIL_GUESS > DETAIL_BUDGET) entry.resize(share);
+  }
+  return entry;
 }
 
 // Al pasarse del presupuesto suelta los atlas que llevan más tiempo sin dibujarse.

@@ -26,7 +26,7 @@ Primera versión HTML5 completa, que este rediseño sustituye:
 | Las reglas tocaban el DOM y no se podían probar solas | `engine/world.js`, `engine/camera.js` y `game/` se prueban en Node |
 | `getImageData` en cada movimiento del ratón: lento en Safari y Firefox | Máscara de clics calculada una vez por atlas y consultada una vez por fotograma |
 | La caché contaba atlas, no memoria: hasta 880 MB en un iPhone | Presupuesto en píxeles: unos 180 MB en móvil y 400 MB en escritorio |
-| La tienda tapaba el mapa | Hoja lateral (inferior en móvil) con buscador |
+| La tienda no recordaba al juego | Ventana «Construir» con el marco, la carpa y las pestañas originales, fichas por páginas y buscador |
 | Sin aliados, tema, tutorial, partículas ni transiciones | Incluidos |
 | Probado solo en Chromium | Chrome, Edge, Firefox, WebKit y Safari en cada push |
 
@@ -153,7 +153,21 @@ El servidor solo admite la dirección de `PAGES_ORIGIN` (por defecto `https://pn
 
 ## Personajes en alta definición
 
-`assets/html5/hd` contiene una segunda versión, más nítida, de 580 personajes (reposo y marcha). El cliente la carga después de la normal, solo si el zoom la aprovecha y dentro de un límite de memoria (240 MB en escritorio, 56 MB en pantallas táctiles). La genera `tools/build_html5_hd.py`.
+`assets/html5/hd` contiene una segunda versión, más nítida, de los personajes pequeños (reposo y marcha). El cliente la carga después de la normal, solo si el zoom la aprovecha y dentro de un límite de memoria (240 MB en escritorio, 56 MB en pantallas táctiles). La genera `tools/build_html5_hd.py`.
+
+`assets/html5/puppets` guarda los personajes grandes (dragones, dioses, monstruos) y los edificios como **marionetas**: las piezas sueltas del SWF original, hasta al doble de su tamaño, y las posiciones de cada una en cada fotograma. El navegador las compone al dibujar, como hacía Flash, así que un dragón de 900 píxeles se ve nítido con un solo archivo de unos cientos de KB. Las genera `tools/build_html5_puppets.py` y las dibuja `static/js/engine/puppet.js`.
+
+- En memoria se guardan enteras, a la mitad o a la cuarta parte según el zoom, con un límite de 90 millones de píxeles (24 en pantallas táctiles).
+- Si el equipo va justo, cada pose se monta una vez, se guarda y se repite a 10 por segundo; solo después se baja la resolución.
+- Si faltan o el navegador no sabe descomprimirlas, se usa el atlas normal. La caída al morir siempre sale del atlas.
+
+## Tienda
+
+`html5_shop.py` decide qué se vende. Están a la venta todos los personajes con dibujo salvo los trolls que atacan el imperio, y las torres, murallas, cuarteles, casas y adornos de todas las civilizaciones. Las pocas unidades sin precio en el catálogo lo reciben según su vida y su ataque. Los ayuntamientos se siguen consiguiendo mejorando el anterior.
+
+Los paquetes salen de `offer_packs` del catálogo original, sin los repetidos ni la promoción de otros juegos. Hay tres clases: lote fijo, premio único con la probabilidad de cada artículo a la vista, y súper caja misteriosa en tres tamaños (la grande asegura un premio raro). El sorteo se hace en el servidor (`pack_buy`) y los premios van al almacén.
+
+La velocidad de los personajes se elige en el menú: original, rápida (la inicial, el doble) o muy rápida (el triple).
 
 Cuyo no sale de su SWF, que traía el suelo pegado a los pies: `tools/build_cuyo.py` monta su reposo, galope, mordisco y caída con las 20 poses de `tools/art/cuyo_poses.webp`. Su retrato está en `assets/html5/thumbs/`; un archivo ahí sustituye a la miniatura original de cualquier artículo.
 

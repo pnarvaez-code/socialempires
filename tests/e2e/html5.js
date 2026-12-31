@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Prueba de extremo a extremo en navegadores reales, con ratón y toques reales.
 //   node tests/e2e/html5.js [URL] [--shots carpeta] [--browser chromium|chrome|msedge|firefox|webkit]
-//                           [--only partida,batalla,vecinos,aliados,ajustes,menu,maquinas,legendarios,pages,memoria,movil,fluidez] [--fps 55] [--serial]
-// «maquinas» y «legendarios» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
+//                           [--only partida,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,pages,memoria,movil,fluidez] [--fps 55] [--serial]
+// «tienda», «maquinas» y «legendarios» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
 // Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
 const playwright = require('playwright');
 const { execFileSync } = require('child_process');
@@ -86,12 +86,19 @@ class Tester {
 
   async deselect() { await this.page.keyboard.press('Escape'); }
 
+  // Escribe el nombre en el buscador de la tienda: la ficha queda en la primera página.
+  async find(id) {
+    const name = await this.state(item => window.socialEmpires.app.catalog.get(item).name, id);
+    await this.page.fill('#shop-search', name);
+    return this.page.locator(`#shop-cards [data-item="${id}"]`);
+  }
+
   async buy(id, tab, tile) {
     const { page } = this;
     await page.locator('[data-tool="shop"]').click();
     await page.locator('.tab', { hasText: tab }).click();
     const before = await this.count(id);
-    await page.locator(`#shop-cards [data-item="${id}"]`).click();
+    await (await this.find(id)).click();
     await this.click(tile);
     await this.until(([item, amount]) => window.socialEmpires.engine.world.entities.filter(entity => entity.id === item).length > amount, [id, before]);
     await page.keyboard.press('Escape');
@@ -172,7 +179,7 @@ const flows = {
     check((await t.resources()).coins === 300, 'el objetivo se cobra una vez y suma 50 de oro');
 
     const wood = (await t.resources()).wood;
-    await t.buy(10, 'Aldea', { x: 48, y: 57 });
+    await t.buy(10, 'Edificios', { x: 48, y: 57 });
     check((await t.resources()).wood === wood - 60, 'construir una granja descuenta 60 de madera');
     await t.claim(7);
     await t.click({ id: 500 });
@@ -281,11 +288,11 @@ const flows = {
     const t = await Tester.open(browser, 'vecinos');
     const { page } = t;
     await t.register();
-    for (const [index, category] of ['Aldea', 'Defensa', 'Ejército', 'Decoraciones', 'Maravillas', 'Nuevo'].entries()) {
+    for (const [index, category] of ['Edificios', 'Defensa', 'Ataque', 'Decoraciones', 'Maravillas', 'Personajes'].entries()) {
       await page.locator('[data-tool="shop"]').click();
       await page.locator('.tab', { hasText: category }).click();
       if (!index) await t.shot('09-tienda');
-      await page.locator('#sheet-body').evaluate(node => { node.scrollTop = node.scrollHeight; });
+      await page.locator('#shop-next').click();
       await page.waitForTimeout(250);
       const broken = await page.locator('#shop-cards img.thumb').evaluateAll(nodes => nodes.filter(node => node.complete && !node.naturalWidth).length);
       check(!broken && await page.locator('#shop-cards .card').count() > 0, `tienda: «${category}» sin imágenes rotas`);
@@ -473,6 +480,67 @@ const flows = {
   },
 
   // Cementerio, templo, altares, nidos, jinetes, mezclas, magia y colecciones, y los hechizos en batalla.
+  async tienda(browser) {
+    const t = await Tester.open(browser, 'tienda');
+    const { page } = t;
+    await t.register();
+    execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'legendarios']);
+    await page.reload();
+    await t.playing();
+    const stored = () => t.state(() => Object.values(window.socialEmpires.app.shop.stored).reduce((sum, amount) => sum + amount, 0));
+    const units = () => t.state(() => window.socialEmpires.engine.world.entities.filter(entity => entity.unit && entity.side === 0).length);
+
+    await page.locator('[data-tool="shop"]').click();
+    await page.locator('#tab-news').click();
+    await t.shot('40-paquetes');
+    await page.locator('.chip', { hasText: 'Paquetes' }).click();
+    await page.locator('[data-pack="1"]').click();
+    const prizes = await page.locator('#dialog .prize').count();
+    await page.locator('.packs-buy .btn').click();
+    await page.locator('.prizes.won').waitFor();
+    await t.shot('41-premios');
+    check(prizes === 3 && await stored() === 3, 'el paquete de inicio entrega sus tres artículos en el almacén');
+    await page.locator('#pack-storage').click();
+    await page.locator('#shop-cards .card').first().waitFor();
+    check(await page.locator('#shop-cards .card').count() === 3, 'los premios se ven en la pestaña Almacén');
+
+    await page.locator('#tab-news').click();
+    await page.locator('.chip', { hasText: 'Dragones' }).click();
+    const box = page.locator('.card.pack').filter({ hasText: 'premios posibles' }).first();
+    for (let turn = 0; turn < 8 && !await box.count(); turn += 1) await page.locator('#shop-next').click();
+    await box.click();
+    await page.locator('.packs-buy .btn').last().click();
+    await page.locator('.prizes.won').waitFor();
+    check(await stored() > 3, 'una caja misteriosa de dragones da su premio');
+    await page.locator('#dialog-close').click();
+
+    // Un dragón y una torre de otra civilización, sueltos.
+    await page.locator('#tab-characters').click();
+    await page.locator('.chip', { hasText: 'Dragones' }).click();
+    await t.shot('42-personajes');
+    const before = await units();
+    await (await t.find(2000)).click();
+    await page.locator('#place-ok').click();
+    await t.until(amount => window.socialEmpires.engine.world.entities.filter(entity => entity.unit && entity.side === 0).length === amount, before + 1);
+    check(true, 'se compra un dragón suelto desde Personajes');
+    await page.locator('[data-tool="shop"]').click();
+    await page.locator('#tab-defense').click();
+    await (await t.find(376)).click();
+    await page.locator('#place-ok').click();
+    await t.until(() => window.socialEmpires.engine.world.entities.some(entity => entity.id === 376));
+    check(true, 'se compra una torre vikinga');
+    await t.until(() => window.socialEmpires.engine.world.entities.some(entity => entity.id === 2000 && entity.shot) || window.socialEmpires.engine.pieces > 0);
+    check(true, 'los dragones se dibujan por piezas en alta calidad');
+
+    await page.locator('[data-tool="shop"]').click();
+    await page.locator('#tab-expand').click();
+    await page.locator('#expand-troll').click();
+    check(await page.locator('#shop-cards .card').count() > 3, 'la civilización troll tiene sus edificios');
+    await page.locator('#shade').click({ position: { x: 5, y: 400 } });
+    await page.locator('#sheet').waitFor({ state: 'hidden' });
+    await t.context.close();
+  },
+
   async legendarios(browser) {
     const t = await Tester.open(browser, 'legendarios');
     const { page } = t;
@@ -576,7 +644,7 @@ const flows = {
   async pages(browser) {
     const root = path.join(__dirname, '../../build', `pages-${process.pid}`);
     execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, '../../tools/build_pages.py'), root, '--api', new URL(base).origin, '--base', '/socialempires']);
-    const kinds = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
+    const kinds = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg' };
     const site = http.createServer((request, response) => {
       const name = decodeURIComponent(new URL(request.url, 'http://x').pathname).replace(/^\/socialempires/, '');
       const file = path.join(root, name.endsWith('/') ? `${name}index.html` : name);
@@ -592,7 +660,7 @@ const flows = {
       page.on('request', request => { const url = new URL(request.url()); if (url.origin === new URL(base).origin && !url.pathname.startsWith('/api/')) strays.push(url.pathname); });
       await t.register('', { origin: 'http://localhost:5051/socialempires/' });
       check((await t.context.cookies()).length === 0, 'desde otra web se juega sin cookies');
-      await t.buy(10, 'Aldea', { x: 48, y: 57 });
+      await t.buy(10, 'Edificios', { x: 48, y: 57 });
       check(await t.count(10) === 1, 'desde otra web se construye y se guarda');
       await page.reload();
       await t.playing();
@@ -703,6 +771,7 @@ const flows = {
     await look();
     await page.locator('[data-tool="shop"]').click();
     for (const tab of await page.locator('#sheet .tab').all()) { await tab.click(); await look(); }
+    await page.locator('#sheet-close').click();
     for (const name of ['battles', 'allies']) { await page.locator(`[data-tool="${name}"]`).click(); await look(); }
     await page.locator('#sheet-close').click();
     for (const id of await t.state(() => { const { engine } = window.socialEmpires; return [...new Map(engine.world.entities.map(entity => [entity.id, entity.uid])).values()]; })) {
@@ -804,7 +873,7 @@ const flows = {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'en móvil no hay desbordamiento horizontal');
     await page.locator('[data-tool="shop"]').tap();
     await t.shot('13-movil-tienda');
-    await page.locator('#shop-cards [data-item="10"]').tap();
+    await (await t.find(10)).tap();
     await page.locator('#place-ok').tap();
     await t.until(() => window.socialEmpires.engine.world.entities.some(entity => entity.id === 10));
     check(true, 'en móvil se construye tocando la tienda y «Colocar»');

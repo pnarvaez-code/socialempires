@@ -8,6 +8,7 @@ import { Engine, GIANT_SIZE } from './engine/engine.js';
 import * as eco from './game/economy.js';
 import * as api from './net/api.js';
 import { resetPassword, setupAuth, startSession } from './scenes/auth.js';
+import { motion, PACES } from './game/combat.js';
 import { openBattles } from './scenes/battle.js';
 import { home } from './scenes/home.js';
 import { travel } from './scenes/visit.js';
@@ -31,6 +32,8 @@ const applySettings = () => {
   Object.assign(sky, { weather: device.weather, cycle: device.dayNight, snow: snowing(), fixedNight: isDark() ? 1 : 0, still: calm.matches });
   engine.lights = device.lights;
   engine.giants = GIANT_SIZE[device.dragons] || 1;
+  motion.pace = PACES[device.pace] || PACES.fast;
+  engine.stride = motion.pace ** 0.7;
   engine.setQuality(device.quality);
   engine.particles.enabled = particlesOn();
 };

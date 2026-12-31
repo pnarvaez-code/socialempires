@@ -335,7 +335,7 @@ class Game:
 def cmd_buy(game, args):
     item_id, x, y = integer(args, 'id'), integer(args, 'x'), integer(args, 'y')
     item = get_item_from_id(item_id)
-    if item is None or (str(item.get('in_store')) not in ('1', '3') and item_id not in MACHINES) or num(item.get('cost')) <= 0:
+    if not shop.for_sale(item):
         raise Rejected('not_available', 'Este elemento no está a la venta.')
     if item_id in MACHINES and any(row[0] == item_id for row in game.town['items']):
         raise Rejected('not_available', 'Solo puedes tener una máquina de este tipo.')
@@ -346,7 +346,7 @@ def cmd_buy(game, args):
         used, limit = population(game.town)
         if used + num(item['population']) > limit:
             raise Rejected('population', 'No hay población libre. Construye más casas.')
-    game.pay(item['cost_type'], num(item['cost']))
+    game.pay(*shop.price(item))
     orientation = integer(args, 'o', 0, 9) if 'o' in args else 0
     game.add([item_id, x, y, min(orientation, max(0, num(item['max_frame'], 1) - 1)), game.now, 0, [], {}])
     game.gain_xp(num(item['xp']))
@@ -799,8 +799,9 @@ def cmd_objective(game, args):
 
 
 import html5_legends as legends  # noqa: E402  Usa lo definido hasta aquí.
+import html5_shop as shop  # noqa: E402
 
-COMMANDS = {name[4:]: function for name, function in list(globals().items()) if name.startswith('cmd_')} | legends.COMMANDS
+COMMANDS = {name[4:]: function for name, function in list(globals().items()) if name.startswith('cmd_')} | legends.COMMANDS | shop.COMMANDS
 
 
 def execute(game, name, args):

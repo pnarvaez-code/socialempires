@@ -4,6 +4,7 @@ import { ANIM, art, detail, frameOf, picture, sprite, tick, unitState } from './
 import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { Particles } from './particles.js';
+import { baked, calmList, canBake, drawPuppet, listOf, pieces } from './puppet.js';
 import { Sky } from './sky.js';
 import { BIG, Entity, TILE_X, TILE_Y, toTile, toWorld } from './world.js';
 
@@ -14,6 +15,8 @@ const ICE = 2;
 // Dragones adultos, dioses y titanes: su tamaño en pantalla se puede elegir.
 const GIANT = /\b(dragon|god|colossus)\b/;
 export const GIANT_SIZE = { small: 0.7, original: 1, large: 1.35 };
+const PIECES = 2600; // Piezas de marionetas por fotograma; el resto se dibuja con su atlas.
+const BAKES = 4; // Poses que se montan como mucho en cada fotograma.
 const QUALITY = { low: 0.75, medium: 1 };
 const FONT = '"Inter Variable", system-ui, sans-serif';
 
@@ -32,7 +35,7 @@ function staticFrame(image, stateIndex, entity, skin) {
   else if (/^rancho/.test(img)) index = Math.min(count - 1, entity.row[6]?.length || 0);
   else if (count !== 2 && !/^(powergem|huevogrande2?|portonhielo)$/.test(img)) return null;
   const frame = state.f[index] >= 0 ? state.f[index] : state.f[0];
-  return { box: state.b, frame: image.meta.frames[frame] };
+  return { box: state.b, frame: image.meta.frames[frame], index: state.f[index] >= 0 ? index : 0 };
 }
 
 // Halo cálido de las ventanas en modo noche, dibujado una sola vez.
@@ -65,6 +68,8 @@ export class Engine {
     this.sky = new Sky();
     this.lights = true;
     this.giants = 1;
+    this.stride = 1;
+    this.saving = false; // Con poses guardadas en vez de montarlas en cada fotograma.
     this.mode = 'auto';
     this.handlers = {};
     this.visible = [];
@@ -87,6 +92,7 @@ export class Engine {
     if (this.mode === mode) return;
     this.mode = mode;
     this.quality = Math.min(QUALITY[mode] || this.maxQuality, this.maxQuality);
+    this.saving = mode === 'low' && canBake;
     this.sky.density = mode === 'low' ? 0.4 : 1;
     this.slow = 0;
     this.resize();
@@ -149,10 +155,10 @@ export class Engine {
       this.stats.fps += (1000 / Math.max(1, elapsed) - this.stats.fps) * 0.05;
       // En equipos lentos se baja la resolución antes que la fluidez.
       this.slow = Math.max(0, this.slow + (elapsed > 21 ? 1 : -0.5));
-      if (this.mode === 'auto' && this.slow > 80 && this.quality > 0.75) {
-        this.quality = Math.max(0.75, this.quality - 0.35);
+      if (this.mode === 'auto' && this.slow > 80) {
         this.slow = 0;
-        this.resize();
+        if (!this.saving && canBake) this.saving = true;
+        else if (this.quality > 0.75) { this.quality = Math.max(0.75, this.quality - 0.35); this.resize(); }
       }
     }
     const seconds = Math.min(elapsed / 1000, 0.1);
@@ -185,6 +191,8 @@ export class Engine {
     g.fillStyle = world.tiles ? SEA : this.landOf(world) === ICE ? '#7f97a8' : '#2d5420';
     g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     const matrix = [zoom, 0, 0, zoom, this.canvas.width / 2 - camera.x * zoom, this.canvas.height / 2 - camera.y * zoom];
+    this.base = { a: zoom, b: 0, c: 0, d: zoom, e: matrix[4], f: matrix[5] };
+    this.pieces = 0;
     g.setTransform(...matrix);
     g.imageSmoothingQuality = 'medium';
     const from = this.toWorld(0, 0);
@@ -195,6 +203,12 @@ export class Engine {
     this.cull();
 
     const { visible, selection } = this;
+    if (this.saving) {
+      // Les toca montar pose a las que más tiempo llevan con la misma.
+      const ages = visible.filter(entity => entity.item.puppet).map(entity => entity.shotAt || 0).sort((a, b) => a - b);
+      const turns = seconds < 0.025 ? BAKES : seconds < 0.045 ? 2 : 1;
+      this.due = ages.length > turns ? ages[turns - 1] : now;
+    }
     for (const entity of visible) {
       if (selection.has(entity)) this.drawFootprint(g, entity, entity.side === 1 ? '#ff6a4d' : '#ffffff', 1);
       else if (entity === this.hover) this.drawFootprint(g, entity, entity.side === 1 ? '#ff6a4d' : '#ffffff', 0.5);
@@ -219,7 +233,7 @@ export class Engine {
     for (const entity of world.entities) {
       const x = TILE_X * (entity.x - entity.y);
       const y = TILE_Y * (entity.x + entity.y);
-      const margin = entity.unit ? 160 : 90 + 60 * Math.max(entity.width, entity.height);
+      const margin = entity.unit ? 120 + Math.max(...bodyOf(entity)) : 90 + 60 * Math.max(entity.width, entity.height);
       if (x < view.left - margin || x > view.right + margin || y < view.top - 60 || y > view.bottom + margin * 2.5) continue;
       entity.sx = x;
       entity.sy = y;
@@ -328,16 +342,16 @@ export class Engine {
     let picked;
     if (entity.unit) {
       const state = unitState(image, entity.anim, entity.direction);
-      picked = frameOf(image, state, now - entity.animAt, entity.anim !== ANIM.DIE);
+      picked = frameOf(image, state, this.elapsed(entity, now), entity.anim !== ANIM.DIE);
       // De cerca se usa el atlas en alta definición, si trae esa animación.
       const fine = item.hd && this.mode !== 'low' && this.camera.zoom * this.quality > image.scale ? detail(item.hd) : null;
       if (fine && state < fine.meta.states.length) {
-        const better = frameOf(fine, state, now - entity.animAt);
+        const better = frameOf(fine, state, this.elapsed(entity, now));
         if (better.frame) { picked = better; image = fine; }
       }
       if (!picked.frame) return null;
       const [, , w, h, ox, oy] = picked.frame;
-      const size = ((item.giant ??= GIANT.test(item.groups || '')) ? this.giants : 1) * (entity.scale || 1);
+      const size = this.sizeOf(entity);
       return { image, frame: picked.frame, x: ox * size, y: oy * size, w: w / image.scale * size, h: h / image.scale * size, mirror: entity.mirror };
     }
     const state = Math.min(entity.row[3] || 0, image.meta.states.length - 1);
@@ -347,17 +361,65 @@ export class Engine {
     return { image, frame: picked.frame, x: ox - Math.trunc(picked.box[0] / 2), y: oy - picked.box[1], w: w / image.scale, h: h / image.scale, mirror: 1 };
   }
 
+  // Marioneta del dibujo y la lista de piezas que toca, si compensa y hay margen en este fotograma.
+  puppetOf(entity, now) {
+    const { item } = entity;
+    if (!item.puppet) return null;
+    const image = sprite(item.sprite);
+    if (!image.ready || this.camera.zoom * this.quality <= image.scale * 0.8) return null;
+    const need = this.camera.zoom * this.quality * (entity.unit ? this.sizeOf(entity) : 1);
+    const puppet = detail(item.puppet, true, need);
+    if (!puppet) return null;
+    const pick = this.saving ? calmList : listOf;
+    let list;
+    let box;
+    if (entity.unit) {
+      list = pick(puppet.meta, unitState(image, entity.anim, entity.direction), this.elapsed(entity, now));
+    } else {
+      const state = Math.min(entity.row[3] || 0, image.meta.states.length - 1);
+      const still = staticFrame(image, state, entity, this.landOf(this.world));
+      list = pick(puppet.meta, state, now + entity.uid * 0.37, still ? still.index * (image.meta.states[state].s || 1) : null);
+      box = image.meta.states[state].b;
+    }
+    if (list < 0) return null;
+    if (this.saving && pieces(puppet.meta, list) > 1) {
+      const shot = baked(puppet, list, need, (entity.shotAt || 0) <= this.due);
+      if (shot) entity.shotAt = now;
+      entity.shot = shot || (entity.shotOf === puppet && entity.shot?.image.width ? entity.shot : null);
+      entity.shotOf = puppet;
+      return entity.shot ? { puppet, box, shot: entity.shot } : null;
+    }
+    this.pieces += pieces(puppet.meta, list);
+    return this.pieces > PIECES ? null : { puppet, list, box };
+  }
+
   drawEntity(g, entity, now) {
+    const drawn = this.puppetOf(entity, now);
+    if (drawn) {
+      const { puppet, list, box, shot } = drawn;
+      const grow = this.bounce(entity, now);
+      const size = entity.unit ? this.sizeOf(entity) : 1;
+      const wide = (entity.unit ? entity.mirror : 1) * size * (2 - grow);
+      const tall = size * grow;
+      const x = entity.unit ? 0 : -Math.trunc(box[0] / 2);
+      const y = entity.unit ? 0 : -box[1];
+      const fade = entity.fade === undefined ? 1 : Math.max(0, entity.fade);
+      if (shot) {
+        g.globalAlpha = fade;
+        g.setTransform(this.base.a * wide, 0, 0, this.base.d * tall, this.base.a * (entity.sx + x * wide) + this.base.e, this.base.d * (entity.sy + y * tall) + this.base.f);
+        g.drawImage(shot.image, shot.x, shot.y, shot.w, shot.h);
+        g.setTransform(this.base);
+        g.globalAlpha = 1;
+        return;
+      }
+      drawPuppet(g, puppet.image, puppet.meta, list, this.base, entity.sx + x * wide, entity.sy + y * tall, wide, tall, fade, puppet.share);
+      return;
+    }
     const place = this.placement(entity, now);
     if (!place) { this.drawPlaceholder(g, entity); return; }
     const { image, frame } = place;
     // Rebote al construir o al recibir una orden, desde la base del sprite.
-    let grow = 1;
-    if (entity.bornAt !== undefined) {
-      const t = (now - entity.bornAt) / 0.45;
-      if (t >= 1) entity.bornAt = undefined;
-      else grow = 1 + Math.sin(t * Math.PI * 2.2) * (1 - t) * 0.16 - (1 - t) ** 4 * 0.6;
-    }
+    const grow = this.bounce(entity, now);
     if (entity.fade !== undefined) g.globalAlpha = Math.max(0, entity.fade);
     if (place.mirror < 0 || grow !== 1) {
       g.save();
@@ -370,6 +432,19 @@ export class Engine {
     }
     if (entity.fade !== undefined) g.globalAlpha = 1;
   }
+
+  // Tiempo de animación: al ir más deprisa también se mueven más deprisa las piernas y las alas.
+  elapsed(entity, now) { return (now - entity.animAt) * (entity.anim === ANIM.WALK ? this.stride : 1); }
+
+  bounce(entity, now) {
+    if (entity.bornAt === undefined) return 1;
+    const t = (now - entity.bornAt) / 0.45;
+    if (t < 1) return 1 + Math.sin(t * Math.PI * 2.2) * (1 - t) * 0.16 - (1 - t) ** 4 * 0.6;
+    entity.bornAt = undefined;
+    return 1;
+  }
+
+  sizeOf({ item, scale }) { return ((item.giant ??= GIANT.test(item.groups || '')) ? this.giants : 1) * (scale || 1); }
 
   drawPlaceholder(g, entity) {
     const { item } = entity;

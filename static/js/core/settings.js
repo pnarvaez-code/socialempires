@@ -4,7 +4,7 @@ import { savePreferences } from '../net/api.js';
 
 const KEY = 'social-empires';
 // snow: null sigue el calendario (diciembre a Reyes) hasta que el jugador elige.
-const defaults = { theme: 'auto', particles: true, tutorial: {}, weather: true, dayNight: true, lights: true, snow: null, blood: true, dragons: 'original', quality: 'auto', language: 'es' };
+const defaults = { theme: 'auto', particles: true, tutorial: {}, weather: true, dayNight: true, lights: true, snow: null, blood: true, dragons: 'original', pace: 'fast', quality: 'auto', language: 'es' };
 
 function read() {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...defaults }; }
