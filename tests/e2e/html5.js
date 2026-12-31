@@ -595,6 +595,9 @@ const flows = {
     const stored = () => t.state(() => Object.values(window.socialEmpires.app.shop.stored).reduce((sum, amount) => sum + amount, 0));
     const units = () => t.state(() => window.socialEmpires.engine.world.entities.filter(entity => entity.unit && entity.side === 0).length);
 
+    // Con el reloj del audio averiado, como a veces en iPhone, la tienda se abre igual.
+    await page.mouse.click(5, 300);
+    await t.state(() => Object.defineProperty(BaseAudioContext.prototype, 'currentTime', { configurable: true, get: () => NaN }));
     await page.locator('[data-tool="shop"]').click();
     await page.locator('#tab-news').click();
     await t.shot('40-paquetes');

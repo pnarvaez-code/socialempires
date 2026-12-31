@@ -37,6 +37,8 @@ export function stopMusic() { track = null; music.pause(); }
 
 export function sound(name) {
   if (!account.effects || document.hidden || context?.state !== 'running') return;
+  // En iPhone y iPad el reloj del audio puede no tener valor mientras cambia la salida de sonido.
+  if (!Number.isFinite(context.currentTime)) return;
   const time = performance.now();
   if ((name === 'hit' || name === 'shot') && time - last < 110) return;
   last = time;
