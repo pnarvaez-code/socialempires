@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 SWF = ROOT / 'assets/flash/SocialEmpires1.0.14sec-fast.swf'
@@ -34,6 +34,9 @@ BUTTONS = {
     'units': 185, 'gears': 243, 'music-on': 246, 'sound-on': 249,
     'music-off': 258, 'sound-off': 261, 'move': 3399, 'store': 3403, 'flip': 3406,
 }
+# En el cliente eran imágenes pequeñas, no dibujos vectoriales: se amplían con suavizado.
+BITMAPS = set(BUTTONS) | {'square', 'zoom-track', 'zoom-out', 'zoom-in', 'ally-star', 'assist', 'people', 'add-cash', 'sell',
+                          'stat-attack', 'stat-interval', 'stat-range', 'stat-speed', 'stat-people'}
 SPLIT = {'button-brown', 'title-scroll'}
 SPRITES = {'daily': 981}
 IMAGES = {'add-ally': 3281}
@@ -69,10 +72,20 @@ def seamless(image):
     return joined
 
 
+def enlarge(image):
+    """Amplía una imagen pequeña sin escalones: bicúbica con el color premultiplicado y un realce de bordes."""
+    size = (image.width * ZOOM * 2, image.height * ZOOM * 2)
+    large = image.convert('RGBa').resize(size, Image.Resampling.BICUBIC).convert('RGBA')
+    large = large.filter(ImageFilter.UnsharpMask(radius=ZOOM * 1.4, percent=130, threshold=0))
+    return large.convert('RGBa').resize((size[0] // 2, size[1] // 2), Image.Resampling.LANCZOS).convert('RGBA')
+
+
 def save(path, name):
     with Image.open(path) as image:
         image = image.convert('RGBA')
         image = image.crop(image.getchannel('A').getbbox())
+        if name in BITMAPS:
+            image = enlarge(image)
         if name in SPLIT:
             image = seamless(image)
         image.save(OUT / f'{name}.webp', quality=88, method=6, alpha_quality=95)
@@ -86,9 +99,11 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
         for kind, table in (('shape', SHAPES), ('button', BUTTONS), ('sprite', SPRITES), ('image', IMAGES)):
-            export(jar, kind, table.values(), work / kind)
-            for name, number in table.items():
-                save(find(work / kind, number), name)
+            for folder, zoom, names in ((work / kind, ZOOM, table.keys() - BITMAPS), (work / f'{kind}-1', 1, table.keys() & BITMAPS)):
+                if names:
+                    export(jar, kind, [table[name] for name in names], folder, zoom)
+                for name in names:
+                    save(find(folder, table[name]), name)
         king(jar, work / 'king')
         fonts(jar, work / 'fonts')
 

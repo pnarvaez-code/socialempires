@@ -114,6 +114,12 @@ python tools/build_html5_ui.py --ffdec ruta/a/ffdec-cli.jar
 - De serie el mapa es de día y despejado, como en 2011. El clima y la noche se activan en el menú.
 - En móvil son las mismas piezas recolocadas.
 
+### Zoom y nitidez
+
+- Alejando del todo cabe el mapa entero en cualquier pantalla (`minZoom` en `camera.js`).
+- De lejos cada atlas se dibuja con una copia a la mitad o a la cuarta parte (`Sprite.view` en `assets.js`); si falta memoria se suelta la grande.
+- Calidad **Ultra**: el lienzo se dibuja al doble o más, hasta 4K. La automática la prueba una sola vez por ordenador y la conserva solo si va fluida; en móvil hay que elegirla en Menú → Calidad gráfica.
+
 ### Bono diario
 
 `html5_game.py` (`daily`) y `static/js/ui/daily.js`. Los premios salen de la configuración original (`DAILY_BONUS_CONFIG`): 250 de oro, un héroe, 1 de cash, un héroe y 3 de cash. El día cambia a las 00:00 UTC; si se salta uno, la serie empieza de nuevo. Comparte `bonusNextId` y `timestampLastBonus` con el cliente Flash.
