@@ -211,10 +211,12 @@ export class Engine {
   tryUltra(elapsed) {
     if (COARSE || this.fallen || this.saving || remembered() || this.sharpness('ultra') <= this.sharpness('high')) return;
     this.trial = elapsed > 21 && !this.extra ? 0 : this.trial + elapsed / 1000;
+    // Tirones sueltos también cuentan: más de medio segundo en toda la prueba y el equipo va justo.
+    if (this.extra && elapsed > 21) this.late += elapsed;
     if (!this.extra && this.trial > 3) {
-      Object.assign(this, { extra: true, trial: 0, slow: 0 });
+      Object.assign(this, { extra: true, trial: 0, slow: 0, late: 0 });
       this.resize();
-    } else if (this.extra && this.slow > 15) this.leaveUltra();
+    } else if (this.extra && (this.slow > 15 || this.late > 500)) this.leaveUltra();
     else if (this.extra && this.trial > 8) remember('si');
   }
 
