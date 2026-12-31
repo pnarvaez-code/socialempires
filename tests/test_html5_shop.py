@@ -151,3 +151,51 @@ def test_puppets_match_their_header_and_are_offered_in_the_catalog():
         assert (4 + size) % 4 == 0 and len(data) == 4 + size + 4 * len(starts) + 16 * head['poses'] + 2 * starts[-1]
         assert max(max(state) for state in head['states'] if state) < head['lists']
     assert len(offered) > 900
+
+
+# ------------------------------------------------------- personajes y dibujos
+
+def test_every_numbered_drawing_of_a_character_is_for_sale():
+    """Los dragones épicos adultos y sus jinetes tenían dibujo, pero faltaban en el catálogo."""
+    import os
+    import re
+    import html5_api
+    from bundle import ASSETS_DIR
+    items = {item['img']: item for item in html5_api.catalog_items()}
+    drawn = {name[:-4] for name in os.listdir(os.path.join(ASSETS_DIR, 'buildingsprites')) if re.match(r'2[123]\d\d_.*\.swf$', name)}
+    assert len(drawn) > 180 and not drawn - set(items)
+    for name in drawn:
+        item = items[name]
+        assert item['in_store'] and item['cost'] > 0 and item['thumb'] and item['sprite'], name
+        assert not item['name'].endswith((' Dragon', ' Rider', ' Draggy', ' Colossus', ' Goddess')), item['name']
+    dragon, rider = items['2205_jewelEpicDragon'], items['2207_jewelEpicDragonRider']
+    assert items['2199_blackEpicDragon']['life'] < dragon['life'] < rider['life'] < items['2256_diamondsSavageDragon']['life']
+
+
+def test_the_store_only_shows_sharp_thumbnails():
+    import os
+    import html5_api
+    from bundle import ASSETS_DIR
+    sold = [item for item in html5_api.catalog_items() if item['in_store'] and item['thumb']]
+    assert not [item['name'] for item in sold if not item['thumb'].startswith('/assets/html5/thumbs/')]
+    assert all(os.path.getsize(os.path.join(ASSETS_DIR, item['thumb'][len('/assets/'):])) > 1000 for item in sold)
+
+
+def test_flash_masks_cut_what_they_cover():
+    """El volcán salía como una columna de fuego porque se ignoraban las máscaras."""
+    import sys
+    from pathlib import Path
+    from PIL import Image
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+    from build_html5_sprites import IDENTITY, Movie
+    movie = Movie.__new__(Movie)
+    movie.sprites, movie.lengths, movie.cuts = {}, {}, {}
+    movie.images = {1: Image.new('RGBA', (100, 100), 'red'), 2: Image.new('RGBA', (20, 10), 'blue'), 3: Image.new('RGBA', (8, 8), 'green')}
+    movie.bounds = {1: (0, 0, 100, 100), 2: (0, 0, 20, 10), 3: (0, 0, 8, 8)}
+    window = (1.0, 0.0, 0.0, 1.0, 30, 40)
+    display = {1: (2, window, None, 0, 0, 2), 2: (1, IDENTITY, None, 0, 0, 0), 3: (3, IDENTITY, None, 0, 0, 0)}
+    fire, free = movie.parts(display, 0)
+    assert movie.extent([fire]) == (30, 40, 50, 50) and free[0] == 3
+    assert movie.render([fire])[0].size == (20, 10)
+    display[1] = (2, (9.0, 0.0, 0.0, 20.0, -30, -40), None, 0, 0, 2)
+    assert movie.parts(display, 0)[0][0] == 1  # La máscara lo cubre entero: sigue siendo la misma forma.

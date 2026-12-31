@@ -108,6 +108,7 @@ try:
     click('[data-tool="shop"]')
     time.sleep(0.6)
     shot('safari-3-tienda')
+    driver.find_element(By.ID, 'shop-search').send_keys(js('return se.app.catalog.get(10).name'))
     click('#shop-cards [data-item="10"]')
     click('#place-ok')
     until('se.engine.world.entities.some(entity => entity.id === 10)')

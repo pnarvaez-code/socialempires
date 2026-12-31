@@ -116,7 +116,9 @@ def tags(data, offset, end):
 
 
 def timeline(data, offset, end):
-    """Lista de fotogramas; cada uno es {profundidad: (char, matriz, color, ratio, desde)}."""
+    """Lista de fotogramas; cada uno es {profundidad: (char, matriz, color, ratio, desde, máscara)}.
+
+    `máscara` es 0 o la última profundidad que recorta ese objeto, que entonces no se dibuja."""
     frames, display = [], {}
     for kind, body in tags(data, offset, end):
         if kind == 1:
@@ -131,7 +133,7 @@ def timeline(data, offset, end):
             if flags2 & 8 or (flags2 & 16 and flags & 2):
                 cursor = body.index(0, cursor) + 1
             previous = display.get(depth) if flags & 1 else None
-            char, matrix, color, ratio, since = previous or (None, IDENTITY, None, 0, len(frames))
+            char, matrix, color, ratio, since, clip = previous or (None, IDENTITY, None, 0, len(frames), 0)
             if flags & 2:
                 char = struct.unpack_from('<H', body, cursor)[0]
                 cursor += 2
@@ -143,11 +145,12 @@ def timeline(data, offset, end):
             if flags & 16:
                 ratio = struct.unpack_from('<H', body, cursor)[0]
                 cursor += 2
-            if flags & 64:      # las máscaras no se dibujan
-                display.pop(depth, None)
-                continue
+            if flags & 32:
+                cursor = body.index(0, cursor) + 1
+            if flags & 64:
+                clip = struct.unpack_from('<H', body, cursor)[0]
             if char is not None:
-                display[depth] = (char, matrix, color, ratio, since)
+                display[depth] = (char, matrix, color, ratio, since, clip)
         elif kind == 28:
             display.pop(struct.unpack_from('<H', body)[0], None)
         elif kind == 5:
@@ -168,7 +171,7 @@ class Movie:
         _, offset = read_rect(data, 0)
         self.fps = data[offset + 1] or 24
         self.shapes_dir = shapes / path.name
-        self.sprites, self.bounds, self.images, self.lengths = {}, {}, {}, {}
+        self.sprites, self.bounds, self.images, self.lengths, self.cuts = {}, {}, {}, {}, {}
         root = None
         candidates = []
         for kind, body in tags(data, offset + 4, len(data)):
@@ -197,10 +200,71 @@ class Movie:
 
     def parts(self, display, tick):
         out = []
-        for level in sorted(display):
-            char, matrix, color, _, _ = display[level]
-            self.flatten(char, tick, matrix, color, out)
+        self.layers(display, out, lambda entry, into: self.flatten(entry[0], tick, entry[1], entry[2], into))
         return out
+
+    def layers(self, display, out, draw):
+        """Dibuja las profundidades en orden y recorta las que caen bajo una máscara."""
+        masks = []
+        for level in sorted(display):
+            entry = display[level]
+            pieces = []
+            draw(entry, pieces)
+            if entry[5]:
+                masks.append((entry[5], pieces))
+                continue
+            for last, mask in masks:
+                if level <= last:
+                    pieces = [cut for cut in (self.clipped(piece, mask) for piece in pieces) if cut]
+            out += pieces
+
+    def clipped(self, piece, mask):
+        """La pieza recortada por la máscara, como si fuera otra forma; None si no se ve nada."""
+        char, matrix, color = piece
+        image = self.shape(char)
+        a, b, c, d, x, y = matrix
+        det = a * d - b * c
+        if image is None or abs(det) < 1e-9:
+            return None
+        inverse = (d / det, -b / det, -c / det, a / det, (c * y - d * x) / det, (b * x - a * y) / det)
+        local = tuple((shape, tuple(round(value, 3 if place < 4 else 1) for place, value in enumerate(multiply(inverse, place_)))) for shape, place_, _ in mask)
+        key = ('recorte', char, local)
+        if key not in self.cuts:
+            self.cuts[key] = self.cut(key, image, self.bounds[char], local)
+        made = self.cuts[key]
+        return made and (made, matrix, color)
+
+    def cut(self, key, image, bounds, mask):
+        left, top = bounds[:2]
+        zoom_x = image.width / max(1, bounds[2] - left)
+        zoom_y = image.height / max(1, bounds[3] - top)
+        window = np.zeros((image.height, image.width), np.float32)
+        for char, matrix in mask:
+            shape = self.shape(char)
+            if shape is None:
+                continue
+            x0, y0, x1, y1 = self.bounds[char]
+            stretch = (shape.width / max(1, x1 - x0), 0, 0, shape.height / max(1, y1 - y0), -x0 * shape.width / max(1, x1 - x0), -y0 * shape.height / max(1, y1 - y0))
+            a, b, c, d, x, y = matrix
+            det = a * d - b * c
+            if abs(det) < 1e-9:
+                continue
+            back = (d / det, -b / det, -c / det, a / det, (c * y - d * x) / det, (b * x - a * y) / det)
+            a, b, c, d, x, y = multiply(stretch, multiply(back, (1 / zoom_x, 0, 0, 1 / zoom_y, left, top)))
+            alpha = np.asarray(shape.getchannel('A').transform(image.size, Image.AFFINE, (a, c, x, b, d, y), Image.BILINEAR), np.float32)
+            window = np.maximum(window, alpha / max(1, shape.getchannel('A').getextrema()[1]))  # Flash ignora la opacidad de la máscara.
+        source = np.asarray(image)
+        if not (source[..., 3] * (1 - window) > 8).any():
+            return key[1]
+        result = source.copy()
+        result[..., 3] = (source[..., 3] * window).round()
+        result = Image.fromarray(result, 'RGBA')
+        box = result.getchannel('A').point(lambda value: 255 if value > 3 else 0).getbbox()
+        if not box:
+            return None
+        self.images[key] = result.crop(box)
+        self.bounds[key] = (left + box[0] / zoom_x, top + box[1] / zoom_y, left + box[2] / zoom_x, top + box[3] / zoom_y)
+        return key
 
     def shape(self, char):
         if char not in self.images:
@@ -234,11 +298,14 @@ class Movie:
             if not frames:
                 return
             index = frame % len(frames)
-            for level in sorted(frames[index]):
-                child, local, tint, ratio, since = frames[index][level]
+
+            def draw(entry, into):
+                child, local, tint, _, since, _ = entry
                 self.flatten(child, max(0, index - since) if len(frames) > 1 else frame,
                              multiply(matrix, local), color if tint is None else
-                             tint if color is None else combine(color, tint), out, depth + 1)
+                             tint if color is None else combine(color, tint), into, depth + 1)
+
+            self.layers(frames[index], out, draw)
         elif char in self.bounds:
             out.append((char, matrix, color))
 

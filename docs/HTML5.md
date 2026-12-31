@@ -155,7 +155,11 @@ El servidor solo admite la dirección de `PAGES_ORIGIN` (por defecto `https://pn
 
 `assets/html5/hd` contiene una segunda versión, más nítida, de los personajes pequeños (reposo y marcha). El cliente la carga después de la normal, solo si el zoom la aprovecha y dentro de un límite de memoria (240 MB en escritorio, 56 MB en pantallas táctiles). La genera `tools/build_html5_hd.py`.
 
-`assets/html5/puppets` guarda los personajes grandes (dragones, dioses, monstruos) y los edificios como **marionetas**: las piezas sueltas del SWF original, hasta al doble de su tamaño, y las posiciones de cada una en cada fotograma. El navegador las compone al dibujar, como hacía Flash, así que un dragón de 900 píxeles se ve nítido con un solo archivo de unos cientos de KB. Las genera `tools/build_html5_puppets.py` y las dibuja `static/js/engine/puppet.js`.
+`assets/html5/puppets` guarda los personajes grandes (dragones, dioses, monstruos) y los edificios como **marionetas**: las piezas sueltas del SWF original, hasta al doble de su tamaño, y las posiciones de cada una en cada fotograma. El navegador las compone al dibujar, como hacía Flash, así que un dragón de 900 píxeles se ve nítido con un solo archivo de unos cientos de KB. Las genera `tools/build_html5_puppets.py` y las dibuja `static/js/engine/puppet.js`. Las máscaras de Flash se aplican al convertir (`Movie.clipped`), así que las piezas ya salen recortadas.
+
+`assets/html5/thumbs` son las miniaturas de la tienda a 240 × 240 (las originales miden 90 × 90): los edificios se componen desde su marioneta y los retratos se amplían con Real-ESRGAN. Las genera `tools/build_html5_thumbs.py`.
+
+`config/patch/epic_dragons.json` añade los 87 dragones épicos, jinetes, colosos y la diosa del fuego cuyo dibujo estaba en el proyecto pero no en el catálogo. Su vida y su ataque siguen la progresión de los vecinos de la misma serie.
 
 - En memoria se guardan enteras, a la mitad o a la cuarta parte según el zoom, con un límite de 90 millones de píxeles (24 en pantallas táctiles).
 - Si el equipo va justo, cada pose se monta una vez, se guarda y se repite a 10 por segundo; solo después se baja la resolución.
