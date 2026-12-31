@@ -19,6 +19,10 @@ const FONT = '"Inter Variable", system-ui, sans-serif';
 
 // En algunos edificios los fotogramas no son una animación sino variantes:
 // árboles según el bioma, ranchos según sus ocupantes, minas terminadas o en obras.
+// Ancho y alto de una unidad para el aro, la barra de vida y los clics; las grandes lo traen en su atlas.
+const SOLDIER = [52, 74];
+const bodyOf = entity => (entity.item.sprite && sprite(entity.item.sprite).meta?.body) || SOLDIER;
+
 function staticFrame(image, stateIndex, entity, skin) {
   const state = image.meta.states[stateIndex];
   const count = state.f.length;
@@ -299,7 +303,8 @@ export class Engine {
     const pulse = alpha === 1 ? 1 + Math.sin(this.now * 5) * 0.04 : 1;
     if (entity.unit) {
       g.beginPath();
-      g.ellipse(entity.sx, entity.sy, 26 * pulse, 13 * pulse, 0, 0, Math.PI * 2);
+      const ring = bodyOf(entity)[0] / 2 * pulse;
+      g.ellipse(entity.sx, entity.sy, ring, ring / 2, 0, 0, Math.PI * 2);
     } else {
       this.diamond(g, entity.sx, entity.sy, entity.width, entity.height);
     }
@@ -410,7 +415,7 @@ export class Engine {
     const hurt = entity.hp < entity.maxHp;
     if (entity.dead || entity.side === 2 || !(hurt || (entity.unit && this.selection.has(entity)))) return;
     const width = entity.unit ? 44 : 84;
-    const top = entity.sy - (entity.unit ? 84 : 60 + 40 * entity.height);
+    const top = entity.sy - (entity.unit ? bodyOf(entity)[1] + 10 : 60 + 40 * entity.height);
     this.pill(g, entity.sx - width / 2 - 2, top - 2, width + 4, 10, 'rgba(12,20,34,.72)');
     const ratio = Math.max(0, entity.shownHp / entity.maxHp);
     if (ratio > 0.02) this.pill(g, entity.sx - width / 2, top, Math.max(6, width * ratio), 6, entity.side === 1 ? '#ff5c4d' : ratio > 0.5 ? '#46d17b' : ratio > 0.25 ? '#ffc531' : '#ff5c4d');
@@ -528,10 +533,11 @@ export class Engine {
     let bestDistance = Infinity;
     for (const entity of this.visible) {
       if (!entity.unit || entity.dead) continue;
+      const [width, height] = bodyOf(entity);
       const dx = point.x - entity.sx;
-      const dy = point.y - (entity.sy - 32);
+      const dy = point.y - (entity.sy + 5 - height / 2);
       const distance = Math.hypot(dx, dy * 0.7);
-      if (Math.abs(dx) < 26 + slack && Math.abs(dy) < 42 + slack && distance < bestDistance) { best = entity; bestDistance = distance; }
+      if (Math.abs(dx) < width / 2 + slack && Math.abs(dy) < height / 2 + 5 + slack && distance < bestDistance) { best = entity; bestDistance = distance; }
     }
     if (best) return best;
     for (let index = this.visible.length - 1; index >= 0; index -= 1) {

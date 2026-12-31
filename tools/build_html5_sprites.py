@@ -39,6 +39,7 @@ SOURCE = ROOT / 'assets' / 'buildingsprites'
 OUTPUT = ROOT / 'assets' / 'html5' / 'sprites'
 MAX_LOOP = 40          # fotogramas por animación
 MAX_ATLAS = 4096
+OWN_ART = {'cuyo'}  # Tiene su propia herramienta: build_cuyo.py.
 BUDGET = 2_000_000     # píxeles por atlas: limita la descarga y la memoria de Chrome
 RARE_BUDGET = 500_000   # variantes que casi nunca se ven: pesan menos en el repositorio
 LAND_BUDGET = 9_000_000  # losetas de terreno de 2160x1080
@@ -451,7 +452,7 @@ def main():
     options = parser.parse_args()
     OUTPUT.mkdir(parents=True, exist_ok=True)
     names = [name for name in options.only.split(',') if name] or sorted(
-        path.stem for path in SOURCE.glob('*.swf') if (options.shapes / path.name).is_dir())
+        path.stem for path in SOURCE.glob('*.swf') if (options.shapes / path.name).is_dir() and path.stem not in OWN_ART)
     if options.missing:
         names = [name for name in names if not (OUTPUT / f'{name}.json').exists()]
     total, failed = 0, []

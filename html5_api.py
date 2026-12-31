@@ -25,6 +25,7 @@ from web_delivery import compress_json_response
 html5_bp = Blueprint('html5', __name__)
 SPRITES = os.path.join(ASSETS_DIR, 'html5', 'sprites')
 DETAILED = os.path.join(os.path.dirname(SPRITES), 'hd')
+PORTRAITS = os.path.join(os.path.dirname(SPRITES), 'thumbs')  # Sustituyen a la miniatura original.
 CLIENT_FILES = ('static/js', 'static/css')
 
 
@@ -223,6 +224,7 @@ def catalog_items(language='es'):
     thumbs = {name for name in os.listdir(os.path.join(ASSETS_DIR, 'buildingthumbs'))}
     sprites = {name[:-5] for name in os.listdir(SPRITES) if name.endswith('.json')} if os.path.isdir(SPRITES) else set()
     detailed = {name[:-5] for name in os.listdir(DETAILED) if name.endswith('.json')} if os.path.isdir(DETAILED) else set()
+    portraits = set(os.listdir(PORTRAITS)) if os.path.isdir(PORTRAITS) else set()
     # El catálogo de 2012 modificado pone a todos la misma velocidad: aquí se usa la de cada uno en el juego original.
     with open(os.path.join(BASE_DIR, 'config', 'original_speeds.json'), encoding='utf-8') as source:
         speeds = json.load(source)
@@ -240,6 +242,8 @@ def catalog_items(language='es'):
         if item['type'] != 'u':
             entry['width'], entry['height'] = rules.size_of(entry['id'])
         entry['thumb'] = f'/assets/buildingthumbs/{image}.jpg' if image + '.jpg' in thumbs else None
+        if image + '.jpg' in portraits:
+            entry['thumb'] = f'/assets/html5/thumbs/{image}.jpg'
         # La fecha va en la dirección: al cambiar un dibujo no se queda el antiguo en caché.
         entry['sprite'] = versioned(SPRITES, image) if image in sprites else None
         if item['type'] == 'u' and image in detailed:

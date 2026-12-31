@@ -136,6 +136,8 @@ El servidor solo admite la dirección de `PAGES_ORIGIN` (por defecto `https://pn
 
 `assets/html5/hd` contiene una segunda versión, más nítida, de 580 personajes (reposo y marcha). El cliente la carga después de la normal, solo si el zoom la aprovecha y dentro de un límite de memoria (240 MB en escritorio, 56 MB en pantallas táctiles). La genera `tools/build_html5_hd.py`.
 
+Cuyo no sale de su SWF, que traía el suelo pegado a los pies: `tools/build_cuyo.py` monta su reposo, galope, mordisco y caída con las 20 poses de `tools/art/cuyo_poses.webp`. Su retrato está en `assets/html5/thumbs/`; un archivo ahí sustituye a la miniatura original de cualquier artículo.
+
 ## Nada desaparece sin querer
 
 - Las tropas que caen en el propio imperio se levantan a los doce segundos; solo se pierden en las batallas.

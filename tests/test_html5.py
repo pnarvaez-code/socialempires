@@ -760,3 +760,14 @@ def test_late_answers_do_not_reopen_a_closed_session(player, monkeypatch):
         patch.setattr('pages_access.RENEW_AFTER', -1)
         assert 'Set-Cookie' in player.http.get('/api/html5/purchases').headers
     assert 'Set-Cookie' not in player.http.get('/api/html5/purchases').headers
+
+
+def test_cuyo_has_every_animation_and_its_portrait(client):
+    cuyo = next(item for item in client.get('/api/html5/catalog').json if item['id'] == 9500)
+    assert cuyo['thumb'] == '/assets/html5/thumbs/cuyo.jpg' and client.get(cuyo['thumb']).status_code == 200
+    for sprite, states in ((cuyo['sprite'], 20), (cuyo['hd'], 10)):
+        meta = client.get(sprite.split('?')[0] + '.json').json
+        assert len(meta['states']) == states and meta['body'][1] > 100
+        for number, state in enumerate(meta['states']):
+            assert all(0 <= frame < len(meta['frames']) for frame in state['f'])
+            assert len(set(state['f'])) > 2, f'el estado {number} no se anima'

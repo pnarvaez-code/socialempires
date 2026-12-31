@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from build_html5_sprites import MAX_ATLAS, MAX_LOOP, OUTPUT, ROOT, SOURCE, Movie, multiply, pack
+from build_html5_sprites import MAX_ATLAS, MAX_LOOP, OUTPUT, OWN_ART, ROOT, SOURCE, Movie, multiply, pack
 
 HD = ROOT / 'assets' / 'html5' / 'hd'
 BUDGET = 1_500_000
@@ -142,7 +142,7 @@ def main():
     options = parser.parse_args()
     upscale = Upscaler(options.model, 1)
     names = [name for name in options.only.split(',') if name] or sorted(
-        name for name in characters() if (OUTPUT / f'{name}.json').exists() and (SOURCE / f'{name}.swf').exists())
+        name for name in characters() - OWN_ART if (OUTPUT / f'{name}.json').exists() and (SOURCE / f'{name}.swf').exists())
     part, parts = map(int, options.part.split('/'))
     for name in names[part::parts]:
         if options.missing and (HD / f'{name}.json').exists():
