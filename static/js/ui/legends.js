@@ -1,0 +1,316 @@
+// Menús de los edificios legendarios: cementerio, templo, altares, nidos, colecciones, jinetes y hechizos.
+import { app } from '../core/app.js';
+import { sound } from '../core/audio.js';
+import { clock, number, RESOURCE } from '../core/format.js';
+import * as eco from '../game/economy.js';
+import { spellLevel } from '../game/spells.js';
+import { asset } from '../net/site.js';
+import { art, closeDialog, dialogOpen, h, icon, openDialog, price, thumb, toast } from './dom.js';
+
+const rules = () => eco.state.config.legends;
+const mine = () => eco.state.legends;
+const item = id => app.catalog.get(id);
+const titled = (id, body) => openDialog(item(id).name, body, { tone: 'wide' });
+const ui = name => asset(`/assets/html5/ui/${name}.webp`);
+const lead = (text, ...stats) => h('div', { class: 'lead' }, h('p', {}, text), h('div', { class: 'purses' }, stats));
+const purse = (picture, text, id) => h('span', { class: 'purse', id }, picture, h('b', {}, text));
+const cash = () => purse(art('cash'), number(eco.state.resources.cash));
+const potions = () => purse(icon('flask-round'), number(mine().potions), 'potions');
+const mana = () => purse(art('mana'), number(mine().mana), 'mana');
+const empty = text => h('p', { class: 'odds' }, text);
+const banner = (name, ...inside) => h('div', { class: 'banner', style: `background-image:url("${ui(name)}")` }, inside);
+const wide = { tone: 'wide' };
+
+// Unidades propias del mapa, por tipo: [[id, cantidad], …] de la más fuerte a la más débil.
+function army(filter = () => true) {
+  const counts = new Map();
+  for (const entity of app.home.world.entities) {
+    if (entity.unit && entity.side === 0 && filter(entity.item)) counts.set(entity.id, (counts.get(entity.id) || 0) + 1);
+  }
+  return [...counts].sort((a, b) => item(b[0]).attack - item(a[0]).attack);
+}
+const owned = id => app.home.world.entities.filter(entity => entity.unit && entity.side === 0 && entity.id === id).length;
+
+// Envía la acción una sola vez y vuelve a pintar el menú con el estado nuevo.
+let busy = false;
+async function send(cmd, args, redraw, note = '') {
+  if (busy) return null;
+  busy = true;
+  const answer = await app.home.act(cmd, args).finally(() => { busy = false; });
+  if (answer) { sound('collect'); if (note) toast(note, 'good'); }
+  if (dialogOpen()) redraw();
+  return answer;
+}
+const afford = (...prices) => {
+  if (eco.affordable(prices)) return true;
+  toast(eco.missing(prices), 'error');
+  return false;
+};
+const button = (label, run, { cost = null, quiet = false, id = null, disabled = false } = {}) => h('button', { class: `btn small${quiet ? ' quiet' : ''}`, id, disabled, onclick: () => { if (!cost || afford(cost)) run(); } },
+  label, cost ? price(...cost, eco.enough(...cost)) : null);
+
+// Pregunta y vuelve al menú de origen tanto al aceptar como al cancelar.
+function ask(title, text, action, run, back, extra = null) {
+  openDialog(title, [h('p', {}, text), extra, h('div', { class: 'actions' }, h('button', { class: 'btn quiet', onclick: back }, 'Cancelar'),
+    h('button', { class: 'btn danger', id: 'confirm', onclick: () => { back(); run(); } }, action))], { back });
+}
+
+const card = (id, count, ...rest) => h('article', { class: 'tile-card unit', 'data-unit': id }, thumb(item(id)), count > 1 ? h('b', { class: 'count' }, `× ${count}`) : null, h('strong', {}, item(id).name), rest);
+
+// Cuenta atrás viva: al llegar a cero se vuelve a pintar el menú.
+function wait(until, skip, redraw) {
+  const text = h('b', {}, clock(until - eco.now()));
+  const timer = setInterval(() => {
+    if (!text.isConnected) { clearInterval(timer); return; }
+    const left = until - eco.now();
+    text.textContent = clock(Math.max(0, left));
+    if (left <= 0) { clearInterval(timer); redraw(); }
+  }, 1000);
+  return h('div', { class: 'waiting' }, icon('hourglass'), h('span', {}, 'Siguiente paso en'), text, skip);
+}
+const steps = (done, total) => h('div', { class: 'steps', role: 'img', 'aria-label': `${done} de ${total}` }, Array.from({ length: total }, (_, index) => h('i', { class: index < done ? 'done' : '' })));
+
+// --------------------------------------------------------------- cementerio y héroes
+
+export function graveyard() {
+  const { graves, graveyard: room, potions: kept } = mine();
+  const { potion, graves: cost, gravesStep, gravesMax } = rules();
+  const total = graves.reduce((sum, [, amount]) => sum + amount, 0);
+  titled(486, [
+    banner('graveyard', h('span', { class: 'purse', id: 'graves' }, icon('skull'), h('b', {}, `${total} / ${room}`)), potions(), cash()),
+    h('p', { class: 'hint' }, 'Aquí descansan las unidades que caen en batalla. Revívelas con pociones.'),
+    graves.length ? h('div', { class: 'gallery units' }, graves.map(([id, amount]) => card(id, amount,
+      h('button', { class: 'btn small', 'data-revive': id, onclick: () => {
+        if (kept < item(id).potion) toast(`Te faltan ${item(id).potion - kept} pociones.`, 'error');
+        else send('revive', { unit: id }, graveyard, `${item(id).name} ha vuelto a la vida.`);
+      } }, 'Revivir', h('span', { class: 'price' }, icon('flask-round'), `${item(id).potion}`))))) : empty('No hay nadie enterrado. Las unidades que pierdas en tu próxima batalla aparecerán aquí.'),
+    h('div', { class: 'actions' },
+      room < gravesMax ? button(`+${gravesStep} tumbas`, () => send('graveyard_expand', {}, graveyard), { cost: ['c', cost], quiet: true, id: 'more-graves' }) : null,
+      button('Comprar poción', () => send('potion_buy', {}, graveyard), { cost: ['c', potion], id: 'buy-potion' }))]);
+}
+
+export function heroGrave() {
+  const { deadHeroes } = mine();
+  titled(239, [
+    lead('Los héroes que caen en batalla se reviven aquí con oro.', purse(art('gold'), number(eco.state.resources.coins))),
+    deadHeroes.length ? h('div', { class: 'gallery units' }, deadHeroes.map(([id, amount]) => card(id, amount,
+      button('Revivir', () => send('hero_revive', { unit: id }, heroGrave, `${item(id).name} ha vuelto a la vida.`), { cost: ['g', item(id).hero * rules().heroGold] })))) : empty('Ningún héroe ha caído.')]);
+}
+
+export function heroAltar() {
+  titled(150, [lead('Contrata héroes. Si caen en batalla, la tumba de los héroes los revive.', cash()),
+    h('div', { class: 'gallery units' }, rules().heroes.map(id => card(id, 1, h('small', {}, `Ataque ${item(id).attack} · Vida ${number(item(id).life)}`),
+      button('Contratar', () => send('hero_buy', { unit: id }, heroAltar, `${item(id).name} se une a tu imperio.`), { cost: ['c', item(id).hero] }))))]);
+}
+
+// --------------------------------------------------------------- altar de sacrificio
+
+const ransom = unit => (unit.cost_type === 'g' ? Math.floor(unit.cost / 20) : 0);
+export function altar() {
+  // Primero las que devuelven oro: es difícil entregar un dragón por error.
+  const units = army(unit => unit.subcat_functional !== 81).sort((a, b) => (ransom(item(b[0])) > 0) - (ransom(item(a[0])) > 0) || item(a[0]).attack - item(b[0]).attack);
+  const offer = (id, count) => {
+    let amount = 1;
+    const label = h('b', {});
+    const reward = h('span', {});
+    const change = delta => {
+      amount = Math.max(1, Math.min(count, 50, amount + delta));
+      label.textContent = `${amount} / ${count}`;
+      reward.replaceChildren('Recibirás ', price('g', ransom(item(id)) * amount));
+    };
+    change(0);
+    ask(`Sacrificar: ${item(id).name}`, 'La unidad desaparece para siempre y no pasa por el cementerio.', 'Sacrificar', () => send('sacrifice', { unit: id, amount }, altar), altar,
+      h('div', { class: 'offer' }, thumb(item(id)), h('span', { class: 'stepper' }, h('button', { 'aria-label': 'Menos', onclick: () => change(-1) }, icon('minus')), label, h('button', { 'aria-label': 'Más', id: 'more', onclick: () => change(1) }, icon('plus'))), reward));
+  };
+  titled(225, [lead('Entrega unidades que ya no necesites y recupera una parte de su oro.', purse(art('gold'), number(eco.state.resources.coins))),
+    units.length ? h('div', { class: 'gallery units' }, units.map(([id, count]) => card(id, count,
+      h('button', { class: 'btn small', 'data-offer': id, onclick: () => offer(id, count) }, 'Sacrificar', price('g', ransom(item(id))))))) : empty('No tienes unidades en el mapa.')]);
+}
+
+// --------------------------------------------------------------- templo del dragón supremo
+
+export function temple() {
+  const { done, until } = mine().temple;
+  const { temple: list, templeSkip } = rules();
+  const waiting = until > eco.now();
+  const complete = done.length === list.length;
+  const have = { g: 'coins', s: 'stone', w: 'wood', f: 'food', c: 'cash' };
+  const step = ([kind, what], index) => {
+    const unit = kind === 'u' || kind === 'i' ? item(what) : null;
+    const count = kind === 'u' ? owned(what) : kind === 'i' ? Number(app.shop.stored[what]) || 0 : kind === 'm' ? mine().mana : eco.state.resources[have[kind]];
+    const enough = count >= (unit ? 1 : what);
+    const give = () => send('temple_offer', { step: index }, temple, 'El templo acepta tu ofrenda.');
+    const offer = () => {
+      if (kind === 'u') ask(`Entregar: ${unit.name}`, 'El dragón se queda en el templo para siempre.', 'Entregar', give, temple);
+      else give();
+    };
+    const finished = done.includes(index);
+    const label = kind === 'm' ? 'maná' : unit ? '' : RESOURCE[kind].name;
+    return h('article', { class: `tile-card step${finished ? ' done' : ''}`, 'data-step': index }, unit ? thumb(unit) : art(kind === 'm' ? 'mana' : RESOURCE[kind].art),
+      h('strong', {}, unit ? unit.name : `${number(what)} de ${label}`),
+      finished ? h('span', { class: 'state' }, icon('check'), 'Entregado')
+        : enough ? h('button', { class: 'btn small', disabled: waiting, onclick: offer }, 'Entregar')
+          : kind === 'i' ? h('button', { class: 'btn small quiet', onclick: () => collections(temple) }, 'Ver colección')
+            : h('span', { class: 'lack' }, icon('lock'), unit ? 'No lo tienes' : `Tienes ${number(count)}`));
+  };
+  titled(1394, [
+    h('div', { class: 'summon' }, thumb(item(2003)), h('div', {}, h('strong', {}, item(2003).name), h('small', {}, `Ataque ${item(2003).attack} · Vida ${number(item(2003).life)} · Población ${item(2003).population}`), steps(done.length, list.length)),
+      h('div', { class: 'purses' }, mana(), cash())),
+    complete ? h('button', { class: 'btn gold', id: 'summon', onclick: () => send('temple_summon', {}, temple, '¡El dragón supremo ha despertado!') }, icon('flame'), 'Invocar al dragón supremo')
+      : waiting ? wait(until, button('Saltar', () => send('temple_skip', {}, temple), { cost: ['c', templeSkip], quiet: true, id: 'temple-skip' }), temple)
+        : h('p', { class: 'hint' }, 'Entrega las doce ofrendas en el orden que quieras. Entre una y otra pasan 48 horas.'),
+    h('div', { class: 'gallery units' }, list.map(step)),
+    manaShop(temple)]);
+}
+function manaShop(redraw) {
+  const [amount, gems, gold] = rules().mana;
+  return h('div', { class: 'actions' }, h('span', { class: 'hint' }, `Comprar ${amount} de maná:`),
+    button('', () => send('mana_buy', { with: 'gold' }, redraw), { cost: ['g', gold], quiet: true }), button('', () => send('mana_buy', { with: 'cash' }, redraw), { cost: ['c', gems], id: 'buy-mana' }));
+}
+
+// --------------------------------------------------------------- nidos
+
+const NESTS = { dragon: [1233, 'Cría tus propios dragones: aliméntalos y cuídalos diez veces.'], monster: [1255, 'Cría tus propios monstruos: aliméntalos y cuídalos diez veces.'] };
+function nest(name) {
+  const redraw = () => nest(name);
+  const { active, unit, step, until, skip } = mine().nests[name];
+  const { units, gold, cash: gems } = rules().nests[name];
+  const { nestSteps } = rules();
+  const [id, text] = NESTS[name];
+  const args = extra => ({ nest: name, ...extra });
+  const now = item(units[unit]);
+  titled(id, [
+    active ? lead(text, cash()) : null,
+    active ? h('div', { class: 'summon' }, thumb(now), h('div', {}, h('strong', {}, now.name), h('small', {}, `Ataque ${now.attack} · Vida ${number(now.life)}`), steps(step, nestSteps)))
+      : banner(`nest-${name}`),
+    !active ? [h('p', {}, 'El nido está dormido. Despiértalo para empezar a criar.'), h('div', { class: 'actions' },
+      button('Despertar', () => send('nest_wake', args({ with: 'gold' }), redraw), { cost: ['g', gold], quiet: true, id: 'wake-gold' }), button('Despertar', () => send('nest_wake', args({ with: 'cash' }), redraw), { cost: ['c', gems], id: 'wake-cash' }))]
+      : step >= nestSteps ? h('button', { class: 'btn gold', id: 'hatch', onclick: () => send('nest_hatch', args(), redraw, `${now.name} ya es tuyo.`) }, icon('sparkles'), 'Recoger')
+        : until > eco.now() ? wait(until, button('Saltar', () => send('nest_skip', args(), redraw), { cost: ['c', skip], quiet: true, id: 'nest-skip' }), redraw)
+          : h('button', { class: 'btn', id: 'care', onclick: () => send('nest_care', args(), redraw) }, icon(step % 2 ? 'heart' : 'hand'), step % 2 ? 'Cuidar' : 'Alimentar'),
+    h('div', { class: 'parade' }, units.map((kind, index) => h('span', { class: active && index < unit ? 'done' : active && index === unit ? 'now' : '', title: item(kind).name }, thumb(item(kind), 64), active && index < unit ? icon('check') : null)))].flat());
+}
+export const dragonNest = () => nest('dragon');
+export const monsterNest = () => nest('monster');
+
+// --------------------------------------------------------------- jinetes
+
+export function riderAcademy() {
+  const { number: current, step, until } = mine().rider;
+  const { riders } = rules();
+  const rider = riders.find(entry => entry.number === current);
+  titled(1345, [lead('Forma jinetes capaces de montar dragones adultos.', cash()),
+    ...(rider ? [h('div', { class: 'summon' }, thumb(item(rider.unit)), h('div', {}, h('strong', {}, item(rider.unit).name), steps(step, rider.steps))),
+      step >= rider.steps ? h('button', { class: 'btn gold', id: 'rider-finish', onclick: () => send('rider_finish', {}, riderAcademy, `${item(rider.unit).name} se une a tu imperio.`) }, icon('sparkles'), 'Recoger')
+        : until > eco.now() ? wait(until, button('Saltar', () => send('rider_skip', {}, riderAcademy), { cost: ['c', rider.cash], quiet: true, id: 'rider-skip' }), riderAcademy)
+          : h('button', { class: 'btn', id: 'rider-train', onclick: () => send('rider_train', {}, riderAcademy) }, icon('swords'), 'Entrenar')]
+      : [h('div', { class: 'gallery' }, riders.map(entry => card(entry.unit, 1, h('small', {}, `${entry.steps} entrenamientos de 15 horas`),
+        h('button', { class: 'btn small', 'data-rider': entry.number, disabled: eco.state.resources.level < entry.level, onclick: () => send('rider_pick', { rider: entry.number }, riderAcademy) },
+          eco.state.resources.level < entry.level ? `Nivel ${entry.level}` : 'Elegir'))))])]);
+}
+
+export function dragonRiding() {
+  const { tamed } = rules();
+  const dragons = army(unit => tamed[unit.id]);
+  titled(1346, [lead('Une un dragón con su jinete para crear una unidad más fuerte. Los dos se convierten en ella.'),
+    dragons.length ? h('div', { class: 'gallery' }, dragons.map(([id, count]) => {
+      const [rider, unit] = tamed[id];
+      const has = owned(rider) > 0;
+      return h('article', { class: 'tile-card fusion', 'data-dragon': id }, h('div', {}, thumb(item(id), 64), icon('plus'), thumb(item(rider), 64)), thumb(item(unit)), h('strong', {}, item(unit).name),
+        h('small', {}, `Ataque ${item(unit).attack} · Vida ${number(item(unit).life)}`), count > 1 ? h('b', { class: 'count' }, `× ${count}`) : null,
+        has ? h('button', { class: 'btn small', onclick: () => send('tame', { dragon: id }, dragonRiding, `${item(unit).name} se une a tu imperio.`) }, 'Unir') : h('span', { class: 'lack' }, icon('lock'), `Falta: ${item(rider).name}`));
+    })) : empty('No tienes dragones que se puedan montar. Críalos en el nido de dragones.')]);
+}
+
+// --------------------------------------------------------------- mezclador de almas
+
+const mix = { pair: [], boost: 0 };
+export function soulMixer() {
+  const { level, boosts } = rules().mixer;
+  const units = army(unit => unit.soul > 0 && unit.subcat_functional !== 71);
+  // Si entretanto se perdió alguna de las elegidas, sale de la mezcla.
+  mix.pair = mix.pair.filter((id, index) => owned(id) > mix.pair.slice(0, index).filter(other => other === id).length);
+  const cost = boosts.slice(0, mix.boost).reduce((sum, amount) => sum + amount, 0);
+  const locked = eco.state.resources.level < level;
+  const slot = index => h('button', { class: 'slot', 'aria-label': mix.pair[index] ? `Quitar ${item(mix.pair[index]).name}` : 'Hueco libre', disabled: !mix.pair[index], onclick: () => { mix.pair.splice(index, 1); soulMixer(); } }, mix.pair[index] ? thumb(item(mix.pair[index])) : icon('plus'));
+  const run = () => ask('Mezclar almas', 'Las dos unidades desaparecen y nace otra distinta. Cuanto más fuertes sean, mejor será la nueva.', 'Mezclar', async () => {
+    const answer = await send('mix', { a: mix.pair[0], b: mix.pair[1], boost: mix.boost }, soulMixer);
+    if (!answer) return;
+    Object.assign(mix, { pair: [], boost: 0 });
+    if (!answer.result) return;
+    const born = item(answer.result.unit);
+    sound('level');
+    openDialog(item(1529).name, [h('div', { class: 'born' }, thumb(born), h('strong', {}, born.name), h('small', {}, `Ataque ${born.attack} · Vida ${number(born.life)}`)),
+      h('div', { class: 'actions' }, h('button', { class: 'btn quiet', onclick: soulMixer }, 'Mezclar otra vez'), h('button', { class: 'btn', onclick: closeDialog }, 'Aceptar'))]);
+  }, soulMixer);
+  titled(1529, [
+    banner('mixer', slot(0), slot(1)),
+    h('p', { class: 'hint' }, locked ? `Necesitas el nivel ${level}.` : 'Elige dos unidades: sus almas se unen y nace una distinta.'),
+    h('div', { class: 'actions' }, h('span', { class: 'stepper' }, h('button', { 'aria-label': 'Menos potencia', disabled: !mix.boost, onclick: () => { mix.boost -= 1; soulMixer(); } }, icon('minus')), h('b', {}, `Potencia extra ${mix.boost}`),
+      h('button', { 'aria-label': 'Más potencia', disabled: mix.boost >= boosts.length, onclick: () => { mix.boost += 1; soulMixer(); } }, icon('plus'))),
+    h('button', { class: 'btn', id: 'mix', disabled: locked || mix.pair.length < 2, onclick: () => { if (afford(['c', cost])) run(); } }, 'Mezclar', cost ? price('c', cost, eco.enough('c', cost)) : null)),
+    units.length ? h('div', { class: 'gallery units pick' }, units.map(([id, count]) => {
+      const left = count - mix.pair.filter(other => other === id).length;
+      return h('button', { class: 'tile-card unit', 'data-soul': id, disabled: locked || !left || mix.pair.length > 1, onclick: () => { mix.pair.push(id); soulMixer(); } }, thumb(item(id)), left > 1 ? h('b', { class: 'count' }, `× ${left}`) : null, h('strong', {}, item(id).name));
+    })) : empty('No tienes unidades en el mapa.')]);
+}
+
+// --------------------------------------------------------------- colecciones
+
+const SOURCES = ['matando trolls', 'venciendo a jefes de isla', 'atacando a vecinos', 'recolectando madera, piedra y oro', 'en cofres y la mina del tesoro', 'ganando batallas'];
+const piece = (collection, index) => h('i', { class: 'piece', style: `background-image:url("${ui('pieces')}");background-position:${index * 25}% ${collection / 22 * 100}%` });
+
+export function collections(back = null) {
+  const top = document.getElementById('collections') ? document.getElementById('dialog-body').scrollTop : 0;
+  const { collections: list } = rules();
+  const { collections: kept, prices } = mine();
+  const redraw = () => collections(back);
+  // Primero las que ya se pueden cobrar y luego las más avanzadas.
+  const order = list.map((entry, index) => ({ ...entry, index, have: kept[index].slice(1).filter(Boolean).length }))
+    .sort((a, b) => (b.have === 5) - (a.have === 5) || b.have - a.have || a.index - b.index);
+  openDialog('Colecciones', [
+    lead('Reúne las cinco piezas y cambia cada colección por su premio. Llega a Construir → Almacén.', cash()),
+    h('div', { class: 'collections', id: 'collections' }, order.map(({ index, name, reward, pieces, sources, have }) => {
+      const claim = extra => send('collection_claim', { collection: index + 1, ...extra }, redraw);
+      const places = [...new Set(sources)].map(source => SOURCES[source]);
+      return h('article', { class: `collection${have === 5 ? ' ready' : ''}`, 'data-collection': index + 1 },
+        h('header', {}, thumb(item(reward), 60), h('div', {}, h('strong', {}, name), h('small', {}, `Premio: ${item(reward).name}`)),
+          have === 5 ? h('button', { class: 'btn small gold', onclick: () => claim() }, 'Cobrar premio')
+            : prices[index] ? button('Completar', () => claim({ with: 'cash' }), { cost: ['c', prices[index]], quiet: true }) : null),
+        h('div', { class: 'pieces' }, pieces.map((label, position) => {
+          const amount = kept[index][position + 1];
+          return h('span', { class: amount ? '' : 'missing', title: label }, piece(index, position), h('small', {}, label), amount > 1 ? h('b', { class: 'count' }, `× ${amount}`) : null);
+        })),
+        h('small', { class: 'where' }, 'Se encuentra ', places.map((place, position) => [position ? ' · ' : '', h('span', {}, place)]).flat()));
+    }))], { ...wide, back });
+  document.getElementById('dialog-body').scrollTop = top;
+}
+
+// Aviso con el dibujo de la pieza recién encontrada.
+export function found({ collection, piece: index }) {
+  const entry = rules().collections[collection - 1];
+  toast(`Has encontrado: ${entry.pieces[index - 1]} (${entry.name}).`, 'good');
+}
+
+// --------------------------------------------------------------- hechizos
+
+export function wizardry() {
+  const { magics } = mine();
+  const { spells } = rules();
+  const { level } = eco.state.resources;
+  titled(416, [
+    lead('Aprende hechizos y lánzalos en tus batallas. Con cash los aprendes antes de tener el nivel.', mana(), cash()),
+    h('div', { class: 'spellbook' }, spells.map(spell => {
+      const uses = magics[spell.id];
+      const known = uses !== undefined;
+      const rank = spellLevel(uses || 0);
+      const learn = mode => send('spell_learn', { spell: spell.id, with: mode }, wizardry, `Has aprendido: ${spell.name}.`);
+      return h('article', { class: `spell${known ? ' known' : ''}`, 'data-spell': spell.id }, h('img', { src: ui(spell.img), alt: '', width: 72, height: 72 }),
+        h('div', {}, h('strong', {}, spell.name), h('small', {}, spell.text),
+          h('span', { class: 'spell-foot' }, h('span', { class: 'price' }, art('mana'), `${spell.mana}`),
+            known ? h('span', { class: 'state' }, icon('check'), `Rango ${rank}`)
+              : [level < spell.level ? h('span', { class: 'lack' }, icon('lock'), `Nivel ${spell.level}`) : button('Aprender', () => learn('gold'), { cost: ['g', spell.gold], quiet: true }),
+                button('Aprender', () => learn('cash'), { cost: ['c', spell.cash] })])));
+    })),
+    manaShop(wizardry)]);
+}

@@ -115,7 +115,26 @@ Datos tomados del programa original de 2011:
 - **Máquina del tiempo** (1463): seis relojes de arena que se compran con cash y adelantan recursos, entrenamientos y esperas de batalla (`time_buy`, `time_use`).
 - **Máquina del clima** (373): seis paisajes; cada uno se desbloquea una vez (`skin`).
 - Puertos, zepelines y arena abren Batallas; mercado aliado, mesa redonda y embajadas, Aliados; el almacén de unidades, la pestaña Almacén.
-- Sin menú propio todavía: cementerio, altar de héroes, nidos de dragones y monstruos, y escuela de magia.
+
+### Edificios legendarios
+
+Reglas en `html5_legends.py`, ventanas en `static/js/ui/legends.js`. Los datos se guardan en las mismas claves de `privateState` que usaba el cliente Flash.
+
+| Edificio | Qué hace |
+| --- | --- |
+| Cementerio (486) | Guarda las unidades perdidas en las islas (10 tumbas, ampliable de 5 en 5) y las revive con pociones |
+| Tumba (239) y altar de los héroes (150) | Reviven héroes con oro y los contratan con cash |
+| Altar de sacrificios (225) | Cambia unidades por una vigésima parte de su precio en oro |
+| Templo del dragón supremo (1394) | Doce ofrendas, 48 horas entre una y otra; al final sale el Bahamut supremo |
+| Nidos de dragones (1233) y de monstruos (1255) | Diez cuidados por cría, uno cada 6 horas |
+| Academia de jinetes (1345) y doma (1346) | Forman jinetes y los unen a su dragón |
+| Mezclador de almas (1529) | Convierte dos unidades en otra |
+| Academia de magia (416) | Enseña hechizos, que se lanzan en las islas con maná |
+| Mina del tesoro (218) | Una pieza de colección al día |
+| Criadero (226) y establo (227) | Dos animales iguales crían otro; caballo y soldado forman un caballero |
+| Escudo (1358) y potenciador (1359) | Mitad de daño y torres el doble de rápidas a su alrededor |
+
+Las 23 colecciones están en Menú → Juego → Colecciones. Diferencias con el original: cada isla ganada da siempre una pieza de jefe y otra de las colecciones del templo; los regalos de pociones entre amigos no existen; el hechizo «Límite instantáneo» y las águilas (185-187 y 217) no tienen efecto.
 
 ## Imágenes en los reportes
 

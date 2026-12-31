@@ -239,7 +239,9 @@ def catalog_items(language='es'):
         entry['velocity'] = speeds.get(item['id'], entry['velocity'])
         if entry['id'] in rules.MACHINES:
             entry['in_store'] = 1
-        if item['type'] != 'u':
+        if item['type'] == 'u':  # Pociones para revivirla, cash si es un héroe y poder de su alma.
+            entry.update(potion=max(1, rules.num(item.get('potion'), 1)), hero=rules.num(item.get('cost_unit_cash')), soul=rules.num(item.get('breeding_order')))
+        else:
             entry['width'], entry['height'] = rules.size_of(entry['id'])
         entry['thumb'] = f'/assets/buildingthumbs/{image}.jpg' if image + '.jpg' in thumbs else None
         if image + '.jpg' in portraits:
@@ -284,7 +286,7 @@ def client_config(language='es'):
             'enemies': sorted(rules.ENEMY_PATROL_IDS), 'townHalls': sorted(rules.TOWN_HALLS),
             'timePackets': rules.time_packets(), 'skins': rules.SKINS, 'skinCost': rules.num(values['COST_UNLOCK_SKIN']),
             'trees': sorted(rules.TREES), 'stones': sorted(rules.STONES), 'golds': sorted(rules.GOLDS),
-            'maxQueue': rules.MAX_QUEUE, 'sellRatio': rules.SELL_RATIO, 'treeWood': rules.TREE_WOOD}
+            'legends': rules.legends.client_config(config, language), 'maxQueue': rules.MAX_QUEUE, 'sellRatio': rules.SELL_RATIO, 'treeWood': rules.TREE_WOOD}
 
 
 @html5_bp.get('/api/html5/catalog')
@@ -305,7 +307,7 @@ def game_payload(game):
     name = names[game.town_index] if game.town_index < len(names) else names[0]
     return {'resources': game.resources(), 'stored': game.stored(), 'market': rules.market_prices(game),
             'objective': rules.objective(game), 'name': name, 'hourglasses': rules.hourglasses(game),
-            'skin': rules.num(game.town.get('skin')), 'skins': rules.skins_owned(game),
+            'legends': rules.legends.payload(game), 'skin': rules.num(game.town.get('skin')), 'skins': rules.skins_owned(game),
             'expansionPrice': [rules.num(rules.expansion_price(game.town)[key]) for key in ('coins', 'cash')]}
 
 

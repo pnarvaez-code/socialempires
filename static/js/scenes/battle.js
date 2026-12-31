@@ -5,9 +5,12 @@ import { clock, number } from '../core/format.js';
 import { World } from '../engine/world.js';
 import { sprite } from '../engine/assets.js';
 import { Battle, canFight } from '../game/combat.js';
+import { castSpell, spellLevel } from '../game/spells.js';
 import * as eco from '../game/economy.js';
 import * as api from '../net/api.js';
-import { closeDialog, closeSheet, confirm, h, icon, openDialog, openSheet, price, sheetOpen, thumb, toast } from '../ui/dom.js';
+import { asset } from '../net/site.js';
+import { found } from '../ui/legends.js';
+import { art, closeDialog, closeSheet, confirm, h, icon, openDialog, openSheet, price, sheetOpen, thumb, toast } from '../ui/dom.js';
 import { drawMinimap, sceneBar, stat } from '../ui/hud.js';
 import { refreshPanel, renderPanel } from '../ui/panel.js';
 import { chooseNear, chooseUnit, defaultZoom, effects, forgetTouch, middle, mySelection, orderAttack, orderMove, problem } from './common.js';
@@ -24,6 +27,8 @@ const scene = {
     this.simulation = this.battle.simulation;
     this.closing = false;
     this.follow = false;
+    this.casting = null;
+    this.hunters = new Set(); // Siguen con el próximo enemigo hasta recibir otra orden.
     this.timer = 0;
     Object.assign(this.simulation.handlers, effects);
     this.battle.onChange = entity => {
@@ -42,8 +47,9 @@ const scene = {
       moved: () => { this.follow = false; },
       update: (seconds, now) => this.update(seconds, now),
       key: name => {
-        if (name === 'Escape') engine.select([]);
-        else if (name === 'e') engine.select(this.battle.alive);
+        if (name === 'Escape' && this.casting) this.aim(null);
+        else if (name === 'Escape') engine.select([]);
+        else if (name === 'e') engine.select(this.army());
         else if (name === 'r') app.boxTool(!engine.boxTool);
         else if (name === 'h') this.home();
       },
@@ -56,17 +62,22 @@ const scene = {
   ready() {
     playMusic('BATALLA');
     app.engine.select(this.battle.squad);
+    this.tray();
     toast('Toca a un enemigo para atacarlo o el terreno para moverte.');
   },
-  leave() { this.battle.finished = true; sceneBar(); },
+  leave() { this.battle.finished = true; sceneBar(); document.getElementById('spells')?.remove(); },
+  // Las tropas propias y lo que se haya invocado.
+  army() { return this.world.entities.filter(entity => entity.unit && entity.side === 0 && !entity.dead); },
   home() { const [unit] = this.battle.alive; if (unit) app.engine.camera.fly(unit.x, unit.y); },
 
   tap(tap) {
     const { engine } = app;
+    if (this.casting) { this.cast(tap); return; }
     const hit = engine.pick(tap.x, tap.y, tap.touch);
     const units = mySelection();
     this.follow = false;
     forgetTouch();
+    if (hit?.side !== 0 || !hit.unit) units.forEach(unit => this.hunters.delete(unit));
     if (orderAttack(hit, units, this.simulation)) return;
     if (hit?.unit && hit.side === 0) chooseUnit(hit, tap);
     else if (hit && hit.side !== 2) engine.select([hit]);
@@ -85,10 +96,21 @@ const scene = {
       camera.pan((x - camera.x) * ease, (y - camera.y) * ease);
     }
     this.timer += seconds;
-    if (this.timer > 0.25) { this.timer = 0; refreshPanel(); drawMinimap(); }
+    if (this.timer < 0.25) return;
+    this.timer = 0;
+    refreshPanel();
+    drawMinimap();
+    const idle = [...this.hunters].filter(unit => !unit.dead && !unit.target && !unit.order && !unit.path);
+    if (idle.length && this.battle.left) this.hunt(idle);
   },
 
   autoAttack(units) {
+    for (const unit of units) this.hunters.add(unit);
+    this.hunt(units);
+    this.follow = true;
+  },
+
+  hunt(units) {
     for (const unit of units.filter(canFight)) {
       let best = null;
       let bestDistance = Infinity;
@@ -98,21 +120,54 @@ const scene = {
       }
       if (best) this.simulation.attack([unit], best);
     }
-    this.follow = true;
+  },
+
+  // -------------------------------------------------------------- hechizos
+
+  aim(spell) {
+    this.casting = this.casting === spell ? null : spell;
+    if (this.casting) toast(`${spell.name}: toca el lugar donde quieres lanzarlo.`);
+    this.tray();
+  },
+
+  tray() {
+    const { magics, mana } = eco.state.legends;
+    const known = eco.state.config.legends.spells.filter(spell => magics[spell.id] !== undefined);
+    document.getElementById('spells')?.remove();
+    if (!known.length || app.scene !== this || this.closing) return;
+    document.getElementById('hud').append(h('div', { id: 'spells', role: 'toolbar', 'aria-label': 'Hechizos' }, h('span', { class: 'purse' }, art('mana'), h('b', {}, number(mana))),
+      known.map(spell => h('button', { 'data-cast': spell.id, title: `${spell.name}: ${spell.text}`, 'aria-pressed': String(this.casting === spell), disabled: mana < spell.mana, onclick: () => this.aim(spell) },
+        h('img', { src: asset(`/assets/html5/ui/${spell.img}.webp`), alt: spell.name, width: 52, height: 52 }), h('b', {}, `${spell.mana}`)))));
+  },
+
+  async cast(tap) {
+    const spell = this.casting;
+    this.aim(null);
+    const { x, y } = tap.tile;
+    if (tap.button === 2 || !this.world.inside(x, y) || this.battle.finished) return;
+    try {
+      const { legends } = await api.command('cast', { spell: spell.id });
+      eco.state.legends = legends;
+      sound('level');
+      castSpell(this.simulation, spell, spellLevel(legends.magics[spell.id] - 1), x, y);
+      this.tray();
+    } catch (error) { await problem(error); }
   },
 
   bar() {
     const { battle } = this;
     sceneBar(h('strong', {}, battle.setup.name), stat('target', `${battle.left} enemigos`, 'battle-left'), stat('users', `${battle.alive.length} tropas`),
-      h('button', { class: 'btn small', id: 'attack-all', onclick: () => { app.engine.select(battle.alive); this.autoAttack(battle.alive); } }, icon('swords'), 'Atacar todos'),
+      h('button', { class: 'btn small', id: 'attack-all', onclick: () => { app.engine.select(this.army()); this.autoAttack(this.army()); } }, icon('swords'), 'Atacar todos'),
       h('button', { class: 'btn small quiet', id: 'retreat', onclick: () => confirm('Retirarse', 'Conservas las tropas vivas, pero no cobras el oro.', 'Retirarse', () => { battle.finished = true; this.end(false); }, { danger: true }) }, icon('flag'), 'Retirada'));
   },
 
   async end(won) {
     if (this.closing || app.scene !== this) return;
     this.closing = true;
+    document.getElementById('spells')?.remove();
     try {
-      const { result } = await api.finishSkirmish(this.battle.result());
+      const { result, events } = await api.finishSkirmish(this.battle.result());
+      for (const event of events) if (event.type === 'piece') found(event);
       const survivors = this.battle.alive.length;
       sound(result.won ? 'win' : 'lose');
       if (result.won) for (let index = 0; index < 3; index += 1) setTimeout(() => app.engine.world && app.engine.particles.burst('party', app.engine.camera.x + (index - 1) * 260, app.engine.camera.y - 60, 40, 40), index * 220);
@@ -120,6 +175,8 @@ const scene = {
         h('p', {}, result.won ? 'Has derrotado a todos los enemigos.' : 'Vuelve con más tropas: el enemigo sigue ahí.'),
         h('dl', { class: 'loot' }, [['Oro', price('g', result.gold)], ['Experiencia', number(result.xp)], ['Enemigos derrotados', result.kills], ['Unidades perdidas', result.lost]]
           .map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, typeof value === 'number' ? String(value) : value)))),
+        result.buried ? h('p', { class: 'odds' }, icon('skull'), `En el cementerio puedes revivir a ${result.buried} de tus unidades caídas.`)
+          : result.lost ? h('p', { class: 'odds bad' }, 'El cementerio está lleno: las unidades caídas se han perdido.') : null,
         h('div', { class: 'actions' }, h('button', { class: 'btn', id: 'battle-home', onclick: closeDialog }, 'Volver al imperio'))], { close: home, tone: result.won ? 'victory' : '' });
     } catch (error) {
       this.closing = false;
@@ -137,7 +194,7 @@ export async function openBattles() {
   try {
     const { skirmishes } = await api.skirmishes();
     if (app.scene?.name !== 'home') return;
-    openSheet('battles', 'Batallas', [h('p', { class: 'hint' }, 'Desembarca con tu ejército y derrota a todos los enemigos. Las unidades que caigan se pierden.'),
+    openSheet('battles', 'Batallas', [h('p', { class: 'hint' }, 'Desembarca con tu ejército y derrota a todos los enemigos. Las unidades que caigan irán al cementerio.'),
       h('div', { class: 'missions' }, skirmishes.map(entry => {
         const locked = eco.state.resources.level < entry.level;
         const until = eco.now() + entry.wait;

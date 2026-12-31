@@ -337,7 +337,7 @@ export class Engine {
       }
       if (!picked.frame) return null;
       const [, , w, h, ox, oy] = picked.frame;
-      const size = (item.giant ??= GIANT.test(item.groups || '')) ? this.giants : 1;
+      const size = ((item.giant ??= GIANT.test(item.groups || '')) ? this.giants : 1) * (entity.scale || 1);
       return { image, frame: picked.frame, x: ox * size, y: oy * size, w: w / image.scale * size, h: h / image.scale * size, mirror: entity.mirror };
     }
     const state = Math.min(entity.row[3] || 0, image.meta.states.length - 1);

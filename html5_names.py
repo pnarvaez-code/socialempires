@@ -88,9 +88,42 @@ COUNTRIES = {
 }
 
 
+DRAGONS = {
+    'Furious Dragon': 'Dragón furioso', 'Stormy Dragon': 'Dragón de tormenta', 'Sayan Dragon': 'Dragón sayan', 'Golden Dragon': 'Dragón dorado',
+    'Two-Headed Dragon': 'Dragón de dos cabezas', 'Black Dragon': 'Dragón negro', 'Epic 2-Head Dragon': 'Dragón épico bicéfalo',
+    'Infernal Dragon': 'Dragón infernal', 'Heavy Dragon': 'Dragón pesado', 'Crystal Dragon': 'Dragón de cristal', 'Furious Bull Dragon': 'Dragón toro furioso',
+    'Angelical Dragon': 'Dragón angelical', 'Rubies Dragon': 'Dragón de rubíes', 'Death Dragon': 'Dragón de la muerte', 'Vulcano Dragon': 'Dragón volcánico',
+    'Green Bahamut Dragon': 'Bahamut verde', 'Red Bahamut Dragon': 'Bahamut rojo', 'Electric Bahamut Dragon': 'Bahamut eléctrico',
+    'Golden Bahamut Dragon': 'Bahamut dorado', 'Pharaoh Bahamut Dragon': 'Bahamut faraón', 'Black Bahamut Dragon': 'Bahamut negro',
+    'Paladin Bahamut Dragon': 'Bahamut paladín', 'Supreme Bahamut Dragon': 'Bahamut supremo', 'Sky Bahamut Dragon': 'Bahamut celeste',
+    'Fireborn Bahamut Dragon': 'Bahamut nacido del fuego', 'Dynasty Dragon': 'Dragón de la dinastía', 'Electric Dynasty Dragon': 'Dragón eléctrico de la dinastía',
+    'Golden Dynasty Dragon': 'Dragón dorado de la dinastía', '2-Head Frostfire Dragon': 'Dragón bicéfalo de hielo y fuego', 'Rainbow Dragon': 'Dragón arcoíris',
+    'Solar Dragon': 'Dragón solar', '2-Head Holydeath Dragon': 'Dragón bicéfalo sagrado', 'Galaxy Dragon': 'Dragón galáctico', '3-Head Dragon': 'Dragón de tres cabezas',
+    'Star Dragon': 'Dragón estelar', 'Hell Abyss Dragon': 'Dragón del abismo', '3-Head Primal Dragon': 'Dragón primigenio de tres cabezas',
+    'Green Extreme Dragon': 'Dragón extremo verde', 'Electric Extreme Dragon': 'Dragón extremo eléctrico', 'Golden Extreme Dragon': 'Dragón extremo dorado',
+    'Fire Extreme Dragon': 'Dragón extremo de fuego', 'Bull Extreme Dragon': 'Dragón toro extremo', 'Diamonds Savage Dragon': 'Dragón salvaje de diamante',
+    'Space Savage Dragon': 'Dragón salvaje del espacio', 'Forge Dragon': 'Dragón de la forja', 'Demon Dragon': 'Dragón demonio', 'Spawn Savage Dragon': 'Dragón salvaje engendro',
+    'Black Demon Epic Dragon': 'Dragón demonio negro épico', 'Ent Ancient Dragon': 'Dragón ent ancestral', 'Ghost Epic Dragon': 'Dragón fantasma épico',
+    'Red Armor Dragon': 'Dragón de armadura roja', 'Dark Horror Ancient Dragon': 'Dragón ancestral del horror',
+}
+NAMES.update(DRAGONS)
+NAMES.update({
+    'Small Refuge': 'Refugio pequeño', 'Large Refuge': 'Refugio grande', 'Pyramid': 'Pirámide', 'Garden': 'Jardín', 'Golden Fountain': 'Fuente dorada',
+    'Frozen Mammoth': 'Mamut congelado', 'Crocodile Pit': 'Foso de cocodrilos', 'Life Tree': 'Árbol de la vida', 'Guillotine': 'Guillotina', 'Prison': 'Prisión',
+    'Fly': 'Mosca', 'Summoned Golem': 'Gólem invocado', 'Summoned Yeti': 'Yeti invocado', 'Draggy': 'Dragoncito', 'Lightning Draggy': 'Dragoncito eléctrico',
+    'Green Draggy': 'Dragoncito verde', 'Giant Viper': 'Víbora gigante', 'Tiger Spider': 'Araña tigre', 'Dragon Rider I': 'Jinete de dragón I',
+    'Dragon Rider II': 'Jinete de dragón II', 'Dragon Rider III': 'Jinete de dragón III', 'Supreme Dragon Temple': 'Templo del dragón supremo',
+    'Bahamut Heart': 'Corazón de Bahamut',
+})
+
+
 def spanish(name):
     if name in NAMES:
         return NAMES[name]
+    rider = re.fullmatch(r'(.+?)(?: Dragon)? Rider', name)
+    if rider and rider[1] + ' Dragon' in DRAGONS:
+        dragon = DRAGONS[rider[1] + ' Dragon']
+        return 'Jinete del ' + dragon[0].lower() + dragon[1:] if dragon.startswith('Dragón') else 'Jinete de ' + dragon
     level = re.fullmatch(r'(.+?) (I{1,3}|IV|V|VI|\d+)', name)
     if level and level[1] in NAMES:
         return f'{NAMES[level[1]]} {level[2]}'

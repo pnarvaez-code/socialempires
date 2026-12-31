@@ -262,6 +262,7 @@ class Game:
             self.gain(reward['reward_type'], num(reward['reward_amount']))
             self.events.append({'type': 'level', 'level': self.town['level'], 'name': reward['name'],
                                 'reward': reward['reward_type'], 'amount': num(reward['reward_amount'])})
+            legends.level_up(self)
 
     def spawn(self, unit_id, building):
         x, y = free_tile_near(self.town, building)
@@ -476,7 +477,14 @@ def production(row, level):
 def cmd_collect(game, args):
     row = find(game.town, args)
     item = get_item_from_id(row[0])
-    kind = item['collect_type']
+    kind, special = item['collect_type'], legends.gather(game, row)
+    if special:
+        if game.now - row[4] < int(seconds_to_collect(row[0])):
+            raise Rejected('not_ready', 'Todavía se está produciendo.')
+        special()
+        row[4] = game.now
+        game.touch(row)
+        return
     if is_unit(row[0]) or row[0] in TREES | STONES | GOLDS or num(item['collect']) <= 0 or kind not in RESOURCE_NAMES:
         raise Rejected('not_available', 'Aquí no hay nada que recoger.')
     if num(item['unit_capacity']) > 0 and not row[6]:
@@ -499,11 +507,12 @@ def cmd_harvest(game, args):
     if row[0] not in TREES | STONES | GOLDS:
         raise Rejected('not_available', 'Aquí no hay nada que recoger.')
     workers = sum(1 for other in game.town['items'] if is_worker(other[0]))
+    pace = workers * legends.harvest_factor(game, row[0] in TREES)
     if not workers:
         raise Rejected('no_workers', 'Necesitas un aldeano libre.')
     # Cupo temporal: impide talar el mapa de golpe con peticiones fabricadas.
     pool = game.state.setdefault('harvest', {'at': game.now, 'left': workers})
-    left = min(workers + 1, float(pool['left']) + max(0, game.now - num(pool['at'])) * workers / HARVEST_SECONDS)
+    left = min(pace + 1, float(pool['left']) + max(0, game.now - num(pool['at'])) * pace / HARVEST_SECONDS)
     if left < 1:
         raise Rejected('not_ready', 'Tus aldeanos todavía están trabajando.')
     pool.update(at=game.now, left=round(left - 1, 3))
@@ -522,6 +531,7 @@ def cmd_harvest(game, args):
     game.gain(kind, amount)
     game.gain_xp(num(item['collect_xp']))
     game.events.append({'type': 'collect', 'resource': kind, 'amount': amount, 'x': row[1], 'y': row[2]})
+    legends.search(game, legends.HARVEST)
 
 
 def cmd_push_unit(game, args):
@@ -529,12 +539,15 @@ def cmd_push_unit(game, args):
     capacity = attr(building[0], 'unit_capacity')
     if not is_unit(unit[0]) or is_enemy(unit[0]) or is_unit(building[0]) or not capacity or building[0] in TREES | STONES | GOLDS:
         raise Rejected('not_allowed', 'Esa unidad no puede entrar ahí.')
-    if attr(building[0], 'collect') > 0 and not is_worker(unit[0]):
+    special = legends.enter(game, unit, building)
+    if special:
+        return
+    if special is None and attr(building[0], 'collect') > 0 and not is_worker(unit[0]):
         raise Rejected('not_allowed', 'Solo los aldeanos pueden trabajar aquí.')
     if len(building[6]) >= capacity:
         raise Rejected('full', 'El edificio está lleno.')
-    if not building[6]:
-        building[4] = game.now  # La producción empieza con el primer trabajador.
+    if not building[6] or building[0] == legends.HATCHERY:
+        building[4] = game.now  # La producción empieza con el primer trabajador; la cría, con la pareja.
     game.remove(unit)
     building[6].append(unit[0])
     game.touch(building)
@@ -632,7 +645,7 @@ WEATHER_MACHINE, TIME_MACHINE = 373, 1463
 MACHINES = {WEATHER_MACHINE, TIME_MACHINE}
 SKINS = (0, 1, 2, 4, 5, 6)  # Pradera, desierto, nieve, montaña, jungla y nubes.
 # Relojes del cliente Flash que también adelanta un viaje en el tiempo.
-OLD_CLOCKS = ('timestampLastBonus', 'kompuLastTimeStamp', 'timeStampTakeCare', 'timeStampTakeCareMonster', 'riderTimeStamp',
+OLD_CLOCKS = ('timestampLastBonus', 'kompuLastTimeStamp', 'timeStampTakeCare', 'timeStampTakeCareMonster', 'riderTimeStamp', 'timeStampTemple',
               'timeStampHeavySiegePeriod', 'timeStampHeavySiegeAttack', 'timeStampDartsReset', 'timeStampDartsNewFree', 'lastEnemySpawn')
 
 
@@ -769,6 +782,7 @@ def cmd_kill(game, args):
     game.remove(row)
     game.gain_xp(attr(row[0], 'collect_xp'))
     game.count('kill')
+    legends.search(game, legends.MOB)
 
 
 def cmd_objective(game, args):
@@ -784,7 +798,9 @@ def cmd_objective(game, args):
     game.events.append({'type': 'objective', 'title': current['title'], 'amount': current['reward']})
 
 
-COMMANDS = {name[4:]: function for name, function in list(globals().items()) if name.startswith('cmd_')}
+import html5_legends as legends  # noqa: E402  Usa lo definido hasta aquí.
+
+COMMANDS = {name[4:]: function for name, function in list(globals().items()) if name.startswith('cmd_')} | legends.COMMANDS
 
 
 def execute(game, name, args):
@@ -792,7 +808,7 @@ def execute(game, name, args):
     if function is None or not isinstance(args, dict):
         raise Rejected('unknown_command', 'La acción enviada no es válida.')
     game.settle()
-    function(game, args)
+    return function(game, args)
 
 
 # ------------------------------------------------------------------- objetivos
@@ -966,7 +982,9 @@ def start_skirmish(game, mission, squad, village=None):
         pool.remove(row)
         units.append(row[:3])
     last = game.state.setdefault('skirmishes', {}).get(mission) or {}
-    wait = (300 if village is None else 1800) - (game.now - num(last.get('at')))
+    # La estatua de Odín daba cuatro ataques al día en vez de tres.
+    pause = 300 if village is None else 1350 if legends.owns(game, legends.ODIN) else 1800
+    wait = pause - (game.now - num(last.get('at')))
     if wait > 0:
         raise Rejected('not_ready', f'Podrás volver a esta batalla en {wait // 60 + 1} min.')
     enemies = foes(rows)
@@ -1004,10 +1022,12 @@ def finish_skirmish(game, args):
             raise Rejected('invalid_argument', 'El resultado de la batalla no es válido.')
         remaining.remove(unit)
     won = total == sum(enemies.values()) and bool(remaining)
+    buried = 0
     for unit in lost:
         row = next((row for row in game.town['items'] if row[:3] == unit), None)
         if row is not None:
             game.remove(row)
+            buried += legends.fell(game, row[0])
     gold = num(battle['gold']) if won else 0
     if won:
         game.gain('g', gold)
@@ -1015,8 +1035,14 @@ def finish_skirmish(game, args):
         game.count('skirmish')
     game.count('kill', total)
     game.gain_xp(min(xp, 7500))
+    invaded = battle['mission'].startswith('v:')
+    for _ in range(min(total, 60)):
+        legends.search(game, legends.ASSAULT if invaded else legends.MOB)
+    if won and not invaded:  # El jefe de la isla guarda un cofre y las piezas del templo.
+        legends.search(game, random.choice((legends.BOSS, legends.CHEST)), sure=True)
+        legends.search(game, legends.HARDCORE, sure=True)
     del game.state['battle']
-    return {'won': won, 'gold': gold, 'xp': min(xp, 7500), 'kills': total, 'lost': len(lost)}
+    return {'won': won, 'gold': gold, 'xp': min(xp, 7500), 'kills': total, 'lost': len(lost), 'buried': buried}
 
 
 def list_skirmishes(game):

@@ -9,6 +9,7 @@ import { attachments } from './attach.js';
 import { asset } from '../net/site.js';
 import * as eco from '../game/economy.js';
 import { $, closeDialog, closeSheet, confirm, h, icon, openDialog, toast } from './dom.js';
+import { collections } from './legends.js';
 import { startTutorial } from './tutorial.js';
 
 const KEYS = [['B', 'Construir'], ['E', 'Elegir ejército'], ['R', 'Elegir con recuadro'], ['V', 'Aliados'], ['H', 'Ir al ayuntamiento'], ['Esc', 'Cancelar']];
@@ -172,6 +173,7 @@ function openMenu(returning = false) {
       document.fullscreenEnabled ? toggle('set-fullscreen', 'expand', '#55637b', 'Pantalla completa', Boolean(document.fullscreenElement), fullscreen) : null)),
     h('div', { class: 'menu-columns' },
       group('Juego',
+        inHome ? row('open-collections', 'puzzle', '#8a4fc4', 'Colecciones', 'Piezas y premios', () => collections(() => openMenu(true))) : null,
         row('open-volume', 'sliders-horizontal', '#a8622a', 'Volumen', `${account.volume} %`, volume),
         row('open-quality', 'gem', '#2f7fd6', 'Calidad gráfica', qualityNow(), quality),
         row('open-dragons', 'flame', '#c4511d', 'Tamaño de dragones y dioses', DRAGONS[device.dragons], dragons),

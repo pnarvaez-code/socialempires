@@ -14,6 +14,7 @@ import { tr, useWords } from '../../static/js/core/i18n.js';
 import { WORDS } from '../../static/js/core/english.js';
 import { toTile, toWorld, World } from '../../static/js/engine/world.js';
 import { Battle, comrades, Simulation } from '../../static/js/game/combat.js';
+import { castSpell, spellLevel } from '../../static/js/game/spells.js';
 import * as eco from '../../static/js/game/economy.js';
 
 const base = { life: 100, attack: 0, attack_range: 0, defense: 0, velocity: 20, groups: [], width: 1, height: 1, collect: 0, collect_type: 'g', activation: 0, unit_capacity: 0, race: 'h', category_id: 1 };
@@ -221,6 +222,38 @@ describe('unidades y combate', () => {
     run(battle.simulation, 25);
     assert.equal(won, true);
     assert.deepEqual(battle.result(), { token: 't', kills: { 900: 1 }, lost: [] });
+  });
+});
+
+describe('hechizos y cúpulas', () => {
+  const island = () => new Battle({ token: 't', items: [row(900, 70, 70), row(900, 71, 70), row(900, 46, 70)], enemies: [[900, 70, 70], [900, 71, 70], [900, 46, 70]], columns: 5, tiles: Array(25).fill(7), terrain: 1001,
+    spawn: [46, 46], units: [[509, 1, 1], [516, 2, 2]] }, catalog, World);
+  const spell = (id, area = 5) => ({ id, img: 'nada', area: [area, area, area] });
+  it('el rango sube con el uso', () => {
+    assert.deepEqual([0, 24, 25, 49, 50].map(spellLevel), [1, 1, 2, 2, 3]);
+  });
+  it('el fuego solo daña a los enemigos de la zona', () => {
+    const battle = island();
+    castSpell(battle.simulation, spell(2), 1, 70, 70);
+    run(battle.simulation, 3);
+    assert.deepEqual(battle.enemies.map(enemy => Boolean(enemy.dead)), [true, true, false]);
+    assert.equal(battle.squad.every(unit => !unit.dead), true);
+  });
+  it('la congelación detiene y luego se pasa', () => {
+    const battle = island();
+    battle.enemies.forEach(enemy => Object.assign(enemy, { hp: 1000, maxHp: 1000 }));
+    castSpell(battle.simulation, spell(4), 1, 70, 70);
+    run(battle.simulation, 2);
+    assert.deepEqual(battle.enemies.map(enemy => Boolean(enemy.frozen)), [true, true, false]);
+    run(battle.simulation, 16);
+    assert.ok(battle.enemies.every(enemy => !enemy.frozen));
+  });
+  it('una unidad invocada no cuenta como baja', () => {
+    const battle = island();
+    const summon = battle.simulation.world.add([509, 47, 47, 0, 0, 0, [], {}]);
+    Object.assign(summon, { side: 0, summoned: true });
+    battle.simulation.kill(summon);
+    assert.deepEqual(battle.result().lost, []);
   });
 });
 

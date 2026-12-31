@@ -360,6 +360,80 @@ button.tile-card[aria-pressed='true'] .photo { width: calc(100% + 18px); margin:
 #travel span { font-size: 18px; color: #ffd873; }
 @keyframes hourglass { to { background-position-x: -4500px; } }
 
+/* Edificios legendarios: cementerio, templo, nidos, colecciones y hechizos. */
+.purses { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: none; }
+.purse .icon { width: 19px; height: 19px; color: var(--accent); }
+.banner { display: flex; align-items: flex-end; justify-content: center; flex-wrap: wrap; gap: 10px; min-height: 190px; padding: 16px; border-radius: 18px; background: #39394a center 60% / cover no-repeat; }
+.gallery.units { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tile-card.unit, .tile-card.step, .tile-card.fusion { justify-content: space-between; padding-top: 14px; }
+.tile-card .thumb { width: 88px; height: 88px; border-radius: 14px; }
+.tile-card small { color: var(--soft); line-height: 1.35; }
+.tile-card > .btn { width: 100%; padding: 0 8px; flex-wrap: wrap; column-gap: 7px; }
+.tile-card .price .icon { width: 17px; height: 17px; }
+.tile-card.step { padding-bottom: 14px; }
+.tile-card.step strong { font-size: 15px; }
+.tile-card.step > .art { width: 56px; height: 56px; margin: 16px 0; object-fit: contain; }
+.tile-card.step.done { background: var(--accent-soft); }
+.lack { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 38px; color: var(--soft); font-size: 13.5px; font-weight: 600; line-height: 1.2; }
+.lack .icon { width: 15px; height: 15px; flex: none; }
+.summon { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 18px; background: linear-gradient(120deg, var(--accent-soft), var(--raised)); }
+.summon .thumb { width: 92px; height: 92px; border-radius: 16px; flex: none; }
+.summon > div:first-of-type { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.summon strong { font: 700 20px/1.2 Bricolage, system-ui, sans-serif; }
+.summon small { color: var(--soft); }
+.steps { display: flex; gap: 5px; margin-top: 5px; }
+.steps i { flex: 1; max-width: 42px; height: 9px; border-radius: 9px; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); }
+.steps i.done { background: var(--gold); box-shadow: none; }
+.waiting { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 9px 9px 9px 16px; border-radius: 14px; background: var(--raised); }
+.waiting b { flex: 1; font-variant-numeric: tabular-nums; }
+.waiting .icon { color: var(--accent); }
+.parade { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.parade span { position: relative; border-radius: 14px; opacity: .55; filter: grayscale(.8); }
+.parade .now, .parade .done { opacity: 1; filter: none; }
+.parade .now { box-shadow: 0 0 0 3px var(--accent); }
+.parade .thumb { display: block; width: 64px; height: 64px; border-radius: 14px; }
+.parade .icon { position: absolute; right: -5px; bottom: -5px; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: var(--good); color: #fff; }
+.fusion > div { display: flex; align-items: center; gap: 6px; }
+.fusion > div .thumb { width: 54px; height: 54px; }
+.fusion > div .icon { width: 17px; height: 17px; }
+.offer { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.offer > span:last-child { display: inline-flex; gap: 6px; }
+.slot { display: grid; place-items: center; width: 104px; height: 104px; border: 3px dashed rgba(255, 255, 255, .75); border-radius: 20px; background: rgba(20, 10, 34, .6); color: #fff; }
+.slot .thumb { width: 92px; height: 92px; border-radius: 14px; }
+.slot:has(.thumb) { border-style: solid; }
+.born { display: grid; justify-items: center; gap: 7px; }
+.born .thumb { width: 150px; height: 150px; border-radius: 22px; animation: born .6s var(--out); }
+.born strong { font: 700 23px/1.2 Bricolage, system-ui, sans-serif; }
+@keyframes born { from { opacity: 0; scale: .4; } }
+.collections, .spellbook { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.collection { display: grid; gap: 11px; align-content: start; padding: 14px; border-radius: 18px; background: var(--raised); }
+.collection.ready { box-shadow: inset 0 0 0 3px var(--gold); }
+.collection header { display: flex; align-items: center; gap: 11px; }
+.collection header > div { flex: 1; min-width: 0; display: grid; }
+.collection header .thumb { width: 52px; height: 52px; border-radius: 12px; }
+.collection header strong { line-height: 1.2; }
+.collection small { color: var(--soft); }
+.pieces { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; text-align: center; }
+.pieces > span { position: relative; display: grid; justify-items: center; align-content: start; gap: 3px; padding: 5px 2px; border-radius: 11px; background: var(--surface); }
+.pieces small { font-size: 11px; line-height: 1.2; overflow-wrap: anywhere; }
+.pieces .count { top: -5px; right: -3px; padding: 1px 6px; font-size: 11px; }
+.piece { width: 48px; height: 48px; background-size: 500% 2300%; }
+.pieces .missing .piece { filter: grayscale(1) brightness(.75); opacity: .33; }
+.spell { display: flex; gap: 13px; padding: 13px; border-radius: 18px; background: var(--raised); }
+.spell > img { width: 72px; height: 72px; border-radius: 12px; flex: none; }
+.spell:not(.known) > img { filter: grayscale(.7); }
+.spell > div { flex: 1; min-width: 0; display: grid; align-content: start; gap: 5px; }
+.spell small { color: var(--soft); line-height: 1.35; }
+.spell-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; align-self: end; }
+.spell-foot .btn { padding: 0 9px; }
+.spell .btn.quiet, .collection .btn.quiet, .tile-card .btn.quiet, .waiting .btn.quiet { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); }
+#spells { position: absolute; left: 50%; bottom: calc(var(--dock) + 26px + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 8px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); overflow-x: auto; pointer-events: auto; }
+#spells button { position: relative; flex: none; border-radius: 13px; }
+#spells img { display: block; width: 52px; height: 52px; border-radius: 13px; }
+#spells button b { position: absolute; right: -2px; bottom: -2px; min-width: 21px; padding: 1px 5px; border-radius: 99px; background: #1f56c8; color: #fff; font-size: 12px; }
+#spells button[aria-pressed='true'] { box-shadow: 0 0 0 4px var(--gold); }
+#spells button:disabled { opacity: .4; }
+
 /* Imágenes adjuntas. */
 .attach { display: grid; gap: 12px; }
 .drops { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -382,6 +456,18 @@ button.tile-card[aria-pressed='true'] .photo { width: calc(100% + 18px); margin:
   .quick .tile { width: 30px; height: 30px; }
   .quick input { top: 11px; right: 9px; scale: .8; transform-origin: right; }
   .lead { align-items: flex-start; }
+  .lead { flex-wrap: wrap; }
+  .gallery.units { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .collections, .spellbook { grid-template-columns: minmax(0, 1fr); }
+  .collection { padding: 11px; }
+  .collection header { flex-wrap: wrap; }
+  .collection header > div { flex-basis: 55%; }
+  .collection header > .btn { width: 100%; }
+  .piece { width: 42px; height: 42px; }
+  .tile-card.unit > .btn { padding: 0 4px; column-gap: 5px; font-size: 13.5px; }
+  .summon { flex-wrap: wrap; }
+  .summon .thumb { width: 72px; height: 72px; }
+  .banner { min-height: 150px; }
   .drops { grid-template-columns: 1fr; }
 }
 textarea { width: 100%; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: var(--r-m); background: var(--surface); color: inherit; font: inherit; resize: vertical; user-select: text; -webkit-user-select: text; }

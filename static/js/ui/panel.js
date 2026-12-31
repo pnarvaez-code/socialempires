@@ -3,7 +3,7 @@ import { app } from '../core/app.js';
 import { clock, number, RESOURCE } from '../core/format.js';
 import { canFight, isWorker } from '../game/combat.js';
 import * as eco from '../game/economy.js';
-import { menuOf } from './machines.js';
+import { menuOf, NO_WORKERS, noteOf } from './machines.js';
 import { $, confirm, h, icon, price, thumb, toast } from './dom.js';
 
 let live = null; // Actualiza cifras sin rehacer los botones.
@@ -49,7 +49,7 @@ function unitPanel(units, scene) {
     const workers = units.filter(isWorker);
     if (workers.length && scene.name === 'home') actions.push(action('Talar', 'axe', () => scene.chop(workers), { main: true }));
     if (scene.name === 'battle' && units.some(canFight)) actions.push(action('Atacar', 'swords', () => scene.autoAttack(units), { main: true }));
-    actions.push(action('Detener', 'circle-stop', () => units.forEach(unit => scene.simulation.stop(unit))));
+    actions.push(action('Detener', 'circle-stop', () => units.forEach(unit => { scene.hunters?.delete(unit); scene.simulation.stop(unit); })));
     if (units.length === 1 && scene.name === 'home') {
       actions.push(action('Despedir', 'log-out', () => confirm(`Despedir a ${first.item.name}`, 'La unidad se marchará para siempre.', 'Despedir', () => scene.sell(first), { danger: true }), { danger: true }));
     }
@@ -103,7 +103,7 @@ function buildingPanel(entity, scene) {
     acts.append(action('Recoger', 'hand', () => { if (eco.ready(entity)) scene.collect(entity); else toast('Todavía no está listo.'); }, { id: 'collect', main: !unit }));
   }
   if (item.unit_capacity) {
-    acts.append(action('Enviar aldeano', 'user-plus', () => {
+    if (!NO_WORKERS.has(entity.id)) acts.append(action('Enviar aldeano', 'user-plus', () => {
       if (entity.row[6].length >= item.unit_capacity) toast('El edificio está lleno.', 'error'); else scene.sendWorker(entity, 'enter');
     }, { id: 'enter' }));
     if (entity.row[6].length) acts.append(action('Sacar', 'door-open', () => scene.act('pop_unit', scene.alive(entity, () => key(entity))), { id: 'pop' }));
@@ -130,8 +130,8 @@ function buildingPanel(entity, scene) {
     const line = entity.row[7].queue || [];
     if (eco.produces(entity)) {
       const ratio = eco.progress(entity);
-      const amount = `${number(eco.yieldOf(entity))} de ${RESOURCE[item.collect_type].name}`;
-      note.textContent = ratio === null ? 'Necesita un aldeano para producir' : ratio === 1 ? `Listo: ${amount}` : `${amount} en ${clock(eco.timeLeft(entity))}`;
+      const amount = { t: 'una pieza de colección', h: 'una cría' }[item.collect_type] || `${number(eco.yieldOf(entity))} de ${RESOURCE[item.collect_type].name}`;
+      note.textContent = ratio === null ? noteOf(entity) || 'Necesita un aldeano para producir' : ratio === 1 ? `Listo: ${amount}` : `${amount} en ${clock(eco.timeLeft(entity))}`;
       meter.hidden = ratio === null;
       fill.style.transform = `scaleX(${ratio || 0})`;
     } else if (line.length) {
@@ -140,7 +140,7 @@ function buildingPanel(entity, scene) {
       meter.hidden = false;
       fill.style.transform = `scaleX(${Math.max(0, Math.min(1, 1 - (line[0][1] - eco.now()) / total))})`;
     } else {
-      note.textContent = unit?.type === 'u' ? 'Nadie en la cola' : menu ? 'Pulsa el botón azul para abrir su menú' : '';
+      note.textContent = unit?.type === 'u' ? 'Nadie en la cola' : menu ? 'Pulsa el botón azul para abrir su menú' : noteOf(entity);
       meter.hidden = true;
     }
     const signature = line.map(([id, at]) => `${id}:${at}`).join();

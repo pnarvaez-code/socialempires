@@ -1,10 +1,11 @@
-// Menús de los edificios especiales: máquina del tiempo, máquina del clima y accesos directos.
+// Menús de los edificios especiales: máquinas del tiempo y del clima, accesos directos y edificios legendarios.
 import { app } from '../core/app.js';
 import { sound } from '../core/audio.js';
 import { number } from '../core/format.js';
 import { calm } from '../core/settings.js';
 import * as eco from '../game/economy.js';
 import { asset } from '../net/site.js';
+import * as legends from './legends.js';
 import { art, closeDialog, dialogOpen, h, icon, openDialog, price, toast } from './dom.js';
 
 const SKINS = { 0: 'Pradera', 1: 'Desierto', 2: 'Nieve', 4: 'Montaña', 5: 'Jungla', 6: 'Nubes' };
@@ -73,7 +74,19 @@ const allies = ['Ver aliados', 'users', () => app.tool('allies')];
 const MENUS = new Map([
   [1463, ['Viajar en el tiempo', 'hourglass', timeMachine]], [373, ['Cambiar el paisaje', 'cloud-sun', weather]],
   [1284, ['Abrir almacén', 'archive', () => { app.engine.select([]); app.shop.open({ category: 'stored', sub: 0, text: '' }); }]],
+  [486, ['Abrir cementerio', 'skull', legends.graveyard]], [239, ['Revivir héroes', 'heart', legends.heroGrave]], [150, ['Contratar héroes', 'crown', legends.heroAltar]],
+  [225, ['Sacrificar unidades', 'flame', legends.altar]], [1394, ['Entrar en el templo', 'gem', legends.temple]],
+  [1233, ['Criar dragones', 'egg', legends.dragonNest]], [1255, ['Criar monstruos', 'egg', legends.monsterNest]],
+  [1345, ['Formar jinetes', 'graduation-cap', legends.riderAcademy]], [1346, ['Montar dragones', 'feather', legends.dragonRiding]],
+  [1529, ['Mezclar almas', 'blend', legends.soulMixer]], [416, ['Aprender hechizos', 'wand-sparkles', legends.wizardry]], [218, ['Ver colecciones', 'puzzle', () => legends.collections()]],
   // Puertos, zepelines y arena; mercado aliado, mesa redonda, embajadas y cumbre.
   ...[224, 299, 343, 344, 1283].map(id => [id, battles]), ...[234, 266, 352, 387, 389, 470].map(id => [id, allies]),
 ]);
+// Qué hace cada edificio que trabaja solo, sin menú.
+const NOTES = { 221: 'Tus aldeanos caminan más rápido', 222: 'Tus aldeanos pican oro y piedra cuatro veces más rápido', 223: 'Tus aldeanos talan cuatro veces más rápido',
+  366: 'Puedes volver antes a atacar a tus vecinos', 1358: 'Reduce a la mitad el daño a su alrededor', 1359: 'Las torres cercanas disparan el doble de rápido',
+  226: 'Mete dos animales iguales y nacerá otro', 227: 'Mete un caballo y después un soldado o arquero' };
+export const noteOf = entity => NOTES[entity.id] || '';
+// Edificios donde no trabajan aldeanos.
+export const NO_WORKERS = new Set([225, 226, 227, 1346, 1529]);
 export const menuOf = entity => (entity.unit || entity.side !== 0 ? null : MENUS.get(entity.id));

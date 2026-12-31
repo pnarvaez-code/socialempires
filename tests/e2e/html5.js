@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Prueba de extremo a extremo en navegadores reales, con ratón y toques reales.
 //   node tests/e2e/html5.js [URL] [--shots carpeta] [--browser chromium|chrome|msedge|firefox|webkit]
-//                           [--only partida,batalla,vecinos,aliados,ajustes,menu,maquinas,pages,memoria,movil,fluidez] [--fps 55] [--serial]
-// «maquinas» necesita LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
+//                           [--only partida,batalla,vecinos,aliados,ajustes,menu,maquinas,legendarios,pages,memoria,movil,fluidez] [--fps 55] [--serial]
+// «maquinas» y «legendarios» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
 // Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
 const playwright = require('playwright');
 const { execFileSync } = require('child_process');
@@ -469,6 +469,106 @@ const flows = {
     await page.reload();
     await t.playing();
     check(await t.state(() => window.socialEmpires.engine.world.skin) === 1, 'el paisaje se conserva al volver');
+    await t.context.close();
+  },
+
+  // Cementerio, templo, altares, nidos, jinetes, mezclas, magia y colecciones, y los hechizos en batalla.
+  async legendarios(browser) {
+    const t = await Tester.open(browser, 'legendarios');
+    const { page } = t;
+    await t.register();
+    execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'legendarios']);
+    await page.reload();
+    await t.playing();
+    const dialog = page.locator('#dialog');
+    const enter = async id => {
+      if (await dialog.isVisible()) await page.locator('#dialog-close').click();
+      await t.state(wanted => {
+        const { engine } = window.socialEmpires;
+        engine.select([engine.world.entities.find(entity => entity.id === wanted && !entity.unit)]);
+      }, id);
+      await page.locator('[data-action="menu"]').click();
+    };
+    const count = id => t.state(wanted => window.socialEmpires.engine.world.entities.filter(entity => entity.id === wanted && entity.unit && !entity.dead).length, id);
+    const becomes = (id, total) => t.until(([wanted, amount]) => window.socialEmpires.engine.world.entities.filter(entity => entity.id === wanted && entity.unit && !entity.dead).length === amount, [id, total]);
+
+    await enter(486);
+    await t.shot('30-cementerio');
+    const archers = await count(516);
+    await page.locator('[data-revive="516"]').click();
+    await becomes(516, archers + 1);
+    await page.locator('#buy-potion').click();
+    await page.locator('[data-revive="516"]:enabled').click();
+    await becomes(516, archers + 2);
+    check(true, 'el cementerio revive a las unidades caídas y vende pociones');
+    await enter(239);
+    await page.locator('[data-unit="534"] button').click();
+    await becomes(534, 1);
+    check(true, 'la tumba de los héroes devuelve a un héroe');
+
+    await enter(1394);
+    check(await page.locator('[data-step]').count() === 12, 'el templo pide sus doce ofrendas');
+    await page.locator('[data-step="0"] button').click();
+    await page.locator('#temple-skip').click();
+    await page.locator('[data-step="6"] button:enabled').click();
+    await page.locator('#confirm').click();
+    await page.locator('#temple-skip').waitFor();
+    await becomes(649, 0);
+    await t.shot('31-templo');
+    check(true, 'el templo acepta oro y un dragón, y se puede saltar la espera');
+
+    await enter(225);
+    const spears = await count(509);
+    await page.locator('[data-offer="509"]').click();
+    await t.shot('32-altar');
+    await page.locator('#more').click();
+    await page.locator('#confirm').click();
+    await becomes(509, spears - 2);
+    check(true, 'el altar sacrifica dos unidades de una vez');
+
+    await enter(1233);
+    await page.locator('#care').click();
+    await page.locator('#hatch').click();
+    await becomes(638, 1);
+    check(true, 'el nido termina de criar un dragón');
+    await enter(1345);
+    await page.locator('[data-rider="1"]').click();
+    await page.locator('#rider-train').click();
+    await page.locator('#rider-skip').waitFor();
+    check(true, 'la academia empieza a formar un jinete');
+    await enter(1346);
+    await page.locator('[data-dragon="684"] button').click();
+    await becomes(684, 0);
+    check(await count(822) === 0, 'un dragón y su jinete se unen');
+    await enter(1529);
+    const units = await t.state(() => window.socialEmpires.engine.world.entities.filter(entity => entity.unit && entity.side === 0).length);
+    await page.locator('[data-soul="509"]').click();
+    await page.locator('[data-soul="512"]').click();
+    await t.shot('33-mezclador');
+    await page.locator('#mix').click();
+    await page.locator('#confirm').click();
+    await t.until(total => window.socialEmpires.engine.world.entities.filter(entity => entity.unit && entity.side === 0).length === total, units - 1);
+    check(true, 'el mezclador convierte dos unidades en una');
+    await enter(218);
+    await page.locator('[data-collection="1"] button').click();
+    await page.locator('[data-collection="1"].ready').waitFor({ state: 'detached' });
+    check(true, 'una colección completa entrega su premio');
+    await enter(416);
+    await page.locator('[data-spell="4"] button').last().click();
+    await page.locator('[data-spell="4"].known').waitFor();
+    await t.shot('34-hechizos');
+    await page.locator('#dialog-close').click();
+
+    await page.locator('[data-tool="battles"]').click();
+    await page.locator('[data-mission="100000006"]').click();
+    await page.locator('#start-battle').click();
+    await t.until(() => document.body.dataset.mode === 'battle' && document.body.dataset.view === 'game');
+    await page.locator('[data-cast="4"]').click();
+    const enemy = await t.point({ id: await t.state(() => window.socialEmpires.engine.world.entities.find(entity => entity.unit && entity.side === 1).id), enemy: true });
+    await page.mouse.click(enemy.x, enemy.y);
+    await t.until(() => window.socialEmpires.engine.world.entities.some(entity => entity.side === 1 && entity.frozen));
+    await t.shot('35-hechizo');
+    check(true, 'un hechizo congela a los enemigos en batalla');
     await t.context.close();
   },
 

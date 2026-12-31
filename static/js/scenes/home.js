@@ -11,7 +11,8 @@ import { asset } from '../net/site.js';
 import { stopAllies, watchAllies } from '../ui/allies.js';
 import { $, closeDialog, closeSheet, confirm, flyTo, h, openDialog, price, sheetOpen, toast } from '../ui/dom.js';
 import { drawMinimap, resetHud, updateHud, updateObjective } from '../ui/hud.js';
-import { menuOf } from '../ui/machines.js';
+import { found } from '../ui/legends.js';
+import { menuOf, NO_WORKERS } from '../ui/machines.js';
 import { refreshPanel, renderPanel } from '../ui/panel.js';
 import { Shop } from '../ui/shop.js';
 import { advance, hideTutorial, offerTutorial, placeTutorial } from '../ui/tutorial.js';
@@ -87,7 +88,7 @@ export const home = {
 
   applyState(data) {
     if (data.timestamp) eco.syncClock(data.timestamp);
-    Object.assign(eco.state, { resources: data.resources, market: data.market, expansionPrice: data.expansionPrice, hourglasses: data.hourglasses, skin: data.skin, skins: data.skins });
+    Object.assign(eco.state, { resources: data.resources, market: data.market, expansionPrice: data.expansionPrice, hourglasses: data.hourglasses, skin: data.skin, skins: data.skins, legends: data.legends });
     app.shop.stored = data.stored;
     this.objective = data.objective;
     $('empire-name').textContent = data.name;
@@ -150,10 +151,19 @@ export const home = {
         const box = $('objective').getBoundingClientRect();
         flyTo('gold', { x: box.left + box.width / 2, y: box.top + box.height / 2 }, $('res-coins'), 8);
         toast(`Objetivo cumplido: ${event.title}. +${number(event.amount)} de oro.`, 'good');
+      } else if (event.type === 'piece') found(event);
+      else if (event.type === 'reward') toast(`${app.catalog.get(event.id).name} está en Construir → Almacén.`, 'good');
+      else if (event.type === 'sacrifice') {
+        const point = toWorld(event.x, event.y);
+        engine.particles.burst('blood', point.x, point.y - 50, 16, 24);
+        engine.particles.burst('gold', point.x, point.y - 60, 14, 20);
+        if (event.amount) this.gains.push({ x: point.x, y: point.y - 110, text: `+${number(event.amount)}`, at: engine.now });
+        if (event.amount) flyTo('gold', engine.toScreen(point.x, point.y - 60), $('res-coins'));
       }
     }
   },
   gains: [],
+  schools: {},
 
   async act(cmd, args = {}) {
     try {
@@ -286,8 +296,13 @@ export const home = {
     }
     if (eco.ready(building)) { this.collect(building); return true; }
     const { unit_capacity: capacity, collect: yields } = building.item;
-    const guests = yields > 0 ? workers : units;
-    if (!capacity || !guests.length) return false;
+    const guests = yields > 0 && !NO_WORKERS.has(building.id) ? workers : units;
+    if (!capacity || !guests.length || building.id === MIXER || building.id === RIDING) return false;
+    if (building.id === ALTAR) {
+      const [unit] = guests;
+      confirm(`Sacrificar: ${unit.item.name}`, 'La unidad desaparece para siempre y no pasa por el cementerio.', 'Sacrificar', () => { this.simulation.work(unit, building, 'enter'); ping(building); }, { danger: true });
+      return true;
+    }
     const room = capacity - building.row[6].length;
     if (room <= 0) { toast('El edificio está lleno.', 'error'); return true; }
     guests.slice(0, room).forEach(unit => this.simulation.work(unit, building, 'enter'));
@@ -380,6 +395,8 @@ export const home = {
     this.timer = 0;
     const hall = keepOf(this.world);
     this.pace = (hall ? HALL_SPEED[hall.id] || 6 : 3) + (this.world.entities.some(entity => entity.id === GYM) ? 2 : 0);
+    const owns = id => this.world.entities.some(entity => entity.id === id);
+    this.schools = { trees: owns(FORESTRY) ? 4 : 1, mines: owns(MINING) ? 4 : 1 };
     const time = eco.now();
     const due = this.world.entities.some(entity => !entity.unit && (entity.row[7].queue?.some(([, at]) => at <= time - 0.3)
       || (eco.isRegrowing(entity) && entity.row[4] && time - entity.row[4] > entity.item.activation + 1)));
@@ -401,7 +418,7 @@ export const home = {
         engine.bar(g, entity, 1 - (queue[0][1] - eco.now()) / Math.max(1, time), '#5b8cff');
       } else {
         const ratio = eco.progress(entity);
-        if (ratio === 1) engine.bubble(g, entity, RESOURCE[entity.item.collect_type].art);
+        if (ratio === 1) engine.bubble(g, entity, RESOURCE[entity.item.collect_type]?.art || 'gift');
         else if (ratio !== null) engine.bar(g, entity, ratio, '#46d17b');
       }
     }
@@ -426,10 +443,13 @@ const NODE_CHIPS = { w: 'wood', s: 'rock', g: 'gold' };
 // Velocidad original del aldeano según el nivel del ayuntamiento; el gimnasio suma 2.
 const HALL_SPEED = { 26: 5, 289: 5, 139: 5, 321: 5, 140: 6, 322: 6, 141: 6 };
 const GYM = 221;
+const [MINING, FORESTRY] = [222, 223]; // Academias que aceleran la recolección.
+const [ALTAR, RIDING, MIXER] = [225, 1346, 1529];
 
 const handlers = {
   ...effects,
   workerSpeed: () => home.pace,
+  workPace: node => home.schools[eco.state.config.trees.includes(node.id) ? 'trees' : 'mines'],
   chop(worker, target) {
     const at = middle(target);
     app.engine.particles.burst(NODE_CHIPS[target.item.collect_type] || 'dust', at.x, at.y, 4, 8);

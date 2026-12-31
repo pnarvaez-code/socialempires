@@ -20,7 +20,11 @@ export function comrades(entity, entities) {
   return entities.filter(other => other.unit && !other.dead && other.side === entity.side && craftOf(other) === craft && away(other) <= NEAR)
     .sort((a, b) => away(a) - away(b)).slice(0, MOST);
 }
-const reachOf = entity => (entity.item.attack_range <= 1 ? 1.5 : entity.item.attack_range + 0.5);
+// Los hechizos dejan marcas temporales en la unidad: far, fast, big, frozen y shield.
+const reachOf = entity => (entity.item.attack_range <= 1 ? 1.5 : entity.item.attack_range + 0.5) * (entity.far || 1);
+// Cúpulas: una reduce a la mitad el daño a su alrededor y la otra hace disparar el doble a las torres.
+const SHELTER = 1358;
+const ENHANCER = 1359;
 
 class Projectile {
   constructor(from, to, item, now, onHit) {
@@ -96,6 +100,15 @@ export class Simulation {
     this.battle = battle;
     this.now = 0;
     this.scan = 0;
+    this.timers = [];
+    this.domes = [];
+  }
+
+  // Deja algo para dentro de unos segundos de partida; se detiene con ella.
+  later(seconds, run) { this.timers.push({ at: this.now + seconds, run }); }
+
+  covered(entity, id) {
+    return this.domes.some(dome => dome.id === id && !dome.dead && dome.side === entity.side && dome !== entity && entity.distanceTo(dome) <= dome.item.attack_range);
   }
 
   // -------------------------------------------------------------- órdenes
@@ -182,13 +195,23 @@ export class Simulation {
   update(seconds, now) {
     this.now = now;
     const { world } = this;
+    if (this.timers.length) {
+      const due = this.timers.filter(timer => timer.at <= now);
+      if (due.length) {
+        this.timers = this.timers.filter(timer => timer.at > now);
+        for (const timer of due) timer.run();
+      }
+    }
     this.scan -= seconds;
     const scanning = this.scan <= 0;
-    if (scanning) this.scan = 0.35;
+    if (scanning) {
+      this.scan = 0.35;
+      this.domes = world.entities.filter(entity => entity.id === SHELTER || entity.id === ENHANCER);
+    }
     const fighters = scanning ? world.entities.filter(entity => !entity.dead && entity.side !== 2) : null;
     for (const entity of [...world.entities]) {
       if (entity.dead) { this.decay(entity, seconds); continue; }
-      if (entity.side === 2) continue;
+      if (entity.side === 2 || entity.frozen) continue;
       if (entity.cooldown > 0) entity.cooldown -= seconds;
       if (scanning && !entity.target && canFight(entity) && !isWorker(entity) && (!entity.order || entity.order.kind === 'idle')) this.acquire(entity, fighters);
       if (entity.unit) this.updateUnit(entity, seconds, now);
@@ -293,7 +316,7 @@ export class Simulation {
 
   // Píxeles por fotograma de cada unidad; los aldeanos dependen del ayuntamiento y el gimnasio.
   speed(entity) {
-    return Math.max(1, (isWorker(entity) && entity.side === 0 && this.handlers.workerSpeed?.()) || entity.item.velocity);
+    return Math.max(1, (isWorker(entity) && entity.side === 0 && this.handlers.workerSpeed?.()) || entity.item.velocity) * (entity.fast || 1);
   }
 
   // Como en el original, la velocidad se mide en la pantalla y sobre el eje que más avanza.
@@ -355,8 +378,8 @@ export class Simulation {
     }
     face(entity, target.x - (target.width - 1) / 2 - entity.x, target.y - (target.height - 1) / 2 - entity.y);
     animate(entity, ANIM.HARVEST, now);
-    if (Math.floor(order.since / 0.7) !== Math.floor((order.since + seconds) / 0.7)) this.handlers.chop?.(entity, target);
-    order.since += seconds;
+    if (Math.floor(now / 0.7) !== Math.floor((now + seconds) / 0.7)) this.handlers.chop?.(entity, target);
+    order.since += seconds * (this.handlers.workPace?.(target) || 1);
     if (order.since >= 3.2 && !order.sent) {
       order.sent = true;
       this.handlers.harvest?.(entity, target);
@@ -372,7 +395,7 @@ export class Simulation {
       animate(entity, ANIM.ATTACK, now);
     }
     if (entity.cooldown > 0) return;
-    entity.cooldown = Math.max(0.25, (entity.item.attack_interval || 35) / LOGIC_FPS);
+    entity.cooldown = Math.max(0.25, (entity.item.attack_interval || 35) / LOGIC_FPS / (!entity.unit && this.covered(entity, ENHANCER) ? 2 : 1));
     const hit = () => this.damage(target, entity);
     if (entity.item.attack_range > 1) this.world.effects.push(new Projectile(entity, target, entity.item, now, hit));
     else hit();
@@ -382,15 +405,23 @@ export class Simulation {
   damage(target, source) {
     if (target.dead) return;
     const critical = Math.random() < 0.08;
-    const base = source.item.attack * (0.85 + Math.random() * 0.3) * (critical ? 1.6 : 1);
-    const amount = Math.max(1, Math.round(base - (target.item.defense || 0)));
-    target.hp -= amount;
-    target.hurtAt = this.now;
-    this.handlers.hurt?.(target, source);
+    const base = source.item.attack * (source.big || 1) * (0.85 + Math.random() * 0.3) * (critical ? 1.6 : 1);
+    const shelter = (target.shield || 1) * (this.domes.length && this.covered(target, SHELTER) ? 0.5 : 1);
+    const amount = Math.max(1, Math.round((base - (target.item.defense || 0)) * shelter));
     if (critical) this.world.effects.push(new Floating(target.x, target.y, `${amount}!`, '#ffd23f', this.now));
-    if (target.hp <= 0) { this.kill(target); return; }
+    this.handlers.hurt?.(target, source);
+    if (this.strike(target, amount)) return;
     // Quien recibe un golpe sin tener objetivo se defiende.
     if (target.unit && !target.target && canFight(target) && !isWorker(target) && target.order?.kind !== 'move') { target.target = source; target.repath = 0; }
+  }
+
+  // Quita vida y devuelve si ha sido el golpe final.
+  strike(target, amount) {
+    if (target.dead) return true;
+    target.hp -= amount;
+    target.hurtAt = this.now;
+    if (target.hp <= 0) this.kill(target);
+    return target.dead;
   }
 
   kill(entity) {

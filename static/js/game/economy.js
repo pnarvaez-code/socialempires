@@ -29,7 +29,8 @@ export function unitCost(world, unit) {
   return prices;
 }
 
-const PRODUCES = new Set(['g', 'w', 's', 'f', 'c']);
+const PRODUCES = new Set(['g', 'w', 's', 'f', 'c', 't', 'h']); // t: tesoro, h: cría.
+const COUPLE = 'h';
 export const isNode = entity => [state.config.trees, state.config.stones, state.config.golds].some(ids => ids.includes(entity.id));
 export const isRegrowing = entity => entity.id === 80 || entity.id === 81;
 export const produces = entity => !entity.unit && !isNode(entity) && entity.item.collect > 0 && PRODUCES.has(entity.item.collect_type);
@@ -37,7 +38,7 @@ export const produces = entity => !entity.unit && !isNode(entity) && entity.item
 // 0…1 de la cosecha en curso, o null si el edificio no está produciendo.
 export function progress(entity) {
   if (!produces(entity)) return null;
-  if (entity.item.unit_capacity > 0 && !entity.row[6].length) return null;
+  if (entity.item.unit_capacity > 0 && entity.row[6].length < (entity.item.collect_type === COUPLE ? 2 : 1)) return null;
   const total = Math.max(1, Math.floor(entity.item.activation));
   return Math.min(1, (now() - entity.row[4]) / total);
 }
