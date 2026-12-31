@@ -51,7 +51,7 @@ app.boxTool = on => {
 
 // Los estantes de la tienda a los que llevan los submenús del regalo.
 const shelves = { packs: 'news', storage: 'storage' };
-const sheets = { shop: () => app.shop.open(), battles: openBattles, allies: () => openAllies(travel) };
+const sheets = { shop: () => app.shop.enter(), battles: openBattles, allies: () => openAllies(travel) };
 
 app.tool = name => {
   const { engine, scene } = app;

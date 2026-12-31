@@ -18,7 +18,7 @@ from bundle import ASSETS_DIR, BASE_DIR
 from engine import timestamp_now
 from game_settings import localized_config, preferences_for
 from get_game_config import get_game_config
-from html5_names import spanish
+from html5_names import item_name
 from sessions import all_saves_userid, lock_session, local_picture, neighbor_session, public_neighbors, save_session
 from web_delivery import compress_json_response
 
@@ -233,7 +233,7 @@ def catalog_items(language='es'):
     result = []
     for item in get_game_config()['items']:
         image = item['img_name']
-        entry = {'id': int(item['id']), 'name': spanish(item['name']) if language == 'es' else item['name'], 'type': item['type'], 'img': image,
+        entry = {'id': int(item['id']), 'name': item_name(item, language), 'type': item['type'], 'img': image,
                  'cost_type': item['cost_type'], 'collect_type': item['collect_type'], 'race': item['race'],
                  'groups': item.get('groups', ''), 'flying': item.get('flying') == '1',
                  'activation': float(item.get('activation') or 0)}

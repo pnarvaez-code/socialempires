@@ -36,6 +36,7 @@ async function loadCatalog() {
   app.shop = new Shop({
     buy: (item, x, y) => home.buy(item, x, y),
     placeStored: (item, x, y) => home.placeStored(item, x, y),
+    sellStored: (item, amount, free) => home.act('sell_stored', { id: item.id, amount, free: Number(free) }),
     move: (entity, x, y) => home.moveBuilding(entity, x, y),
     land: () => home.showLand(),
     battles: () => app.tool('battles'),
@@ -216,8 +217,8 @@ export const home = {
 
   // ---------------------------------------------------------------- acciones
 
-  buy(item, x, y) { sound('build'); this.act('buy', { id: item.id, x, y }); },
-  placeStored(item, x, y) { sound('build'); this.act('place_stored', { id: item.id, x, y }); },
+  buy(item, x, y) { sound('build'); return this.act('buy', { id: item.id, x, y }); },
+  placeStored(item, x, y) { sound('build'); return this.act('place_stored', { id: item.id, x, y }); },
   moveBuilding(entity, x, y) {
     if (entity.x === x && entity.y === y) return;
     sound('build');

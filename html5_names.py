@@ -5,7 +5,10 @@ elementos habituales; lo que no esté aquí conserva su nombre original.
 """
 import re
 
+from get_game_config import get_item_from_id
+
 NAMES = {
+    'Necro Gollum': 'Gólem necro', 'Necro Executioner': 'Verdugo necro', 'Necro Gryphon': 'Grifo necro', 'Necro Abomination': 'Abominación necro', 'Archer Orc': 'Orco arquero',
     'House': 'Casa', 'Mill': 'Molino', 'Pumpkin Crop': 'Campo de calabazas', 'Eggplant Field': 'Campo de berenjenas',
     'Farm Land': 'Granja', 'Sheep Ranch': 'Rancho de ovejas', 'Cow Ranch': 'Rancho de vacas', 'Gold Mine': 'Mina de oro',
     'Stone Mine': 'Mina de piedra', 'Tree': 'Árbol', 'Blacksmith': 'Herrería', 'Market': 'Mercado', 'Church': 'Iglesia',
@@ -296,5 +299,26 @@ def spanish(name):
         return 'Bandera de ' + COUNTRIES.get(flag[1], flag[1])
     barracks = re.fullmatch(r'(?:Barracks? (.+)|(.+) Barracks?)', name)
     if barracks:
-        return 'Cuartel: ' + (barracks[1] or barracks[2])
+        return 'Cuartel: ' + spanish(barracks[1] or barracks[2])
+    return name
+
+
+# Personajes distintos que en el juego original se llamaban igual (español, inglés).
+TWINS = {501: ('Aldeana I', 'Villager Woman I'), 520: ('Escorpión de asedio', 'Siege Scorpion'), 538: ('Gran gólem de piedra', 'Great Stone Golem'),
+         559: ('Esqueleto vikingo', 'Viking Skeleton'), 601: ('Troll jinete de rinoceronte', 'Troll Rhino Rider'),
+         687: ('Jinete de rinoceronte infernal', 'Infernal Rhino Rider'), 759: ('Valquiria alada', 'Winged Valkyrie'),
+         2370: ('Dragón ancestral del horror oscuro', 'Dark Horror Ancient Dragon'), 2375: ('Jinete del dragón ancestral del horror oscuro', 'Dark Horror Ancient Dragon Rider')}
+
+
+def item_name(item, language='es'):
+    twin = TWINS.get(int(item['id']))
+    if twin:
+        return twin[language != 'es']
+    if language != 'es':
+        return item['name']
+    name = spanish(item['name'])
+    if name.startswith('Cuartel: ') and name[9:] in item['name']:  # Sigue en inglés: se dice por la unidad que entrena.
+        unit = get_item_from_id(int(item.get('trains') or 0))
+        if unit:
+            return 'Cuartel: ' + spanish(unit['name'])
     return name

@@ -1,9 +1,10 @@
 // Tienda «Construir» del juego original, almacén y colocación de edificios sobre el mapa.
 import { app } from '../core/app.js';
-import { clock, RESOURCE } from '../core/format.js';
+import { clock, number, RESOURCE } from '../core/format.js';
+import { sound } from '../core/audio.js';
 import { asset } from '../net/site.js';
 import { affordable, freePopulation, missing, state } from '../game/economy.js';
-import { $, closeSheet, h, icon, openSheet, price, thumb, toast } from './dom.js';
+import { $, closeDialog, closeSheet, h, icon, openDialog, openSheet, price, sheetOpen, thumb, toast } from './dom.js';
 import { packCards, packGroups } from './packs.js';
 
 const TABS = [['news', 'Noticias'], ['village', 'Edificios'], ['decorations', 'Decoraciones'], ['defense', 'Defensa'], ['attack', 'Ataque'],
@@ -18,6 +19,8 @@ const DEFENSES = { 211: TOWER, 221: WALL, 231: CASTLE, 1711: TOWER };
 const KINDS = [['dragon', 'Dragones'], ['rider', 'Jinetes de dragón'], ['draggy', 'Dragoncitos'], ['god', 'Dioses y colosos'], ['ranged', 'A distancia'],
   ['melee', 'Cuerpo a cuerpo'], ['siege', 'Asedio'], ['other', 'Otros']];
 const CARD = [158, 176]; // Tamaño mínimo de una ficha para decidir cuántas caben por página.
+const LAST = 'social-empires-last'; // Último artículo comprado en este dispositivo.
+const UNIQUE = [373, 1463]; // Las máquinas del clima y del tiempo: el servidor solo deja una de cada.
 const plain = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 function kindOf(item) {
@@ -40,10 +43,11 @@ function place(item) {
 }
 
 export class Shop {
-  constructor({ buy, placeStored, move, land, battles }) {
-    Object.assign(this, { buy, placeStored, move, land, battles });
+  constructor({ buy, placeStored, sellStored, move, land, battles }) {
+    Object.assign(this, { buy, placeStored, sellStored, move, land, battles });
     this.stored = {};
-    this.view = { category: 'village', sub: 0, text: '', page: 0 };
+    this.view = { category: 'village', sub: 0, text: '', page: 0, focus: 0 };
+    try { this.last = Number(localStorage.getItem(LAST)); } catch { this.last = 0; }
     this.shelves = new Map();
     this.products = app.items.filter(item => item.in_store);
     for (const item of this.products) {
@@ -69,15 +73,27 @@ export class Shop {
     return [...new Set(items.map(item => item.shelf))].filter(id => names.has(id)).map(id => [id, names.get(id)]);
   }
 
+  // «Build» se abre en la página de lo último que se compró.
+  enter() {
+    const item = this.products.find(({ id }) => id === this.last);
+    if (!item) { this.open(); return; }
+    const [category] = place(item);
+    this.open({ category, sub: 0, text: '', focus: item.id });
+  }
+  remember(item) {
+    this.last = item.id;
+    try { localStorage.setItem(LAST, item.id); } catch { /* sin almacenamiento */ }
+  }
+
   open(view = {}) {
-    Object.assign(this.view, { page: 0 }, view);
+    Object.assign(this.view, { page: 0, focus: 0 }, view);
     const { category: current, sub, text } = this.view;
     const choose = change => () => this.open({ text: '', ...change });
     const amount = Object.values(this.stored).reduce((sum, value) => sum + value, 0);
     const search = h('input', { type: 'search', id: 'shop-search', placeholder: 'Buscar edificio o unidad', value: text, 'aria-label': 'Buscar en la tienda',
-      oninput: event => { Object.assign(this.view, { text: event.target.value, page: 0 }); this.fill(); } });
+      oninput: event => { Object.assign(this.view, { text: event.target.value, page: 0, focus: 0 }); this.fill(); } });
     const filters = this.filters(current);
-    const turn = (step, id, label) => h('button', { class: `turn ${id}`, id, 'aria-label': label, onclick: () => { this.view.page += step; this.fill(); } });
+    const turn = (step, id, label) => h('button', { class: `turn ${id}`, id, 'aria-label': label, onclick: () => { this.view.page += step; this.view.focus = 0; this.fill(); } });
     openSheet('shop', 'Construir', [
       h('div', { class: 'tabs', role: 'tablist' }, TABS.map(([id, name]) => h('button', { class: 'tab', role: 'tab', id: `tab-${id}`, title: name,
         'aria-selected': String(id === current || (id === 'expand' && current === 'troll')), onclick: choose({ category: id, sub: 0 }) },
@@ -120,10 +136,35 @@ export class Shop {
     if (category === 'expand') return this.expansions();
     if (category === 'storage') {
       return Object.entries(this.stored).map(([id, amount]) => [app.catalog.get(Number(id)), amount]).filter(([item]) => item)
-        .map(([item, amount]) => () => h('button', { class: 'card', 'data-item': item.id, title: item.name, onclick: () => this.start(item, 'stored') },
-          h('strong', {}, item.name), thumb(item, 120), h('span', { class: 'fact' }, h('i', {}, 'Tienes'), h('b', {}, `× ${amount}`))));
+        .map(([item, amount]) => () => h('div', { class: 'card kept' },
+          h('button', { class: 'put', 'data-item': item.id, title: item.name, onclick: () => this.start(item, 'stored') },
+            h('strong', {}, item.name), thumb(item, 120), h('span', { class: 'fact' }, h('i', {}, 'Tienes'), h('b', {}, `× ${amount}`))),
+          h('button', { class: 'btn small', 'data-sell': item.id, onclick: () => this.sell(item, amount) }, 'Vender', price(item.cost > 0 ? item.cost_type : 'g', item.cost))));
     }
     return (this.shelves.get(category) || []).filter(item => !sub || item.shelf === sub).map(item => () => this.card(item));
+  }
+
+  // Dos salidas para lo guardado: recuperar lo que vale en la tienda o deshacerse de ello por 0.
+  sell(item, amount, count = 1) {
+    const run = free => async () => {
+      closeDialog();
+      const answer = await this.sellStored(item, count, free);
+      if (!answer?.result) return;
+      const { refund, kind } = answer.result;
+      sound('collect');
+      if (refund) toast(`Vendido: ${item.name}. Recuperas ${number(refund)} de ${RESOURCE[kind].name}.`, 'good');
+      else toast(`Vendido por 0: ${item.name}.`, 'good');
+      if (sheetOpen() === 'shop') this.open({ category: 'storage', sub: 0, text: '', page: this.view.page });
+    };
+    const pick = value => () => this.sell(item, amount, value);
+    openDialog(`Vender: ${item.name}`, [
+      h('p', {}, item.cost > 0 ? 'Recupera lo que vale en la tienda o véndelo por 0. Lo que vino en un paquete rebajado devuelve lo que pagaste.' : 'Es un regalo sin precio: solo se puede vender por 0.'),
+      amount > 1 ? h('div', { class: 'actions' }, h('span', { class: 'stepper' },
+        h('button', { 'aria-label': 'Menos', id: 'sell-less', disabled: count <= 1, onclick: pick(count - 1) }, icon('minus')), h('b', {}, `${count} / ${amount}`),
+        h('button', { 'aria-label': 'Más', id: 'sell-more', disabled: count >= amount, onclick: pick(count + 1) }, icon('plus'))),
+      h('button', { class: 'btn quiet', id: 'sell-all', disabled: count >= amount, onclick: pick(amount) }, 'Todos')) : null,
+      h('div', { class: 'actions' }, h('button', { class: 'btn danger', id: 'sell-free', onclick: run(true) }, 'Vender por 0'),
+        item.cost > 0 ? h('button', { class: 'btn', id: 'confirm', onclick: run(false) }, 'Recuperar', price(item.cost_type, item.cost * count)) : null)]);
   }
 
   fill() {
@@ -138,6 +179,7 @@ export class Shop {
     const rows = Math.max(1, Math.floor((box.clientHeight + 12) / (height + 12)));
     const size = category === 'expand' && wide ? 3 : columns * rows;
     const pages = Math.max(1, Math.ceil(entries.length / size));
+    if (this.view.focus) this.view.page = Math.floor((this.shelves.get(category) || []).findIndex(item => item.id === this.view.focus) / size);
     const page = this.view.page = Math.max(0, Math.min(pages - 1, this.view.page));
     box.style.setProperty('--columns', columns);
     box.style.setProperty('--rows', rows);
@@ -169,12 +211,12 @@ export class Shop {
     if (item.collect && item.activation) facts.push(`${item.collect} de ${RESOURCE[item.collect_type]?.name ?? 'recursos'} cada ${clock(item.activation)}`.replace(' 0 min', '').replace(' 0 s', ''));
     if (item.trains) facts.push(`Entrena ${app.catalog.get(item.trains)?.name ?? ''}`);
     if (item.attack) facts.push(`Ataque ${item.attack}`, `Vida ${item.life}`);
-    return h('button', { class: `card${canPay && !locked ? '' : ' off'}`, 'data-item': item.id, title: item.name, onclick: () => {
+    return h('button', { class: `card${canPay && !locked ? '' : ' off'}${item.id === this.last ? ' last' : ''}`, 'data-item': item.id, title: item.name, onclick: () => {
       if (locked) toast(`Necesitas el nivel ${item.min_level}.`, 'error');
       else if (!canPay) toast(missing(cost), 'error');
       else if (item.type === 'u' && freePopulation() < item.population) toast('No hay población libre. Construye más casas.', 'error');
       else this.start(item, 'buy');
-    } }, h('strong', {}, item.name), thumb(item, 120), facts.length ? h('small', {}, facts.join(' · ')) : null,
+    } }, item.id === this.last ? h('em', { class: 'ribbon' }, 'Última compra') : null, h('strong', {}, item.name), thumb(item, 120), facts.length ? h('small', {}, facts.join(' · ')) : null,
     item.xp ? h('span', { class: 'fact' }, h('i', {}, 'Exp. ganada'), h('b', {}, `${item.xp} exp`)) : null,
     h('span', { class: 'fact' }, h('i', {}, 'Coste'), locked ? h('span', { class: 'price missing' }, icon('lock'), `Nivel ${item.min_level}`) : price(...cost[0], canPay)));
   }
@@ -186,7 +228,7 @@ export class Shop {
     closeSheet();
     engine.select([]);
     const from = entity || engine.tileAt(engine.width / 2, engine.height / 2);
-    engine.ghost = { item, mode, moving: entity, orientation: entity?.row[3] || 0, x: from.x, y: from.y, ok: false };
+    engine.ghost = { item, mode, moving: entity, orientation: entity?.row[3] || 0, x: from.x, y: from.y, ok: false, placed: 0, pending: [] };
     if (!entity) this.suggest(item, from);
     this.aim(engine.ghost);
     this.render();
@@ -201,12 +243,17 @@ export class Shop {
         const x = from.x + dx;
         const y = from.y + dy;
         const distance = Math.hypot(dx, dy);
-        if (distance >= best || !world.canPlace(item, x, y)) continue;
+        if (distance >= best || !this.fits(item, x, y)) continue;
         // Detrás de un edificio alto quedaría tapado: mejor uno despejado.
         const score = distance + (this.hidden(item, x, y) ? 9 : 0);
         if (score < best) { best = score; ghost.x = x; ghost.y = y; }
       }
     }
+  }
+  // Los que aún no ha confirmado el servidor también ocupan su sitio.
+  fits(item, x, y) {
+    const { ghost, world } = app.engine;
+    return world.canPlace(item, x, y, ghost.moving) && !ghost.pending.some(spot => Math.abs(spot.x - x) < item.width && Math.abs(spot.y - y) < item.height);
   }
   hidden(item, x, y) {
     const { world } = app.engine;
@@ -219,11 +266,11 @@ export class Shop {
   }
 
   aim(tile) {
-    const { ghost, world } = app.engine;
+    const { ghost } = app.engine;
     if (!ghost) return;
     ghost.x = tile.x;
     ghost.y = tile.y;
-    ghost.ok = world.canPlace(ghost.item, tile.x, tile.y, ghost.moving);
+    ghost.ok = this.fits(ghost.item, tile.x, tile.y);
   }
 
   // En táctil el primer toque apunta y el segundo sobre el mismo sitio coloca.
@@ -231,22 +278,39 @@ export class Shop {
     const { ghost } = app.engine;
     const same = ghost.x === tile.x && ghost.y === tile.y;
     this.aim(tile);
-    if (!touch || same) this.confirm();
+    if (!touch || same) this.confirm(touch);
   }
 
-  confirm() {
+  // next: propone el siguiente hueco. Con el ratón no hace falta, ya lo lleva el puntero.
+  confirm(next = true) {
     const { ghost } = app.engine;
     if (!ghost) return;
+    // Un doble clic no compra dos ni se queja de que el sitio esté ocupado.
+    if (ghost.placed && performance.now() - ghost.at < 350 && (next || !ghost.ok)) return;
     if (!ghost.ok) { toast('Aquí no cabe: necesitas espacio libre en tu territorio.', 'error'); return; }
     const { item, x, y, mode, moving } = ghost;
     if (mode === 'move') { this.cancel(); this.move(moving, x, y); return; }
-    if (mode === 'stored') { this.cancel(); this.placeStored(item, x, y); return; }
-    const cost = [[item.cost_type, item.cost]];
-    if (!affordable(cost)) { this.cancel(); toast(missing(cost), 'error'); return; }
-    this.buy(item, x, y);
-    // Murallas y adornos se suelen poner en serie: el cursor sigue armado.
-    if (![221, 411].includes(item.subcat_functional)) this.cancel();
-    else ghost.ok = false;
+    const stored = mode === 'stored';
+    // Lo que falta por confirmar ya está gastado.
+    const cost = () => [[item.cost_type, item.cost * (ghost.pending.length + 1)]];
+    if (!stored && !affordable(cost())) { this.cancel(); toast(missing(cost()), 'error'); return; }
+    const spot = { x, y };
+    ghost.pending.push(spot);
+    const answer = (stored ? this.placeStored : this.buy)(item, x, y);
+    if (!stored) this.remember(item);
+    // Los edificios se ponen en serie: el cursor sigue armado hasta «Terminar», o hasta que no queden o no alcance.
+    const more = () => (stored ? (this.stored[item.id] || 0) > ghost.pending.length : affordable(cost()));
+    if (item.type !== 'b' || UNIQUE.includes(item.id) || (stored && !more())) { this.cancel(); return; }
+    Object.assign(ghost, { placed: ghost.placed + 1, at: performance.now(), ok: false });
+    if (next) { this.suggest(item, spot); this.aim(ghost); }
+    this.render();
+    answer.then(done => {
+      ghost.pending.splice(ghost.pending.indexOf(spot), 1);
+      if (app.engine.ghost !== ghost) return;
+      if (done && more()) return;
+      this.cancel();
+      if (done && !stored) toast(missing(cost()), 'error');
+    });
   }
 
   cancel() {
@@ -262,7 +326,7 @@ export class Shop {
     if (!ghost) return;
     bar.replaceChildren(thumb(ghost.item, 44), h('div', { class: 'who' }, h('strong', {}, ghost.item.name),
       ghost.mode === 'buy' ? price(ghost.item.cost_type, ghost.item.cost) : h('small', {}, ghost.mode === 'move' ? 'Elige el nuevo sitio' : 'Desde el almacén')),
-    h('button', { class: 'btn quiet', id: 'place-cancel', onclick: () => this.cancel() }, 'Cancelar'),
+    h('button', { class: 'btn quiet', id: 'place-cancel', onclick: () => this.cancel() }, ghost.placed ? 'Terminar' : 'Cancelar'),
     h('button', { class: 'btn', id: 'place-ok', onclick: () => this.confirm() }, 'Colocar'));
   }
 }

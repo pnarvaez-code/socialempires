@@ -349,3 +349,8 @@ def test_old_saves_with_odd_values_still_open(player):
             timeStampTemple=-1, timeStampTakeCare=-1, riderTimeStamp=None, graveyardCapacity='10', mana='5')
     state = player.save()['legends']
     assert state['graves'] == [] and state['mana'] == 5 and state['temple']['until'] == 0
+
+
+def test_mixing_souls_never_gives_an_enemy():
+    """Un troll enemigo no obedece a nadie: quien mezclaba perdía sus dos unidades."""
+    assert legends.souls() and not [unit for _, unit in legends.souls() if rules.is_enemy(unit)]

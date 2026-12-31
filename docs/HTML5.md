@@ -203,6 +203,14 @@ La velocidad de los personajes se elige en el menú: original, rápida (la inici
 
 Cuyo no sale de su SWF, que traía el suelo pegado a los pies: `tools/build_cuyo.py` monta su reposo, galope, mordisco y caída con las 20 poses de `tools/art/cuyo_poses.webp`. Su retrato está en `assets/html5/thumbs/`; un archivo ahí sustituye a la miniatura original de cualquier artículo.
 
+Su amigo John Narváez, el guerrero felino, se monta igual con `tools/build_john.py` y las doce poses de `tools/art/john_poses.webp`: respira y saluda, corre, ataca con el «salto del techo» y cae. Su fuerza y su vida son las de su ficha.
+
+Los edificios se colocan en serie: tras el primero el cursor sigue armado hasta pulsar «Terminar» (o Esc, o el botón derecho), y BUILD se abre en la página del último artículo comprado, señalado con una cinta.
+
+En Personajes hay una sola ficha por dibujo (`copies()` en `html5_shop.py`): las misiones usaban copias del mismo personaje. Quien ya tenga una copia la conserva. Los distintos que se llamaban igual tienen nombre propio en `TWINS` (`html5_names.py`).
+
+Desde el almacén se puede vender (`sell_stored`) y se recupera el precio entero de la tienda. Las piezas de un paquete más barato que su contenido devuelven solo lo pagado; si no, comprarlo y venderlo daría cash sin fin.
+
 ## Nada desaparece sin querer
 
 - Las tropas que caen en el propio imperio se levantan a los doce segundos; solo se pierden en las batallas.

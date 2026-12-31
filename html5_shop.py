@@ -12,6 +12,7 @@ SPRITES = os.path.join(ASSETS_DIR, 'html5', 'sprites')
 SOLD = {1, 2, 3, 4, 5, 12}
 TROLL_STORE = '2'
 REWARDS = {43}  # Premios de las colecciones.
+SAME_LOOK = {657}  # Jefe con otro archivo, pero idéntico al dragón furioso.
 RETIRED = {361, 1357}  # Sin uso en el juego: edificio de aliados antiguo y cúpula descartada.
 SINGLE, LUCKY, SUPER = 0, 1, 2
 # Unidades que salen de cada caja y precio de cada tamaño, como en PromotionPacks.as.
@@ -44,6 +45,19 @@ def is_troll(item):
     return str(item.get('in_store')) == TROLL_STORE
 
 
+@lru_cache(maxsize=1)
+def copies():
+    """Unidades repetidas: las misiones usaban copias del mismo personaje. En la tienda va una por dibujo,
+    la que ya vendía el juego original o, si no, la primera del catálogo."""
+    groups = {}
+    for item in get_game_config()['items']:
+        if item['type'] == 'u' and num(item['id']) not in ENEMY_PATROL_IDS:
+            groups.setdefault(item['img_name'], []).append(item)
+    order = {'1': 0, TROLL_STORE: 1}
+    return SAME_LOOK | {num(item['id']) for group in groups.values()
+                        for item in sorted(group, key=lambda item: (order.get(str(item.get('in_store')), 2), num(item['id'])))[1:]}
+
+
 def for_sale(item):
     if item is None:
         return False
@@ -53,7 +67,7 @@ def for_sale(item):
     if number in ENEMY_PATROL_IDS or price(item)[1] <= 0 or picture not in _drawn():
         return False
     if item['type'] == 'u':
-        return True
+        return number not in copies()
     if str(item.get('in_store')) == '1' or is_troll(item):
         return number not in TOWN_HALLS
     return (num(item['category_id']) in SOLD and num(item['subcategory_id']) not in REWARDS
@@ -115,6 +129,13 @@ def cmd_pack_buy(game, args):
     won = draw(pack, size)
     for item_id in won:
         game.change_stored(item_id, 1)
+    # Un paquete más barato que sus piezas no puede dar cash al venderlas: se anota lo que costó cada una.
+    worth = sum(cash_value(item_id) for item_id in won)
+    if worth > pack['prices'][size]:
+        bundled = game.private.setdefault('bundled', {})
+        for item_id in won:
+            if cash_value(item_id):
+                bundled.setdefault(str(item_id), []).append(cash_value(item_id) * pack['prices'][size] // worth)
     for kind, amount in pack['extras']:
         game.gain(kind, amount)
     if pack['mana']:
@@ -123,4 +144,30 @@ def cmd_pack_buy(game, args):
     return {'items': won}
 
 
-COMMANDS = {'pack_buy': cmd_pack_buy}
+def cash_value(item_id):
+    kind, cost = price(get_item_from_id(item_id))
+    return cost if kind == 'c' else 0
+
+
+def cmd_sell_stored(game, args):
+    """Vende algo del almacén: devuelve lo que vale en la tienda o, con `free`, nada. Los regalos sin precio van por 0."""
+    item_id = integer(args, 'id')
+    amount = integer(args, 'amount', 1, 100000) if 'amount' in args else 1
+    if game.stored().get(str(item_id), 0) < amount:
+        raise Rejected('not_found', 'No tienes tantos en el almacén.')
+    kind, cost = price(get_item_from_id(item_id))
+    free = cost <= 0 or bool(integer(args, 'free', 0, 1) if 'free' in args else 0)
+    bundled = game.private.get('bundled') or {}
+    cheap = bundled.get(str(item_id), [])[:amount]
+    if cheap:
+        bundled[str(item_id)] = bundled[str(item_id)][len(cheap):]
+        if not bundled[str(item_id)]:
+            del bundled[str(item_id)]
+    refund = 0 if free else sum(cheap) + cost * (amount - len(cheap))
+    for _ in range(amount):
+        game.change_stored(item_id, -1)
+    game.gain(kind, refund)
+    return {'kind': kind, 'refund': refund}
+
+
+COMMANDS = {'pack_buy': cmd_pack_buy, 'sell_stored': cmd_sell_stored}

@@ -392,6 +392,10 @@ input:not([type='checkbox'], [type='radio'], [type='range']):focus { outline: 3p
 #shop-page { text-align: center; font-size: 12px; color: #8b6a48; min-height: 16px; line-height: 16px; font-variant-numeric: tabular-nums; }
 [data-kind='shop'] .card { align-items: stretch; gap: 3px; min-height: 0; padding: 5px 7px 6px; border-radius: 8px; background: #fff; border: 1px solid #e8d3ab; box-shadow: 3px 3px 0 #a9c1d8; color: #21140a; overflow: hidden; }
 [data-kind='shop'] .card > * { margin-inline: 0; }
+[data-kind='shop'] .card.kept .put { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 3px; color: inherit; background: none; }
+[data-kind='shop'] .put > .thumb { flex: 1; height: 0; min-height: 40px; margin: 0; padding: 2px; }
+[data-kind='shop'] .card.last { border: 2px solid #e0a21c; background: #fff8dc; }
+.ribbon { flex: none; margin: -5px -7px 2px !important; padding: 2px 6px; background: #e0a21c; color: #3a1d05; font: 700 11px/1.3 var(--text); text-align: center; }
 [data-kind='shop'] .card strong { flex: none; font-family: var(--head); font-size: 14px; line-height: 1.15; text-align: center; padding: 2px 2px 4px; border-bottom: 1.5px solid var(--rust); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [data-kind='shop'] .card > .thumb { flex: 1; height: 0; min-height: 40px; margin: 0; padding: 2px; }
 [data-kind='shop'] .card small { flex: none; color: #7a5b3c; font-size: 11px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

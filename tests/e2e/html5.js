@@ -399,6 +399,25 @@ const flows = {
     check(true, 'lo guardado vuelve al mapa desde Construir → Almacén');
     await page.locator('#sheet-close').waitFor({ state: 'hidden' });
 
+    // Torres en serie: cada «Colocar» compra una y propone el hueco siguiente; un doble clic no compra dos.
+    const TOWER = 29;
+    const towers = () => t.count(TOWER);
+    const first = await towers();
+    await page.locator('[data-tool="shop"]').click();
+    await (await t.find(TOWER)).click();
+    await page.locator('#place-ok').dblclick();
+    await t.until(([id, amount]) => window.socialEmpires.engine.world.entities.filter(entity => entity.id === id).length === amount, [TOWER, first + 1]);
+    await page.waitForTimeout(400);
+    check(await towers() === first + 1 && await page.locator('#place-cancel').innerText() === 'Terminar', 'tras colocar una torre se puede poner otra sin volver a la tienda');
+    await page.locator('#place-ok').click();
+    await t.until(([id, amount]) => window.socialEmpires.engine.world.entities.filter(entity => entity.id === id).length === amount, [TOWER, first + 2]);
+    await page.locator('#placing').waitFor({ state: 'hidden' });
+    check((await t.resources()).stone < 125, 'dos torres seguidas y el cursor se suelta solo cuando ya no alcanza la piedra');
+    await page.locator('[data-tool="shop"]').click();
+    check(await page.locator(`#shop-cards .card.last[data-item="${TOWER}"]`).isVisible() && await page.locator('#tab-defense').getAttribute('aria-selected') === 'true', 'BUILD se abre en el último artículo comprado');
+    await t.shot('09-ultima-compra');
+    await page.locator('#sheet-close').click();
+
     // Una tropa que cae en casa se levanta y sigue ahí al recargar.
     const army = () => t.state(() => window.socialEmpires.app.home.soldiers().length);
     const troops = await army();
@@ -590,6 +609,22 @@ const flows = {
     await page.locator('#shop-cards .card').first().waitFor();
     check(await page.locator('#shop-cards .card').count() === 3, 'los premios se ven en la pestaña Almacén');
 
+    // Vender desde el almacén devuelve el precio de la tienda.
+    const sold = await t.state(() => { const id = Number(document.querySelector('[data-sell]').dataset.sell); const { cost_type, cost } = window.socialEmpires.app.catalog.get(id); return { cost_type, cost }; });
+    const purse = { c: 'cash', g: 'coins', w: 'wood', s: 'stone', f: 'food' }[sold.cost_type];
+    const wallet = (await t.resources())[purse];
+    await page.locator('[data-sell]').first().click();
+    await t.shot('41-vender-almacen');
+    await page.locator('#confirm').click();
+    await t.until(() => Object.values(window.socialEmpires.app.shop.stored).reduce((sum, amount) => sum + amount, 0) === 2);
+    check((await t.resources())[purse] === wallet + sold.cost, 'vender desde el almacén devuelve lo que vale');
+    check(await page.locator('#shop-cards .card').count() === 2, 'y el almacén se queda abierto y al día');
+    const all = await t.resources();
+    await page.locator('[data-sell]').first().click();
+    await page.locator('#sell-free').click();
+    await t.until(() => Object.values(window.socialEmpires.app.shop.stored).reduce((sum, amount) => sum + amount, 0) === 1);
+    check((await t.resources()).cash === all.cash && (await t.resources()).coins === all.coins, '«Vender por 0» lo quita sin dar nada');
+
     await page.locator('#tab-news').click();
     await page.locator('.chip', { hasText: 'Dragones' }).click();
     const box = page.locator('.card.pack').filter({ hasText: 'premios posibles' }).first();
@@ -597,7 +632,7 @@ const flows = {
     await box.click();
     await page.locator('.packs-buy .btn').last().click();
     await page.locator('.prizes.won').waitFor();
-    check(await stored() > 3, 'una caja misteriosa de dragones da su premio');
+    check(await stored() > 1, 'una caja misteriosa de dragones da su premio');
     await page.locator('#dialog-close').click();
 
     // Un dragón y una torre de otra civilización, sueltos.
@@ -615,6 +650,7 @@ const flows = {
     await page.locator('#place-ok').click();
     await t.until(() => window.socialEmpires.engine.world.entities.some(entity => entity.id === 376));
     check(true, 'se compra una torre vikinga');
+    await page.locator('#place-cancel').click();
     await t.until(() => window.socialEmpires.engine.world.entities.some(entity => entity.id === 2000 && entity.shot) || window.socialEmpires.engine.pieces > 0);
     check(true, 'los dragones se dibujan por piezas en alta calidad');
 
@@ -978,6 +1014,7 @@ const flows = {
     await page.locator('#place-ok').tap();
     await t.until(() => window.socialEmpires.engine.world.entities.some(entity => entity.id === 10));
     check(true, 'en móvil se construye tocando la tienda y «Colocar»');
+    await page.locator('#place-cancel').tap();
     await t.click({ id: 26 });
     await page.locator('[data-action="train"]').tap();
     await t.until(() => window.socialEmpires.engine.world.entities.find(entity => entity.id === 26).row[7].queue?.length === 1);

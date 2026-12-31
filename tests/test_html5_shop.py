@@ -18,10 +18,61 @@ def cash(player, amount):
     player.edit(lambda save, town: save['playerInfo'].update(cash=amount))
 
 
-def test_every_drawn_character_is_for_sale_except_enemies():
-    units = [item for item in ITEMS if item['type'] == 'u' and item['img_name'] in shop._drawn()]
-    missing = [item['name'] for item in units if not shop.for_sale(item) and int(item['id']) not in rules.ENEMY_PATROL_IDS]
-    assert not missing and sum(map(shop.for_sale, units)) >= 650
+def test_every_drawn_character_is_for_sale_once_except_enemies():
+    """Las misiones usaban copias del mismo personaje: en la tienda salían varios «Esqueleto» idénticos."""
+    units = [item for item in ITEMS if item['type'] == 'u' and item['img_name'] in shop._drawn() and int(item['id']) not in rules.ENEMY_PATROL_IDS]
+    sold = [item for item in units if shop.for_sale(item)]
+    pictures = [item['img_name'] for item in sold]
+    assert len(pictures) == len(set(pictures)) >= 650
+    assert {item['img_name'] for item in units} - set(pictures) == {'657_dragonbigred'}
+
+
+@pytest.mark.parametrize('language', ['es', 'en'])
+def test_no_two_characters_in_the_store_look_or_sound_the_same(language):
+    import html5_api
+    sold = [item for item in html5_api.catalog_items(language) if item['in_store'] and item['type'] == 'u']
+    for field in ('name', 'thumb'):
+        values = [item[field] for item in sold]
+        assert not {value for value in values if values.count(value) > 1}, field
+
+
+def test_selling_from_storage_gives_back_the_shop_price(player):
+    prepare(player)
+    cash(player, 0)
+    player.edit(lambda save, town: (town.update(coins=0), save['privateState'].update(gifts=[0] * 27 + [3, 0, 2])))
+    sold = player.do('sell_stored', id=27)
+    assert sold.json['result'] == {'kind': 'c', 'refund': 15} and player.save()['playerInfo']['cash'] == 15
+    assert player.do('sell_stored', id=27, amount=3).status_code in REFUSED and player.do('sell_stored', id=27, amount=-1).status_code in REFUSED
+    before = player.save()['map']['stone']
+    assert player.do('sell_stored', id=29, amount=2).json['result'] == {'kind': 's', 'refund': 250}
+    assert player.save()['map']['stone'] == before + 250
+    assert player.do('sell_stored', id=29).status_code != 200 and player.do('sell_stored', id=27, amount=2).json['result']['refund'] == 30
+
+
+def test_anything_in_storage_can_be_sold_for_nothing(player):
+    """También los regalos sin precio, que antes no había forma de quitar."""
+    prepare(player)
+    gift = next(int(item['id']) for item in ITEMS if item['type'] == 'b' and shop.price(item)[1] <= 0)
+    cash(player, 7)
+    gifts = [0] * (max(gift, 27) + 1)
+    gifts[gift], gifts[27] = 2, 2
+    player.edit(lambda save, town: save['privateState'].update(gifts=gifts))
+    assert player.do('sell_stored', id=gift, amount=2).json['result']['refund'] == 0
+    assert player.do('sell_stored', id=27, amount=2, free=1).json['result']['refund'] == 0
+    save = player.save()
+    assert save['playerInfo']['cash'] == 7 and not any(save['privateState']['gifts'])
+
+
+def test_a_cheap_pack_cannot_be_resold_for_more_cash_than_it_cost(player):
+    prepare(player)
+    for number, pack in shop.packs().items():
+        if pack['kind'] != shop.SINGLE:
+            continue
+        cash(player, pack['prices'][0])
+        won = player.do('pack_buy', pack=number).json['result']['items']
+        for item_id in won:
+            assert player.do('sell_stored', id=item_id).status_code in (200, *REFUSED)
+        assert player.save()['playerInfo']['cash'] <= pack['prices'][0], number
 
 
 def test_everything_for_sale_has_a_price_and_a_drawing():
@@ -161,7 +212,8 @@ def test_every_numbered_drawing_of_a_character_is_for_sale():
     import re
     import html5_api
     from bundle import ASSETS_DIR
-    items = {item['img']: item for item in html5_api.catalog_items()}
+    # De los que comparten dibujo cuenta el que está a la venta.
+    items = {item['img']: item for item in sorted(html5_api.catalog_items(), key=lambda item: item['in_store'])}
     drawn = {name[:-4] for name in os.listdir(os.path.join(ASSETS_DIR, 'buildingsprites')) if re.match(r'2[123]\d\d_.*\.swf$', name)}
     assert len(drawn) > 180 and not drawn - set(items)
     for name in drawn:

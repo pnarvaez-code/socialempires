@@ -377,7 +377,7 @@ def test_every_store_item_can_be_bought(player):
     """Ningún elemento de la tienda debe romper el servidor por datos incompletos."""
     game_save = {'playerInfo': {'cash': 0}, 'privateState': {}, 'maps': []}
     for item in get_game_config()['items']:
-        if str(item.get('in_store')) != '1':
+        if str(item.get('in_store')) != '1' or int(item['id']) in rules.shop.copies():
             continue
         town = {'items': [[26, 52, 52]], 'expansions': [13], 'coins': 10 ** 7, 'wood': 10 ** 7, 'stone': 10 ** 7, 'food': 10 ** 7, 'xp': 0, 'level': 99, 'increasedPopulation': 50}
         game = rules.Game({**game_save, 'playerInfo': {'cash': 10 ** 6}, 'privateState': {}, 'maps': [town]}, 0, now=1000)
@@ -765,15 +765,24 @@ def test_late_answers_do_not_reopen_a_closed_session(player, monkeypatch):
     assert 'Set-Cookie' not in player.http.get('/api/html5/purchases').headers
 
 
-def test_cuyo_has_every_animation_and_its_portrait(client):
-    cuyo = next(item for item in client.get('/api/html5/catalog').json if item['id'] == 9500)
-    assert cuyo['thumb'] == '/assets/html5/thumbs/cuyo.jpg' and client.get(cuyo['thumb']).status_code == 200
-    for sprite, states in ((cuyo['sprite'], 20), (cuyo['hd'], 10)):
+@pytest.mark.parametrize('number, name', [(9500, 'cuyo'), (9501, 'john_narvaez')])
+def test_own_heroes_have_every_animation_and_their_portrait(client, number, name):
+    hero = next(item for item in client.get('/api/html5/catalog').json if item['id'] == number)
+    assert hero['thumb'] == f'/assets/html5/thumbs/{name}.jpg' and client.get(hero['thumb']).status_code == 200
+    for sprite, fewest in ((hero['sprite'], 20), (hero['hd'], 10)):
         meta = client.get(sprite.split('?')[0] + '.json').json
-        assert len(meta['states']) == states and meta['body'][1] > 100
-        for number, state in enumerate(meta['states']):
-            assert all(0 <= frame < len(meta['frames']) for frame in state['f'])
-            assert len(set(state['f'])) > 2, f'el estado {number} no se anima'
+        assert len(meta['states']) >= fewest and meta['body'][1] > 100
+        for state, frames in enumerate(meta['states']):
+            assert all(0 <= frame < len(meta['frames']) for frame in frames['f'])
+            assert len(set(frames['f'])) > 2, f'el estado {state} no se anima'
+
+
+def test_john_narvaez_is_sold_with_the_strength_of_his_card(player):
+    john = next(item for item in player.http.get('/api/html5/catalog').json if item['id'] == 9501)
+    assert (john['name'], john['attack'], john['life'], john['in_store']) == ('John Narváez', 195, 1650, 1)
+    player.edit(lambda save, town: town.update(coins=10000))
+    assert player.do('buy', id=9501, x=58, y=58).status_code == 200
+    assert any(row[0] == 9501 for row in player.save()['map']['items'])
 
 
 def test_daily_bonus_follows_the_original_calendar(player):
