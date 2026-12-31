@@ -194,6 +194,17 @@ def patch_game_config():
         cuyo_unit["store_groups"] = "Specials"
         cuyo_unit["achievement_desc"] = "Cuyo ataca mordiendo con toda su energia!"
         __game_config["items"].append(cuyo_unit)
+    # John Narváez, el guerrero felino, es el amigo de Cuyo. Su ficha pone fuerza 195, vida 1650 y velocidad 5,8.
+    if cuyo_tpl is not None and not any(str(it.get("id")) == "9501" for it in __game_config.get("items", [])):
+        john_unit = copy.deepcopy(cuyo_tpl)
+        john_unit.update({
+            "id": "9501", "name": "John Narváez", "img_name": "john_narvaez", "type": "u", "category_id": "3",
+            "subcategory_id": "35", "subcat_functional": "79", "groups": "melee small fast", "attack_range": "1",
+            "attack_interval": "28", "velocity": "6", "attack": "195", "life": "1650", "cost": "5000", "cost_type": "g",
+            "in_store": "1", "new_item": "1", "min_level": "1", "store_level": "1", "store_groups": "Specials",
+            "achievement_desc": "John Narváez, el guerrero felino, salta desde el techo!",
+        })
+        __game_config["items"].append(john_unit)
 
     for item in __game_config.get("items", []):
         if str(item.get("subcat_functional")) == "125":
