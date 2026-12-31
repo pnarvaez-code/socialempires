@@ -12,8 +12,8 @@ import { $, closeDialog, closeSheet, confirm, h, icon, openDialog, toast } from 
 import { collections } from './legends.js';
 import { startTutorial } from './tutorial.js';
 
-const KEYS = [['B', 'Construir'], ['E', 'Elegir ejército'], ['R', 'Elegir con recuadro'], ['V', 'Aliados'], ['H', 'Ir al ayuntamiento'], ['Esc', 'Cancelar']];
-const THEMES = { auto: 'Automático', light: 'Claro', dark: 'Oscuro' };
+const KEYS = [['B', 'Construir'], ['E', 'Elegir ejército'], ['R', 'Elegir con recuadro'], ['V', 'Aliados'], ['T', 'Recoger todo'], ['H', 'Ir al ayuntamiento'], ['Esc', 'Cancelar']];
+const THEMES = { auto: 'Automático', light: 'De día', dark: 'De noche' };
 const PACE_NAMES = { original: 'Original', fast: 'Rápida', max: 'Muy rápida' };
 const DRAGONS = { small: 'Reducido', original: 'Original', large: 'Grande' };
 const QUALITIES = { auto: 'Automática', high: 'Alta', medium: 'Media', low: 'Baja' };
@@ -47,7 +47,7 @@ const volume = () => page('Volumen', h('label', { class: 'slider' }, h('span', {
   h('input', { type: 'range', id: 'set-volume', min: 0, max: 100, value: account.volume,
     oninput: event => { document.getElementById('volume-value').textContent = `${event.target.value} %`; },
     onchange: event => { saved('volume', Number(event.target.value)); sound('collect'); } })));
-const theme = () => page('Tema', [h('p', {}, 'Cambia el color de los paneles y botones.'), choices('theme', THEMES, device.theme, value => setDevice('theme', value))]);
+const theme = () => page('Luz del mapa', [h('p', {}, 'Elige si tu imperio se ve de día o de noche cuando el ciclo de día y noche está apagado.'), choices('theme', THEMES, device.theme, value => setDevice('theme', value))]);
 const dragons = () => page('Tamaño de dragones y dioses', [h('p', {}, 'Cambia solo cómo se ven en tu pantalla. Su fuerza es la misma.'),
   choices('dragons', DRAGONS, device.dragons, value => setDevice('dragons', value))]);
 const pace = () => page('Velocidad de los personajes', [h('p', {}, 'Lo rápido que caminan y corren tus aldeanos, tropas y dragones.'),
@@ -181,7 +181,7 @@ function openMenu(returning = false) {
         row('open-quality', 'gem', '#2f7fd6', 'Calidad gráfica', qualityNow(), quality),
         row('open-pace', 'zap', '#1d8a6a', 'Velocidad de los personajes', PACE_NAMES[device.pace], pace),
         row('open-dragons', 'flame', '#c4511d', 'Tamaño de dragones y dioses', DRAGONS[device.dragons], dragons),
-        row('open-theme', 'palette', '#5b6b2f', 'Tema', THEMES[device.theme], theme),
+        row('open-theme', 'sun-moon', '#5b6b2f', 'Luz del mapa', THEMES[device.theme], theme),
         row('open-language', 'languages', '#1d7d5a', 'Idioma', LANGUAGES[language], languages),
         document.fullscreenEnabled ? null : row('open-fullscreen', 'expand', '#55637b', 'Pantalla completa', '', () => page('Pantalla completa', h('p', {}, 'Este navegador no deja activarla desde el juego. En iPhone, toca Compartir y elige «Añadir a pantalla de inicio»: al abrirlo desde ahí ocupará toda la pantalla.')))),
       group('Cuenta',

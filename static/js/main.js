@@ -14,7 +14,9 @@ import { home } from './scenes/home.js';
 import { travel } from './scenes/visit.js';
 import { openAllies } from './ui/allies.js';
 import { $, closeSheet, dialogOpen, setupOverlays, sheetOpen, toast } from './ui/dom.js';
+import { closeHangers, setupDock } from './ui/dock.js';
 import { setupMinimap } from './ui/hud.js';
+import { collections } from './ui/legends.js';
 import { setupOnline } from './ui/online.js';
 import { openSettings } from './ui/settings.js';
 import { advance } from './ui/tutorial.js';
@@ -22,6 +24,7 @@ import { advance } from './ui/tutorial.js';
 setupOverlays();
 app.engine = new Engine($('map'));
 setupMinimap();
+setupDock(neighbor => { if (app.scene === home && !dialogOpen()) travel(neighbor); });
 setupAuth();
 setupOnline();
 
@@ -46,11 +49,15 @@ app.boxTool = on => {
   document.querySelector('[data-tool="box"]').setAttribute('aria-pressed', String(on));
 };
 
+// Los estantes de la tienda a los que llevan los submenús del regalo.
+const shelves = { packs: 'news', storage: 'storage' };
 const sheets = { shop: () => app.shop.open(), battles: openBattles, allies: () => openAllies(travel) };
 
 app.tool = name => {
   const { engine, scene } = app;
   if (dialogOpen() || !scene?.map || document.body.dataset.view !== 'game') return;
+  closeHangers();
+  if (name !== 'remove') home.removing(false);
   if (name === 'home') { scene.home(); return; }
   if (name === 'box') {
     app.boxTool(!engine.boxTool);
@@ -64,6 +71,10 @@ app.tool = name => {
   }
   if (scene !== home) return;
   if (engine.ghost) app.shop.cancel();
+  if (name === 'collect') { home.collectAll(); return; }
+  if (name === 'remove') { home.removing(!home.erasing); return; }
+  if (name === 'collections') { closeSheet(); collections(); return; }
+  if (shelves[name]) { engine.select([]); app.shop.open({ category: shelves[name], sub: 0, text: '' }); return; }
   if (sheetOpen() === name) { closeSheet(); return; }
   engine.select([]);
   sheets[name]();
@@ -71,6 +82,7 @@ app.tool = name => {
 
 for (const button of document.querySelectorAll('[data-tool]')) button.addEventListener('click', () => app.tool(button.dataset.tool));
 $('open-settings').addEventListener('click', openSettings);
+$('daily').addEventListener('click', () => { closeSheet(); home.daily(); });
 $('empire-name').addEventListener('click', () => home.rename());
 $('res-cash').parentElement.addEventListener('click', () => home.exchange());
 

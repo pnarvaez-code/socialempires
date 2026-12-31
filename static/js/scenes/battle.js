@@ -78,7 +78,7 @@ const scene = {
     this.follow = false;
     forgetTouch();
     if (hit?.side !== 0 || !hit.unit) units.forEach(unit => this.hunters.delete(unit));
-    if (orderAttack(hit, units, this.simulation)) return;
+    if (orderAttack(hit, units, this.simulation)) { this.follow = true; return; }
     if (hit?.unit && hit.side === 0) chooseUnit(hit, tap);
     else if (hit && hit.side !== 2) engine.select([hit]);
     else if (!orderMove(tap.tile, units, this.simulation)) engine.select([]);

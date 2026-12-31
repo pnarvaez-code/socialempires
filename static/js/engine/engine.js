@@ -18,7 +18,7 @@ export const GIANT_SIZE = { small: 0.7, original: 1, large: 1.35 };
 const PIECES = 2600; // Piezas de marionetas por fotograma; el resto se dibuja con su atlas.
 const BAKES = 4; // Poses que se montan como mucho en cada fotograma.
 const QUALITY = { low: 0.75, medium: 1 };
-const FONT = '"Inter Variable", system-ui, sans-serif';
+const FONT = '"Eras Bold", "Arial Rounded", system-ui, sans-serif';
 
 // En algunos edificios los fotogramas no son una animación sino variantes:
 // árboles según el bioma, ranchos según sus ocupantes, minas terminadas o en obras.
@@ -588,7 +588,7 @@ export class Engine {
 
   label(g, words, x, y, size = 24, color = '#ffffff') {
     const text = tr(words);
-    g.font = `800 ${size}px ${FONT}`;
+    g.font = `400 ${size}px ${FONT}`;
     g.textAlign = 'center';
     g.lineJoin = 'round';
     g.lineWidth = size / 5;

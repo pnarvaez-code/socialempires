@@ -3,8 +3,9 @@ import { isChristmas } from '../engine/sky.js';
 import { savePreferences } from '../net/api.js';
 
 const KEY = 'social-empires';
-// snow: null sigue el calendario (diciembre a Reyes) hasta que el jugador elige.
-const defaults = { theme: 'auto', particles: true, tutorial: {}, weather: true, dayNight: true, lights: true, snow: null, blood: true, dragons: 'original', pace: 'fast', quality: 'auto', language: 'es' };
+// De serie el mapa es el de 2011: siempre de día y despejado. El clima, la noche y la nieve se encienden en
+// el menú; snow: null sigue el calendario (diciembre a Reyes).
+const defaults = { theme: 'light', particles: true, tutorial: {}, weather: false, dayNight: false, lights: true, snow: false, blood: true, dragons: 'original', pace: 'fast', quality: 'auto', language: 'es' };
 
 function read() {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...defaults }; }
@@ -23,7 +24,6 @@ export const onChange = listener => listeners.add(listener);
 
 function applyTheme() {
   document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]').content = isDark() ? '#121a28' : '#ffffff';
   for (const listener of listeners) listener();
 }
 night.addEventListener('change', applyTheme);
@@ -36,7 +36,10 @@ export function setDevice(name, value) {
   applyTheme();
 }
 
-export function loadAccount(values) { Object.assign(account, values || {}); }
+export function loadAccount(values) {
+  Object.assign(account, values || {});
+  for (const listener of listeners) listener();
+}
 export function setAccount(name, value) {
   account[name] = value;
   for (const listener of listeners) listener();

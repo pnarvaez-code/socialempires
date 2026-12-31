@@ -7,6 +7,8 @@ import { BIG } from '../engine/world.js';
 import { levelProgress, state } from '../game/economy.js';
 import { $, h, icon, price } from './dom.js';
 
+// Cifras completas mientras quepan en su placa, como en el original.
+const figure = value => (value < 1e7 ? number(value) : short(value));
 const shown = {};
 const running = {};
 
@@ -15,7 +17,7 @@ function count(key, goal) {
   const node = $(`res-${key}`);
   cancelAnimationFrame(running[key]);
   const from = shown[key];
-  if (from === undefined || from === goal || calm.matches) { shown[key] = goal; node.textContent = short(goal); return; }
+  if (from === undefined || from === goal || calm.matches) { shown[key] = goal; node.textContent = figure(goal); return; }
   node.parentElement.classList.remove('up', 'down');
   void node.offsetWidth; // Reinicia la animación CSS.
   node.parentElement.classList.add(goal > from ? 'up' : 'down');
@@ -23,7 +25,7 @@ function count(key, goal) {
   const step = now => {
     const t = Math.min(1, (now - started) / 450);
     shown[key] = t === 1 ? goal : Math.round(from + (goal - from) * (1 - (1 - t) ** 3));
-    node.textContent = short(shown[key]);
+    node.textContent = figure(shown[key]);
     if (t < 1) running[key] = requestAnimationFrame(step);
   };
   running[key] = requestAnimationFrame(step);
@@ -44,14 +46,16 @@ export function updateHud() {
   $('level-number').textContent = resources.level;
   $('level').style.setProperty('--xp', ratio.toFixed(3));
   $('level').title = `Nivel ${resources.level}${title ? ` · ${title}` : ''}`;
-  $('xp-text').textContent = `${short(gained)} / ${short(needed)} XP`;
+  $('xp-text').textContent = `${number(gained)}/${number(needed)}`;
 }
 
 export function updateObjective(objective, claim) {
   const box = $('objective');
   box.hidden = !objective;
+  $('goals').hidden = !objective;
   if (!objective) return;
   const done = objective.progress >= objective.goal;
+  if (done) { box.classList.remove('closed'); $('goals-button').setAttribute('aria-expanded', 'true'); } // Un premio pendiente siempre se enseña.
   box.classList.toggle('done', done);
   box.replaceChildren(...[
     h('div', { class: 'quest-top' }, h('small', {}, `Objetivo ${objective.step} de ${objective.total}`), objective.goal > 1 ? h('small', {}, `${objective.progress}/${objective.goal}`) : null),

@@ -10,6 +10,8 @@ import * as api from '../net/api.js';
 import { asset } from '../net/site.js';
 import { stopAllies, watchAllies } from '../ui/allies.js';
 import { $, closeDialog, closeSheet, confirm, flyTo, h, openDialog, price, sheetOpen, toast } from '../ui/dom.js';
+import { openDaily } from '../ui/daily.js';
+import { drawCards, syncZoom } from '../ui/dock.js';
 import { drawMinimap, resetHud, updateHud, updateObjective } from '../ui/hud.js';
 import { found } from '../ui/legends.js';
 import { menuOf, NO_WORKERS } from '../ui/machines.js';
@@ -59,6 +61,7 @@ export const home = {
   },
   ready() { offerTutorial(this.objective); },
   leave() {
+    this.removing(false);
     app.shop.cancel();
     app.boxTool(false);
     closeSheet();
@@ -72,6 +75,7 @@ export const home = {
     const save = await api.gameSave();
     api.setSession({ generation: save.generation });
     app.save = save;
+    drawCards(save.neighbors);
     const { enemies } = eco.state.config;
     this.world = new World({ items: save.map.items, columns: columnsOf(save.map), expansions: save.map.expansions, skin: Number(save.map.skin) || 0,
       catalog: app.catalog, sideOf: row => (enemies.includes(row[0]) ? 1 : 0) });
@@ -90,7 +94,8 @@ export const home = {
 
   applyState(data) {
     if (data.timestamp) eco.syncClock(data.timestamp);
-    Object.assign(eco.state, { resources: data.resources, market: data.market, expansionPrice: data.expansionPrice, hourglasses: data.hourglasses, skin: data.skin, skins: data.skins, legends: data.legends });
+    Object.assign(eco.state, { resources: data.resources, market: data.market, expansionPrice: data.expansionPrice, hourglasses: data.hourglasses, skin: data.skin, skins: data.skins, legends: data.legends, daily: data.daily });
+    $('daily').hidden = !data.daily.ready;
     app.shop.stored = data.stored;
     this.objective = data.objective;
     $('empire-name').textContent = data.name;
@@ -154,7 +159,12 @@ export const home = {
         flyTo('gold', { x: box.left + box.width / 2, y: box.top + box.height / 2 }, $('res-coins'), 8);
         toast(`Objetivo cumplido: ${event.title}. +${number(event.amount)} de oro.`, 'good');
       } else if (event.type === 'piece') found(event);
-      else if (event.type === 'reward') toast(`${app.catalog.get(event.id).name} está en Construir → Almacén.`, 'good');
+      else if (event.type === 'daily') {
+        sound('level');
+        const bag = { x: engine.width / 2, y: engine.height / 2 };
+        if (event.id) toast(`${app.catalog.get(event.id).name} está en Construir → Almacén.`, 'good');
+        else flyTo(RESOURCE[event.kind].art, bag, $(`res-${RESOURCE[event.kind].key}`), 8);
+      } else if (event.type === 'reward') toast(`${app.catalog.get(event.id).name} está en Construir → Almacén.`, 'good');
       else if (event.type === 'sacrifice') {
         const point = toWorld(event.x, event.y);
         engine.particles.burst('blood', point.x, point.y - 50, 16, 24);
@@ -245,6 +255,30 @@ export const home = {
     }
     building.collecting = true;
     this.act('collect', this.alive(building, () => key(building))).finally(() => { building.collecting = false; });
+  },
+
+  // Recogida rápida del juego original: cobra de una vez todo lo que ya está listo.
+  async collectAll() {
+    const ready = this.world.entities.filter(entity => !entity.unit && !entity.dead && entity.side === 0 && !entity.collecting && !eco.isNode(entity) && eco.ready(entity));
+    if (!ready.length) { toast('Todavía no hay nada listo para recoger.'); return; }
+    for (const building of ready) this.collect(building);
+  },
+  // Con la cruz roja, cada toque sobre un edificio propio ofrece quitarlo.
+  erasing: false,
+  removing(on) {
+    if (this.erasing === on) return;
+    this.erasing = on;
+    document.body.classList.toggle('removing', on);
+    document.querySelector('[data-hanger="tool"]').dataset.piece = on ? 'remove' : 'pointer';
+    if (on) { app.engine.select([]); toast('Toca el edificio o el árbol que quieras quitar. Con Esc terminas.'); }
+  },
+  erase(entity) {
+    const { config } = eco.state;
+    if (entity.side !== 0 || entity.unit) return;
+    if (config.townHalls.includes(entity.id)) { toast('El ayuntamiento no se puede quitar.', 'error'); return; }
+    if (eco.isNode(entity) && !config.trees.includes(entity.id)) { toast('Las minas no se pueden quitar.', 'error'); return; }
+    const refund = eco.isNode(entity) || entity.item.cost_type === 'c' ? 0 : Math.floor(entity.item.cost * config.sellRatio);
+    confirm(`Quitar ${entity.item.name}`, refund ? `Recibirás ${number(refund)} de ${RESOURCE[entity.item.cost_type].name}.` : 'No recibirás nada a cambio.', 'Quitar', () => this.sell(entity), { danger: true });
   },
 
   // ---------------------------------------------------------------- aldeanos
@@ -369,6 +403,7 @@ export const home = {
       })]);
     render();
   },
+  daily() { if (app.scene === this) openDaily(() => this.act('daily')); },
   exchange() {
     if (app.scene !== this) return;
     const [cash, gold] = eco.state.config.exchange;
@@ -416,6 +451,7 @@ export const home = {
     }
     refreshPanel();
     drawMinimap();
+    syncZoom();
   },
 
   overlay(g, now) {
@@ -497,6 +533,7 @@ const input = {
       return;
     }
     const hit = engine.pick(tap.x, tap.y, tap.touch);
+    if (home.erasing) { if (tap.button === 2) home.removing(false); else if (hit) home.erase(hit); return; }
     const units = mySelection();
     forgetTouch();
     if (orderAttack(hit, units, home.simulation)) return;
@@ -537,8 +574,9 @@ const input = {
   key(name) {
     const { engine, shop } = app;
     if (name === 'Escape') {
-      if (engine.ghost) shop.cancel(); else if (sheetOpen()) closeSheet(); else { engine.select([]); app.boxTool(false); }
+      if (home.erasing) home.removing(false); else if (engine.ghost) shop.cancel(); else if (sheetOpen()) closeSheet(); else { engine.select([]); app.boxTool(false); }
     } else if (name === 'Enter' && engine.ghost) shop.confirm();
+    else if (name === 't') app.tool('collect');
     else if (name === 'b') app.tool('shop');
     else if (name === 'e') app.tool('army');
     else if (name === 'r') app.tool('box');

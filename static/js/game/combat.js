@@ -82,7 +82,7 @@ export class Floating {
     const t = (now - this.now) / 1.3;
     const y = this.y - t * 46;
     g.globalAlpha = Math.max(0, 1 - t * t);
-    g.font = '800 24px "Inter Variable", system-ui, sans-serif';
+    g.font = '400 24px "Eras Bold", system-ui, sans-serif';
     g.textAlign = 'center';
     g.lineWidth = 5;
     g.lineJoin = 'round';

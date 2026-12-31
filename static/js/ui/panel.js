@@ -4,16 +4,20 @@ import { clock, number, RESOURCE } from '../core/format.js';
 import { canFight, isWorker } from '../game/combat.js';
 import * as eco from '../game/economy.js';
 import { menuOf, NO_WORKERS, noteOf } from './machines.js';
-import { $, confirm, h, icon, price, thumb, toast } from './dom.js';
+import { $, confirm, h, icon, piece, price, thumb, toast } from './dom.js';
 
 let live = null; // Actualiza cifras sin rehacer los botones.
 export const refreshPanel = () => live?.();
 
 function action(label, name, run, { id = label, cost = null, main = false, title = label, danger = false } = {}) {
-  return h('button', { class: `act${main ? ' main' : ''}${danger ? ' danger' : ''}`, 'data-action': id, title, onclick: run }, icon(name), h('span', {}, label),
+  return h('button', { class: `act${main ? ' main' : ''}${danger ? ' danger' : ''}`, 'data-action': id, title, onclick: run }, PIECES[id] ? piece(PIECES[id]) : icon(name), h('span', {}, label),
     cost ? cost.map(([kind, amount]) => price(kind, amount, eco.enough(kind, amount))) : null);
 }
-const fact = (name, text) => h('span', { class: 'fact' }, icon(name), text);
+const fact = (name, text, title) => h('span', { class: 'fact', title }, STATS[name] ? piece(STATS[name]) : icon(name), text);
+
+// Dibujos originales de la ficha y de su menú de herramientas.
+const STATS = { swords: 'stat-attack', hourglass: 'stat-interval', target: 'stat-range', boots: 'stat-speed', users: 'stat-people' };
+const PIECES = { move: 'move', orient: 'flip', store: 'store', sell: 'remove', upgrade: 'sell', collect: 'collect' };
 
 export function renderPanel(scene) {
   const panel = $('panel');
@@ -56,7 +60,7 @@ function unitPanel(units, scene) {
   }
   return [
     h('div', { class: 'who' }, groups.size === 1 ? thumb(first.item) : null, h('div', {}, h('strong', {}, groups.size === 1 ? first.item.name : 'Tu ejército'), text, h('div', { class: 'meter life' }, life))),
-    groups.size === 1 ? h('div', { class: 'facts' }, fact('swords', `Ataque ${first.item.attack}`), first.item.defense ? fact('shield', `Defensa ${first.item.defense}`) : null, fact('target', `Alcance ${first.item.attack_range}`))
+    groups.size === 1 ? h('div', { class: 'facts' }, fact('swords', number(first.item.attack), 'Ataque'), first.item.defense ? fact('shield', number(first.item.defense), 'Defensa') : null, fact('target', number(first.item.attack_range), 'Alcance'), fact('hourglass', number(first.item.attack_interval), 'Intervalo entre ataques'), fact('boots', number(first.item.velocity), 'Velocidad'))
       : h('div', { class: 'groups' }, [...groups.values()].slice(0, 7).map(list => h('button', { title: `Elegir solo: ${list[0].item.name}`, onclick: () => app.engine.select(list) }, thumb(list[0].item, 48), h('b', {}, `${list.length}`)))),
     actions.length ? h('div', { class: 'acts' }, actions) : null].filter(Boolean);
 }
@@ -74,7 +78,7 @@ function buildingPanel(entity, scene) {
   const key = scene.key;
 
   if (scene.name !== 'home' || entity.side !== 0) {
-    if (item.attack) facts.append(fact('swords', `Ataque ${item.attack}`), fact('target', `Alcance ${item.attack_range}`));
+    if (item.attack) facts.append(fact('swords', number(item.attack), 'Ataque'), fact('target', number(item.attack_range), 'Alcance'));
     meter.hidden = false;
     meter.classList.add('life');
     live = () => {
@@ -140,7 +144,7 @@ function buildingPanel(entity, scene) {
       meter.hidden = false;
       fill.style.transform = `scaleX(${Math.max(0, Math.min(1, 1 - (line[0][1] - eco.now()) / total))})`;
     } else {
-      note.textContent = unit?.type === 'u' ? 'Nadie en la cola' : menu ? 'Pulsa el botón azul para abrir su menú' : noteOf(entity);
+      note.textContent = unit?.type === 'u' ? 'Nadie en la cola' : menu ? 'Pulsa el botón verde para abrir su menú' : noteOf(entity);
       meter.hidden = true;
     }
     const signature = line.map(([id, at]) => `${id}:${at}`).join();

@@ -636,7 +636,7 @@ def enter(game, unit, home):
         offered(game, home, unit[0])
         return True
     if home[0] in (DRAGON_RIDING, SOUL_MIXER):
-        raise Rejected('not_allowed', 'Usa el botón azul de ese edificio.')
+        raise Rejected('not_allowed', 'Usa el botón verde de ese edificio.')
     if home[0] == HATCHERY:
         if subcat(unit[0]) not in ANIMALS or any(other != unit[0] for other in home[6]):
             raise Rejected('not_allowed', 'El criadero necesita dos animales iguales.')

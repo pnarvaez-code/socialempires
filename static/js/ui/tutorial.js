@@ -20,7 +20,7 @@ const STEPS = [
       const { zoom } = app.engine.camera;
       return { left: x - 200 * zoom, top: y - 400 * zoom, width: 400 * zoom, height: 420 * zoom };
     } },
-  { title: 'Sigue los objetivos', text: 'Cada uno enseña algo nuevo y paga oro al cumplirlo. Para construir, usa el botón azul.', target: () => $('objective').getBoundingClientRect(), next: 'A jugar' },
+  { title: 'Sigue los objetivos', text: 'Cada uno enseña algo nuevo y paga oro al cumplirlo. Para construir, pulsa BUILD.', target: () => $('objective').getBoundingClientRect(), next: 'A jugar' },
 ];
 
 let step = -1;
@@ -30,6 +30,7 @@ function render() {
   const coach = $('coach');
   const current = STEPS[step];
   coach.hidden = !current;
+  coach.dataset.step = step;
   if (!current) return;
   current.enter?.();
   $('coach-card').replaceChildren(
