@@ -118,7 +118,7 @@ try:
     check(speed >= options.fps, f'imperio: {speed} FPS')
 
     click('[data-tool="allies"]')
-    click('[data-pid="1111"]')
+    click('#sheet [data-pid="1111"]')
     playing('visit')
     speed = driver.execute_async_script(FPS)
     check(speed >= options.fps, f'imperio vecino con {js("return se.engine.world.entities.length")} elementos: {speed} FPS')

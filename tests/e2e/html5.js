@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Prueba de extremo a extremo en navegadores reales, con ratón y toques reales.
 //   node tests/e2e/html5.js [URL] [--shots carpeta] [--browser chromium|chrome|msedge|firefox|webkit]
-//                           [--only partida,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,pages,memoria,movil,fluidez] [--fps 55] [--serial]
+//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,pages,memoria,movil,fluidez] [--fps 55] [--serial]
 // «tienda», «maquinas» y «legendarios» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
 // Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
 const playwright = require('playwright');
@@ -118,12 +118,12 @@ class Tester {
   async layout(name) {
     const wrong = await this.state(async () => {
       await document.fonts.ready;
-      const boxes = ['level', 'resources', 'open-settings', 'objective', 'tools', 'minimap'].map(id => [id, document.getElementById(id).getBoundingClientRect()]).filter(([, box]) => box.width);
+      const boxes = ['level', 'resources', 'corner', 'options', 'zoom', 'goals-button', 'objective', 'dock', 'minimap'].map(id => [id, document.getElementById(id).getBoundingClientRect()]).filter(([, box]) => box.width);
       const found = boxes.filter(([, box]) => box.left < 0 || box.top < 0 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1).map(([id]) => `${id} se sale`);
       boxes.forEach(([a, one], index) => boxes.slice(index + 1).forEach(([b, two]) => {
         if (one.left < two.right && two.left < one.right && one.top < two.bottom && two.top < one.bottom) found.push(`${a} pisa ${b}`);
       }));
-      for (const font of ['Inter Variable', 'Bricolage']) if (![...document.fonts].some(face => face.family.replace(/["']/g, '') === font && face.status === 'loaded')) found.push(`falta la fuente ${font}`);
+      for (const font of ['Arial Rounded', 'Eras Bold']) if (![...document.fonts].some(face => face.family.replace(/["']/g, '') === font && face.status === 'loaded')) found.push(`falta la fuente ${font}`);
       return found;
     });
     check(!wrong.length, `interfaz ordenada en ${name} ${wrong.join(', ')}`);
@@ -253,6 +253,80 @@ const flows = {
     await t.context.close();
   },
 
+  // Interfaz de 2011: submenús de madera, recogida rápida, cruz de quitar, tarjetas de aliados y zoom.
+  async clasico(browser) {
+    const t = await Tester.open(browser, 'clásico');
+    const { page } = t;
+    await t.register();
+    const drawn = await t.state(async () => {
+      const urls = [...new Set([...document.styleSheets].flatMap(sheet => [...sheet.cssRules].flatMap(rule => rule.cssText.match(/\/assets\/html5\/ui\/[^"')]+/g) || [])).concat([...document.images].map(image => image.src)))];
+      const bad = [];
+      for (const url of urls) await new Promise(done => { const image = new Image(); image.onload = done; image.onerror = () => { bad.push(url); done(); }; image.src = url; });
+      return [urls.length, bad];
+    });
+    check(drawn[0] > 30 && !drawn[1].length, `las ${drawn[0]} piezas de la interfaz original existen ${drawn[1].join(' ')}`);
+    check(await t.state(() => { const { sky } = window.socialEmpires.engine; return !sky.weather && !sky.cycle && !sky.snow && !sky.fixedNight; }), 'de serie el mapa es de día y despejado, como en 2011');
+
+    await page.locator('#pointer').click();
+    check(await page.locator('#hanger-tool').isVisible(), 'la flecha despliega el submenú de madera');
+    await page.locator('#gifts').click();
+    check(await page.locator('#hanger-gift').isVisible() && await page.locator('#hanger-tool').isHidden(), 'solo hay un submenú abierto a la vez');
+    await page.locator('[data-tool="storage"]').click();
+    await page.locator('.tab[aria-selected="true"]', { hasText: 'Almacén' }).waitFor();
+    await page.locator('#sheet-close').click();
+    await page.locator('#gifts').click();
+    await page.locator('[data-tool="collections"]').click();
+    await page.locator('.collection').first().waitFor();
+    await page.locator('#dialog-close').click();
+    check(true, 'el regalo abre el almacén y las colecciones');
+
+    const zoom = () => t.state(() => window.socialEmpires.engine.camera.zoom);
+    const before = await zoom();
+    await page.locator('#zoom-in').click();
+    await page.waitForTimeout(500);
+    const near = await zoom();
+    await page.locator('#zoom-range').fill('10');
+    check(near > before && await zoom() < before, 'el deslizador acerca y aleja el mapa');
+    await page.locator('[data-tool="home"]').click();
+    await page.waitForTimeout(900);
+
+    const bubble = page.locator('#objective');
+    await page.locator('#goals-button').click();
+    check(await bubble.isHidden(), 'el botón del rey guarda sus objetivos');
+    await page.locator('#goals-button').click();
+    check(await bubble.isVisible(), 'y los vuelve a enseñar');
+    const coins = await t.state(() => window.socialEmpires.eco.state.resources.coins);
+    await page.locator('#daily').click();
+    check(await page.locator('.days li').count() === 5, 'el bono diario enseña sus cinco días');
+    await page.locator('#claim-daily').dblclick();
+    await page.locator('#daily').waitFor({ state: 'hidden' });
+    check(await t.state(() => window.socialEmpires.eco.state.resources.coins) === coins + 250, 'el bono entrega 250 de oro una sola vez aunque se pulse dos');
+
+    const houses = await t.count(1);
+    const trees = await t.state(() => { const { app, eco } = window.socialEmpires; return app.home.world.entities.filter(entity => eco.state.config.trees.includes(entity.id)).length; });
+    await page.locator('#pointer').click();
+    await page.locator('[data-tool="remove"]').click();
+    const tree = await t.state(() => { const { app, eco } = window.socialEmpires; return app.home.world.entities.find(entity => eco.state.config.trees.includes(entity.id)).uid; });
+    await t.state(uid => { const { app } = window.socialEmpires; app.home.erase(app.home.world.entities.find(entity => entity.uid === uid)); }, tree);
+    await page.locator('#confirm').click();
+    await t.until(amount => { const { app, eco } = window.socialEmpires; return app.home.world.entities.filter(entity => eco.state.config.trees.includes(entity.id)).length === amount - 1; }, trees);
+    await t.state(() => { const { app, eco } = window.socialEmpires; app.home.erase(app.home.world.entities.find(entity => eco.state.config.townHalls.includes(entity.id))); });
+    check(await page.locator('#dialog').isHidden() && await t.count(26) === 1 && await t.count(1) === houses, 'la cruz roja quita con confirmación y nunca el ayuntamiento');
+    await page.keyboard.press('Escape');
+    check(await t.state(() => !window.socialEmpires.app.home.erasing), 'Esc suelta la cruz');
+
+    await page.keyboard.press('t');
+    await page.locator('.toast', { hasText: 'Todavía no hay nada listo' }).waitFor();
+    check(true, 'recoger todo avisa cuando no hay nada listo');
+
+    await page.locator('#cards .neighbor[data-pid]').first().click();
+    await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
+    check(await page.locator('#neighbors').isHidden(), 'una tarjeta de aliado lleva a visitarlo');
+    await page.locator('#leave').click();
+    await t.playing();
+    await t.context.close();
+  },
+
   async batalla(browser) {
     const t = await Tester.open(browser, 'batalla');
     const { page } = t;
@@ -333,14 +407,16 @@ const flows = {
 
     // Patrulla enemiga: se lleva la tropa junto a los trolls iniciales y se combate de verdad.
     const trolls = await t.state(() => window.socialEmpires.app.home.world.entities.filter(entity => entity.side === 1).length);
+    await page.locator('#pointer').click();
     await page.locator('[data-tool="army"]').click();
     await t.click({ id: 525, enemy: true });
     await t.until(amount => window.socialEmpires.app.home.world.entities.filter(entity => entity.side === 1 && !entity.dead).length < amount, trolls, 40000);
     check(true, 'el ejército derrota a un troll en el imperio');
     await t.shot('10-patrulla');
+    await t.deselect(); // La ficha ocupa el sitio de los aliados, como en el original.
 
     await page.locator('[data-tool="allies"]').click();
-    await page.locator('[data-pid="1111"]').click();
+    await page.locator('#sheet [data-pid="1111"]').click();
     await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
     check(await t.state(() => window.socialEmpires.engine.world.entities.length) > 300, 'visitar a un vecino dibuja su imperio completo');
     await t.shot('11-vecino');
@@ -412,7 +488,7 @@ const flows = {
     await page.keyboard.press('Escape');
     // Un corte justo al volver a casa ofrece reintentar, y la partida sigue ahí.
     await page.locator('[data-tool="allies"]').click();
-    await page.locator('[data-pid="1111"]').click();
+    await page.locator('#sheet [data-pid="1111"]').click();
     await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
     await page.route('**/api/game-save', route => route.fulfill({ status: 200, contentType: 'text/plain', body: 'corte' }));
     await page.locator('#leave').click();
@@ -754,7 +830,7 @@ const flows = {
     await page.locator('#open-language').click();
     await Promise.all([page.waitForEvent('load'), page.locator('[data-choice="en"]').click()]);
     await t.playing();
-    check(await sky('weather') === false && await sky('mode') === 'low', 'los ajustes se recuerdan al recargar');
+    check(await sky('weather') === true && await sky('mode') === 'low', 'los ajustes se recuerdan al recargar');
     // En inglés no debe quedar ninguna palabra española a la vista en ninguna pantalla.
     const spanish = () => t.state(() => {
       const found = [];
@@ -805,7 +881,7 @@ const flows = {
     };
     const trip = async () => {
       await page.locator('[data-tool="allies"]').click();
-      await page.locator('[data-pid="1111"]').click();
+      await page.locator('#sheet [data-pid="1111"]').click();
       await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
       await page.locator('#leave').click();
       await t.until(() => document.body.dataset.mode === 'home' && document.body.dataset.view === 'game');
@@ -843,7 +919,7 @@ const flows = {
     };
     await measure('imperio');
     await page.locator('[data-tool="allies"]').click();
-    await page.locator('[data-pid="1111"]').click();
+    await page.locator('#sheet [data-pid="1111"]').click();
     await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
     await measure('vecino');
     await page.locator('#leave').click();
