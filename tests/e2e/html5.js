@@ -1179,8 +1179,9 @@ const flows = {
       const spots = [];
       let all = 0;
       let none = 0;
-      for (let i = 0; i < place.w; i += 12) {
-        for (let j = 0; j < place.h; j += 12) {
+      // Dentro del píxel, no en su borde: ir y volver de la pantalla redondea y el borde caería fuera del dibujo.
+      for (let i = 0.37; i < place.w; i += 12) {
+        for (let j = 0.37; j < place.h; j += 12) {
           if (!engine.solidAt(place, i, j)) continue;
           const at = engine.toScreen(unit.sx + (i + place.x) * place.mirror, unit.sy + j + place.y);
           const hit = engine.pick(at.x, at.y);
