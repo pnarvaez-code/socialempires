@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Prueba de extremo a extremo en navegadores reales, con ratón y toques reales.
 //   node tests/e2e/html5.js [URL] [--shots carpeta] [--browser chromium|chrome|msedge|firefox|webkit]
-//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,fortaleza,misiones,pages,memoria,movil,ejercito,fluidez] [--fps 55] [--serial]
+//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,fortaleza,misiones,pages,memoria,movil,ejercito,ataques,fluidez] [--fps 55] [--serial]
 // «tienda», «maquinas», «legendarios», «fortaleza», «misiones» y «ejercito» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
 // Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
 const playwright = require('playwright');
@@ -342,14 +342,20 @@ const flows = {
     const { page } = t;
     await t.register('/html5');
     await page.locator('[data-tool="battles"]').click();
-    await page.locator('[data-mission="100000006"]').waitFor();
+    await page.locator('[data-isle="100000006"]').waitFor();
+    check(await page.locator('.isle-page').count() === 9 && await page.locator('[data-isle]').count() === 35, 'las batallas son los 9 mapas de 2011 con sus 35 islas');
     await t.shot('05-batallas');
-    check(await page.locator('.mission .thumb').count() >= 8, 'la lista de batallas muestra a los enemigos');
+    await page.locator('[data-isle="100000006"]').click();
+    const isle = (await page.locator('#dialog-title').innerText()).trim();
+    check(await page.locator('.mission .thumb').count() >= 4, `al pulsar ${isle} se ven sus enemigos`);
+    await t.shot('05-isla');
     await page.locator('[data-mission="100000006"]').click();
+    check((await page.locator('#dialog-body .place-card').innerText()).includes(isle), 'al elegir las tropas se ve a qué isla van');
     await page.locator('#start-battle').click();
     await t.until(() => document.body.dataset.mode === 'battle' && document.body.dataset.view === 'game');
     const start = await t.state(() => ({ left: window.socialEmpires.app.scene.battle.left, squad: window.socialEmpires.app.scene.battle.alive.length }));
     check(start.squad === 4 && start.left > 3, `escaramuza con ${start.squad} tropas contra ${start.left} enemigos`);
+    check((await page.locator('#landfall').innerText()).includes(isle) && (await page.locator('#battle-place').innerText()).includes(isle), 'al llegar un cartel y la barra dicen dónde se está');
     await t.shot('06-desembarco');
     // Se refuerza la escuadra solo en el navegador: la prueba mide el flujo, no el equilibrio.
     await t.state(() => window.socialEmpires.app.scene.battle.squad.forEach(unit => { unit.hp = unit.maxHp = 5000; unit.item = { ...unit.item, attack: 90 }; }));
@@ -771,6 +777,7 @@ const flows = {
     await page.locator('#dialog-close').click();
 
     await page.locator('[data-tool="battles"]').click();
+    await page.locator('[data-isle="100000006"]').click();
     await page.locator('[data-mission="100000006"]').click();
     await page.locator('#start-battle').click();
     await t.until(() => document.body.dataset.mode === 'battle' && document.body.dataset.view === 'game');
@@ -996,8 +1003,8 @@ const flows = {
     const army = () => t.state(() => { const { battle } = window.socialEmpires.app.scene; battle.squad.forEach(unit => { unit.hp = unit.maxHp = 1e6; unit.item = { ...unit.item, attack: 20000 }; }); });
     const sail = async (id, text) => {
       await battles();
-      await page.locator(`[data-mission="${id}"]`).scrollIntoViewIfNeeded();
       if (text) await t.shot(text);
+      await page.locator(`[data-isle="${id}"]`).click();
       await page.locator(`[data-mission="${id}"]`).click();
       await page.locator('#start-battle').click();
       await t.until(() => document.body.dataset.mode === 'battle' && document.body.dataset.view === 'game');
@@ -1018,8 +1025,10 @@ const flows = {
     const retreat = async () => { await page.locator('#retreat').click(); await page.locator('#confirm').click(); await page.locator('#battle-home').waitFor(); await back(); };
 
     await battles();
-    check(await page.locator('.mission').count() === 35 && await page.locator('.mission.off').count() === 0, 'las 35 islas están en la lista');
-    check(await page.locator('.mission').first().locator('.star:not([disabled])').count() === 1, 'al principio solo está abierta la primera estrella');
+    check(await page.locator('.isle').count() === 35 && await page.locator('.isle.locked').count() === 0, 'las 35 islas están en los mapas');
+    await page.locator('[data-isle="100000006"]').click();
+    check(await page.locator('.mission .star:not([disabled])').count() === 1, 'al principio solo está abierta la primera estrella');
+    await page.locator('#dialog-close').click();
     await page.locator('#sheet-close').click();
 
     let seen = await sail('100000006', '22-islas');
@@ -1028,8 +1037,10 @@ const flows = {
     check(title === '¡Victoria!', 'Isla misteriosa: se gana con todos los enemigos derrotados');
     await back();
     await battles();
-    check(await page.locator('.mission').first().locator('.star:not([disabled])').count() === 2, 'ganar abre la segunda estrella');
+    await page.locator('[data-isle="100000006"]').click();
+    check(await page.locator('.mission .star:not([disabled])').count() === 2, 'ganar abre la segunda estrella');
     await t.shot('22-estrellas');
+    await page.locator('#dialog-close').click();
     await page.locator('#sheet-close').click();
 
     seen = await sail('100000021');
@@ -1147,6 +1158,91 @@ const flows = {
     await t.context.close();
   },
 
+  // Señalar cualquier parte de un gigante lo elige y lo mueve; y cada ataque lleva su efecto y su sonido.
+  async ataques(browser) {
+    const t = await Tester.open(browser, 'ataques');
+    const { page } = t;
+    await t.register();
+    await page.goto('about:blank');
+    const giants = [2295, 2193, 2132];
+    execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'ejercito', [...giants, 836, 509, 540, 2012, 9501].join()]);
+    await page.goto(`${base}/play.html`);
+    await t.playing();
+    await t.state(() => { const { engine } = window.socialEmpires; engine.world.entities.filter(entity => entity.unit).forEach((unit, index) => { unit.x = 42 + (index % 3) * 9; unit.y = 44 + Math.floor(index / 3) * 8; }); engine.center(50, 50); engine.camera.zoom = 0.4; });
+    await t.until(ids => ids.every(id => { const { engine } = window.socialEmpires; return engine.placement(engine.world.entities.find(entity => entity.id === id)); }), giants);
+    // Puntos pintados del dibujo, lejos de los pies, y a quién señala ahí el puntero.
+    const probe = id => t.state(wanted => {
+      const { engine } = window.socialEmpires;
+      const unit = engine.world.entities.find(entity => entity.id === wanted);
+      const place = engine.placement(unit);
+      const feet = engine.toScreen(unit.sx, unit.sy);
+      const spots = [];
+      let all = 0;
+      let none = 0;
+      for (let i = 0; i < place.w; i += 12) {
+        for (let j = 0; j < place.h; j += 12) {
+          if (!engine.solidAt(place, i, j)) continue;
+          const at = engine.toScreen(unit.sx + (i + place.x) * place.mirror, unit.sy + j + place.y);
+          const hit = engine.pick(at.x, at.y);
+          all += 1;
+          if (!hit) none += 1;
+          if (hit === unit && document.elementFromPoint(at.x, at.y) === engine.canvas) spots.push(at);
+        }
+      }
+      spots.sort((a, b) => Math.hypot(b.x - feet.x, b.y - feet.y) - Math.hypot(a.x - feet.x, a.y - feet.y));
+      return { all, none, spot: spots[Math.floor(spots.length * 0.15)], from: [unit.x, unit.y] };
+    }, id);
+    const chosen = () => t.state(() => [...window.socialEmpires.engine.selection].map(unit => unit.id).join());
+    for (const id of giants) {
+      let seen;
+      for (let turn = 0; turn < 3; turn += 1) { // Aletean: entre mirar y pulsar el dibujo puede haber cambiado.
+        seen = await probe(id);
+        await page.mouse.click(seen.spot.x, seen.spot.y);
+        await page.waitForTimeout(80);
+        if (await chosen() === String(id)) break;
+        await t.deselect();
+      }
+      check(seen.all > 300 && seen.none === 0 && await chosen() === String(id), `el dragón ${id} se elige por cualquier parte dibujada (${seen.all} puntos, ${seen.none} vacíos, elegido: ${await chosen()})`);
+      await t.deselect();
+    }
+    let from;
+    for (let turn = 0; turn < 4; turn += 1) { // Lo mismo: si justo plegó el ala, se empuja el mapa y se vuelve a coger.
+      const seen = await probe(2193);
+      ({ from } = seen);
+      await page.mouse.move(seen.spot.x, seen.spot.y);
+      await page.mouse.down();
+      await page.mouse.move(700, 430, { steps: 8 });
+      await page.waitForTimeout(60);
+      if (await t.state(() => Boolean(window.socialEmpires.engine.haul))) break;
+      await page.mouse.up();
+    }
+    await t.shot('36-arrastrar');
+    await page.mouse.up();
+    await t.until(([x, y]) => { const unit = window.socialEmpires.engine.world.entities.find(entity => entity.id === 2193); return Math.hypot(unit.x - x, unit.y - y) > 2; }, from);
+    check(true, 'y arrastrándolo se le manda a otro sitio');
+    await t.deselect();
+
+    await t.state(() => {
+      const { engine } = window.socialEmpires;
+      const units = engine.world.entities.filter(entity => entity.unit && entity.side === 0);
+      const foe = units.find(unit => unit.id === 509);
+      foe.side = 1;
+      foe.hp = foe.maxHp = 1e9;
+      window.seen = new Set();
+      const { draw } = engine;
+      engine.draw = function (seconds) { for (const effect of this.world.effects) window.seen.add(effect.name ?? effect.weapon); return draw.call(this, seconds); };
+      for (const unit of units) if (unit !== foe) { unit.order = null; unit.target = foe; }
+    });
+    const wanted = ['p.wraithBeam', 'p.arrow', 'p.catapultFireball', 'slash', 'b.fireBeam01'];
+    await t.until(names => names.every(name => window.seen.has(name)), wanted, 30000);
+    await page.waitForTimeout(600);
+    await t.shot('36-ataques');
+    check(true, `rayo, flecha, bola de fuego, espadazo y estallido originales: ${await t.state(() => window.seen.size)} efectos distintos a la vez`);
+    const heard = await t.state(() => window.socialEmpires.soundState());
+    check(heard.state !== 'running' || heard.clips.length >= 5, `los ataques suenan (${heard.state}): ${heard.clips.join(', ')}`);
+    await t.context.close();
+  },
+
   // Se mide sola, sin otras páginas compitiendo por el procesador, y con el mapa en movimiento.
   async fluidez(browser) {
     const t = await Tester.open(browser, 'fluidez');
@@ -1184,6 +1280,7 @@ const flows = {
     await page.locator('#leave').click();
     await t.until(() => document.body.dataset.mode === 'home' && document.body.dataset.view === 'game');
     await page.locator('[data-tool="battles"]').click();
+    await page.locator('[data-isle="100000006"]').click();
     await page.locator('[data-mission="100000006"]').click();
     await page.locator('#start-battle').click();
     await t.until(() => document.body.dataset.mode === 'battle' && document.body.dataset.view === 'game');

@@ -59,6 +59,7 @@ export class Input {
     engine.camera.halt();
     if (pointers.size === 2) {
       engine.box = null;
+      engine.haul = null;
       this.gesture = { kind: 'pinch', ...this.span() };
     } else if (pointers.size === 1) {
       this.gesture = { kind: 'press', from: at, last: at, time: event.timeStamp, lastTime: event.timeStamp, button: event.button, touch: event.pointerType !== 'mouse',
@@ -87,7 +88,11 @@ export class Input {
       return;
     }
     if (!gesture || gesture.kind === 'done') return;
-    if (gesture.kind === 'press' && Math.hypot(at.x - gesture.from.x, at.y - gesture.from.y) > (gesture.touch ? 10 : 5)) gesture.kind = gesture.box ? 'box' : 'drag';
+    if (gesture.kind === 'press' && Math.hypot(at.x - gesture.from.x, at.y - gesture.from.y) > (gesture.touch ? 10 : 5)) {
+      // Si se empieza encima de una tropa propia se arrastra a la tropa; si no, el mapa.
+      gesture.kind = gesture.box ? 'box' : gesture.button === 0 && !engine.ghost && engine.emit('grab', gesture.from, gesture.touch) ? 'haul' : 'drag';
+    }
+    if (gesture.kind === 'haul') { engine.haul = at; engine.canvas.style.cursor = 'grabbing'; }
     if (gesture.kind === 'box') engine.box = { x0: gesture.from.x, y0: gesture.from.y, x1: at.x, y1: at.y };
     if (gesture.kind === 'drag') {
       const dx = (gesture.last.x - at.x) / camera.zoom;
@@ -109,8 +114,10 @@ export class Input {
     engine.canvas.style.cursor = '';
     if (pointers.size) { if (gesture?.kind === 'pinch') this.gesture = { kind: 'done' }; return; }
     this.gesture = null;
+    engine.haul = null;
     if (!gesture || event.type === 'pointercancel') { engine.box = null; return; }
     const at = this.at(event);
+    if (gesture.kind === 'haul') { engine.emit('drop', { ...at, touch: gesture.touch, tile: engine.tileAt(at.x, at.y) }); return; }
     if (gesture.kind === 'press') {
       const { lastTap } = this;
       const double = lastTap && event.timeStamp - lastTap.time < 420 && Math.hypot(at.x - lastTap.x, at.y - lastTap.y) < 24;

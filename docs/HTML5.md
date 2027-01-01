@@ -244,3 +244,10 @@ TRUSTED_HOSTS=socialempires.duckdns.org
 ## Despliegue en Oracle Cloud
 
 La guía está en [`oci/README.md`](../oci/README.md).
+
+## Ataques, sonidos y mapa de batallas
+
+- **Efectos.** `assets/fx/*.swf` (arte original) se convierte en láminas WebP con `tools/build_html5_fx.py`, que también aplica los resplandores y cambios de color que Flash hacía al vuelo. `config/original_attacks.json` recoge qué proyectil o rayo llevaba cada personaje en el cliente original; `tools/build_attack_effects.py` lo junta todo en `assets/html5/fx/effects.json` y asigna por elemento un efecto original a quien no salía en ese cliente (los dragones más recientes). Los dibuja `static/js/game/attacks.js`.
+- **Sonidos.** `tools/build_html5_sounds.py` extrae los sonidos originales de combate y sintetiza los que nunca existieron. Cada personaje tiene en `effects.json` una mezcla propia (base, voz y tono); `tests/test_html5.py` comprueba que no se repite ninguna. Los reproduce `playMix` en `static/js/core/audio.js`, con límite de voces y volumen según la distancia.
+- **Mapa.** `tools/build_html5_maps.py` amplía los mapas de islas de 2011; `static/js/ui/isles.js` coloca encima los botones, cintas y estrellas.
+- **Señalar y arrastrar.** Una unidad se elige por cualquier píxel de su dibujo (`Engine.pick`) y se mueve arrastrándola; con el dedo solo se arrastra lo ya elegido.

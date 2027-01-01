@@ -786,6 +786,25 @@ def test_password_recovery_by_email(client, monkeypatch):
     assert Player().post('/api/html5/login', {'username': player.name, 'password': 'clave-nueva-456'}).status_code == 200
 
 
+def test_every_fighter_has_its_own_attack(client):
+    """Cada personaje que pelea lleva un efecto con dibujo y una mezcla de sonido que no comparte con nadie."""
+    root = os.path.join(os.path.dirname(server.__file__), 'assets/html5')
+    with open(os.path.join(root, 'fx/effects.json'), encoding='utf-8') as file:
+        book = json.load(file)
+    fighters = [item for item in client.get('/api/html5/catalog').json if item['attack'] > 0 and item['attack_range'] > 0]
+    assert len(fighters) > 800
+    mixes = set()
+    for item in fighters:
+        style = book['items'][str(item['id'])]
+        assert style.get('f') or style.get('w'), item['name']
+        for name in [*style.get('f', []), *filter(None, (style.get('b'), style.get('t')))]:
+            assert name in book['fx'] and os.path.isfile(os.path.join(root, 'fx', f'{name}.webp')), name
+        for name, rate, gain, _ in style['s']:
+            assert os.path.isfile(os.path.join(root, 'sfx', f'{name}.mp3')) and 0.4 < rate < 2 and 0 < gain <= 1, name
+        mixes.add(json.dumps(style['s']))
+    assert len(mixes) == len({item['id'] for item in fighters})
+
+
 def test_english_catalog(client):
     names = {lang: {item['id']: item['name'] for item in client.get(f'/api/html5/catalog?lang={lang}').json} for lang in ('es', 'en')}
     assert names['es'][26] != names['en'][26] and len(names['es']) == len(names['en'])

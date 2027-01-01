@@ -70,6 +70,14 @@ export function sceneBar(...children) {
   box.hidden = !children.length;
   box.replaceChildren(...children.filter(Boolean));
 }
+// Cartel de llegada: dice a dónde se ha llegado y qué hay que hacer. Se quita solo.
+export function landfall(picture, kind, name, text, raw = false) {
+  document.getElementById('landfall')?.remove();
+  const node = h('div', { id: 'landfall', role: 'status' }, picture, h('small', {}, kind), h('strong', { 'data-raw': raw }, name), text ? h('p', {}, text) : null);
+  $('hud').append(node);
+  setTimeout(() => node.classList.add('gone'), 3600);
+  setTimeout(() => node.remove(), 4100);
+}
 export const stat = (name, text, id) => h('span', { class: 'stat', id }, icon(name), text);
 
 // ---------------------------------------------------------------- minimapa

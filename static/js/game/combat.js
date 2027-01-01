@@ -1,5 +1,6 @@
 // Movimiento, órdenes y combate de las unidades. Lo usan el imperio y las batallas.
 import { ANIM } from '../engine/assets.js';
+import { strike } from './attacks.js';
 import { animate, dyingTime, face, TILE_X, TILE_Y, toWorld } from '../engine/world.js';
 
 export const PACES = { original: 1, fast: 2, max: 3 };
@@ -27,48 +28,6 @@ const reachOf = entity => (entity.item.attack_range <= 1 ? 1.5 : entity.item.att
 // Cúpulas: una reduce a la mitad el daño a su alrededor y la otra hace disparar el doble a las torres.
 const SHELTER = 1358;
 const ENHANCER = 1359;
-
-class Projectile {
-  constructor(from, to, item, now, onHit) {
-    const start = toWorld(from.x, from.y);
-    const end = toWorld(to.x, to.y);
-    Object.assign(this, { x0: start.x, y0: start.y - (from.unit ? 40 : 110), x1: end.x, y1: end.y - (to.unit ? 32 : 45), now, onHit });
-    const distance = Math.hypot(this.x1 - this.x0, this.y1 - this.y0);
-    this.heavy = item.groups.includes('siege');
-    this.magic = !this.heavy && item.type === 'u' && item.attack_range >= 8;
-    this.time = Math.max(0.12, distance / (this.heavy ? 520 : 800));
-    this.arc = this.heavy ? distance * 0.35 : distance * 0.1;
-  }
-
-  point(t) {
-    return { x: this.x0 + (this.x1 - this.x0) * t, y: this.y0 + (this.y1 - this.y0) * t - Math.sin(t * Math.PI) * this.arc };
-  }
-
-  done(now) { return now - this.now >= this.time; }
-
-  draw(g, now) {
-    const t = Math.min(1, (now - this.now) / this.time);
-    const at = this.point(t);
-    if (this.heavy || this.magic) {
-      g.beginPath();
-      g.arc(at.x, at.y, this.heavy ? 9 : 7, 0, Math.PI * 2);
-      g.fillStyle = this.heavy ? '#4a4540' : '#8fe3ff';
-      g.strokeStyle = this.heavy ? '#241f1b' : '#ffffff';
-      g.lineWidth = 2;
-      g.fill();
-      g.stroke();
-      return;
-    }
-    const before = this.point(Math.max(0, t - 0.08 / Math.max(this.time, 0.1)));
-    const angle = Math.atan2(at.y - before.y, at.x - before.x);
-    g.strokeStyle = '#5b3414';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(at.x - Math.cos(angle) * 24, at.y - Math.sin(angle) * 24);
-    g.lineTo(at.x, at.y);
-    g.stroke();
-  }
-}
 
 export class Floating {
   constructor(tx, ty, text, color, now, icon = null) {
@@ -220,11 +179,9 @@ export class Simulation {
       else if (entity.target) this.shoot(entity, now);
     }
     if (world.effects.length) {
-      world.effects = world.effects.filter(effect => {
-        if (!effect.done(now)) return true;
-        effect.onHit?.();
-        return false;
-      });
+      const over = [];
+      world.effects = world.effects.filter(effect => !effect.done(now) || !over.push(effect));
+      for (const effect of over) effect.onHit?.(now); // Después de filtrar: un golpe puede añadir efectos nuevos.
     }
   }
 
@@ -399,9 +356,8 @@ export class Simulation {
     if (entity.cooldown > 0) return;
     entity.cooldown = Math.max(0.25, (entity.item.attack_interval || 35) / LOGIC_FPS / (!entity.unit && this.covered(entity, ENHANCER) ? 2 : 1));
     const hit = () => this.damage(target, entity);
-    if (entity.item.attack_range > 1) this.world.effects.push(new Projectile(entity, target, entity.item, now, hit));
-    else hit();
-    this.handlers.sound?.(entity.item.attack_range > 1 ? 'shot' : 'hit', entity);
+    strike(this.world, entity, target, now, hit, { tall: this.handlers.tall, pause: entity.cooldown, plain: this.handlers.plain?.() });
+    this.handlers.attack?.(entity);
   }
 
   damage(target, source) {

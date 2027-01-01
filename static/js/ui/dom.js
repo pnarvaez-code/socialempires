@@ -38,6 +38,9 @@ export const piece = name => h('img', { src: asset(`/assets/html5/ui/2011/${name
 export const price = (kind, amount, enough = true) => h('span', { class: enough ? 'price' : 'price missing', title: RESOURCE[kind]?.name },
   art(RESOURCE[kind]?.art || 'gold'), number(amount));
 
+// La cara de un jugador o, si no tiene, su inicial.
+export const asAvatar = (pic, name) => (pic ? h('img', { class: 'avatar', src: asset(pic), alt: '', width: 46, height: 46 }) : h('span', { class: 'avatar' }, name.slice(0, 1).toUpperCase()));
+
 // Miniatura del original; si no existe, el primer fotograma del sprite.
 export function thumb(item, size = 96) {
   if (item.thumb) return h('img', { class: 'thumb', src: asset(item.thumb), alt: '', loading: 'lazy', decoding: 'async', width: size, height: size });

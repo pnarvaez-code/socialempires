@@ -2,6 +2,7 @@
 import { app, register } from '../core/app.js';
 import { playMusic, sound } from '../core/audio.js';
 import { number, RESOURCE } from '../core/format.js';
+import { openBook } from '../engine/fx.js';
 import { art } from '../engine/assets.js';
 import { BIG, toWorld, World } from '../engine/world.js';
 import { isSoldier, isWorker, Simulation } from '../game/combat.js';
@@ -19,7 +20,7 @@ import { refreshPanel, renderPanel } from '../ui/panel.js';
 import { openMissions } from '../ui/missions.js';
 import { Shop } from '../ui/shop.js';
 import { advance, hideTutorial, offerTutorial, placeTutorial } from '../ui/tutorial.js';
-import { aimAt, anchorOf, armed, chooseNear, chooseUnit, columnsOf, defaultZoom, effects, forgetTouch, keepOf, middle, mySelection, orderAttack, orderMove, ping, problem } from './common.js';
+import { aimAt, anchorOf, armed, chooseNear, chooseUnit, columnsOf, cry, defaultZoom, effects, forgetTouch, grab, keepOf, middle, mySelection, orderAttack, orderMove, ping, problem } from './common.js';
 
 // Errores que indican que el mapa local ya no coincide con el del servidor.
 const RESYNC = new Set(['not_found', 'occupied', 'offline', 'http_500']);
@@ -86,6 +87,7 @@ export const home = {
     this.timer = 0;
     this.applyState(save);
     const anchor = anchorOf(this.world);
+    openBook();
     app.engine.show(this.world, center ? { x: anchor.x - 2, y: anchor.y - 1 } : null, center ? defaultZoom() : null);
   },
 
@@ -533,6 +535,7 @@ const handlers = {
   },
   unreachable(unit) { toast(`${unit.item.name} no puede llegar hasta ahí.`, 'error'); },
   killed(entity) {
+    cry(entity);
     app.engine.selection.delete(entity);
     if (app.scene === home) renderPanel(home);
     if (entity.side === 1) home.act('kill', () => key(entity));
@@ -582,6 +585,13 @@ const input = {
     const land = home.landAt(tap);
     if (land) { home.expand(land); return; }
     if (!orderMove(tap.tile, units, home.simulation)) engine.select([]);
+  },
+  grab: (at, touch) => !home.erasing && grab(at, touch),
+  drop(at) {
+    const hit = app.engine.pick(at.x, at.y, at.touch);
+    const units = mySelection();
+    if (orderAttack(hit, units, home.simulation) || (hit && !hit.unit && hit.side === 0 && home.useBuilding(hit, units))) return;
+    orderMove(at.tile, units, home.simulation);
   },
   double(at) {
     if (chooseNear(at)) return true;

@@ -128,6 +128,7 @@ try:
     playing()
 
     click('[data-tool="battles"]')
+    click('[data-isle="100000006"]')
     click('[data-mission="100000006"]')
     click('#start-battle')
     playing('battle')

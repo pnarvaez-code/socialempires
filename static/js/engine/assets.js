@@ -312,7 +312,8 @@ export function frameOf(entry, stateIndex, seconds, loop = true) {
   const state = states[stateIndex] || states[0];
   const count = state.f.length;
   let index = count > 1 ? Math.floor(seconds * fps / (state.s || 1)) : 0;
-  index = loop ? index % count : Math.min(index, count - 1);
+  // Cada unidad empieza desfasada: al principio el tiempo puede ser negativo y también ha de verse.
+  index = loop ? ((index % count) + count) % count : Math.max(0, Math.min(index, count - 1));
   const frame = state.f[index];
   return { box: state.b, frame: frame < 0 ? null : frames[frame] };
 }

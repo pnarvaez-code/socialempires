@@ -2,6 +2,7 @@
 import { app, go, register, veil } from '../core/app.js';
 import { playMusic, sound } from '../core/audio.js';
 import { clock, number } from '../core/format.js';
+import { prepare } from '../engine/fx.js';
 import { World } from '../engine/world.js';
 import { sprite } from '../engine/assets.js';
 import { Battle, canFight } from '../game/combat.js';
@@ -10,18 +11,21 @@ import * as eco from '../game/economy.js';
 import * as api from '../net/api.js';
 import { asset } from '../net/site.js';
 import { found } from '../ui/legends.js';
-import { art, closeDialog, closeSheet, confirm, h, icon, openDialog, openSheet, price, sheetOpen, thumb, toast } from '../ui/dom.js';
-import { drawMinimap, sceneBar, stat } from '../ui/hud.js';
+import { isleArt, isleMap, KINDS, pageName } from '../ui/isles.js';
+import { art, asAvatar, closeDialog, closeSheet, confirm, h, icon, openDialog, openSheet, price, sheetOpen, thumb, toast } from '../ui/dom.js';
+import { drawMinimap, landfall, sceneBar, stat } from '../ui/hud.js';
 import { refreshPanel, renderPanel } from '../ui/panel.js';
-import { aimAt, armed, chooseNear, chooseUnit, defaultZoom, effects, forgetTouch, middle, mySelection, orderAttack, orderMove, problem } from './common.js';
+import { aimAt, armed, chooseNear, chooseUnit, cry, defaultZoom, effects, forgetTouch, grab, middle, mySelection, orderAttack, orderMove, problem } from './common.js';
 
 const MAX_SQUAD = 100;
+const TASKS = { hall: 'Destruye el ayuntamiento enemigo para ganar.', relic: 'Protege la reliquia de todas las oleadas.', all: 'Derrota a todos los enemigos para ganar.' };
 const home = params => go('home', { center: true, ...params }, { text: 'Volviendo a casa…' });
 
 const scene = {
   map: true,
-  enter({ setup }) {
+  enter({ setup, place }) {
     const { engine } = app;
+    this.place = place;
     this.battle = new Battle(setup, app.catalog, World);
     this.world = this.battle.world;
     this.simulation = this.battle.simulation;
@@ -34,6 +38,7 @@ const scene = {
     Object.assign(this.simulation.handlers, effects);
     this.battle.onChange = entity => {
       engine.selection.delete(entity);
+      cry(entity);
       const at = middle(entity);
       engine.particles.burst('dust', at.x, at.y, 8, 16);
       renderPanel(this);
@@ -45,6 +50,12 @@ const scene = {
       armed,
       aim: hit => (this.casting ? null : aimAt(hit)),
       tap: tap => this.tap(tap),
+      grab: (at, touch) => !this.casting && grab(at, touch),
+      drop: at => {
+        const units = mySelection();
+        units.forEach(unit => this.hunters.delete(unit));
+        if (!orderAttack(engine.pick(at.x, at.y, at.touch), units, this.simulation)) orderMove(at.tile, units, this.simulation);
+      },
       double: chooseNear,
       box: units => { engine.select(units.filter(unit => unit.side === 0)); app.boxTool(false); },
       select: () => renderPanel(this),
@@ -61,6 +72,7 @@ const scene = {
     const [x, y] = setup.spawn;
     engine.show(this.world, { x, y }, defaultZoom());
     for (const entity of this.battle.enemies) if (entity.item.sprite) sprite(entity.item.sprite);
+    prepare(this.world.entities);
     this.bar();
   },
   ready() {
@@ -68,9 +80,11 @@ const scene = {
     app.engine.select(this.battle.squad);
     this.tray();
     const { goal } = this.battle.setup;
-    toast(goal === 'hall' ? 'Destruye el ayuntamiento enemigo para ganar.' : goal === 'relic' ? 'Protege la reliquia de todas las oleadas.' : 'Toca a un enemigo para atacarlo o el terreno para moverte.');
+    landfall(this.place.art(), this.place.kind, this.place.name, TASKS[goal], Boolean(this.place.raw['data-raw']));
+    // El consejo espera a que se vaya el cartel de llegada.
+    setTimeout(() => { if (app.scene === this && !this.closing) toast('Toca a un enemigo para atacarlo o el terreno para moverte.'); }, 4000);
   },
-  leave() { this.battle.finished = true; sceneBar(); document.getElementById('spells')?.remove(); },
+  leave() { this.battle.finished = true; sceneBar(); document.getElementById('spells')?.remove(); document.getElementById('landfall')?.remove(); },
   // Las tropas propias y lo que se haya invocado.
   army() { return this.world.entities.filter(entity => entity.unit && entity.side === 0 && !entity.dead); },
   home() { const [unit] = this.battle.alive; if (unit) app.engine.camera.fly(unit.x, unit.y); },
@@ -165,7 +179,7 @@ const scene = {
 
   bar() {
     const { battle } = this;
-    sceneBar(h('strong', { title: battle.setup.name }, battle.setup.name.replace('Supervivencia: ', '')), battle.setup.goal === 'hall' ? stat('target', 'Ayuntamiento enemigo', 'battle-left') : stat('target', battle.left === 1 ? '1 enemigo' : `${battle.left} enemigos`, 'battle-left'),
+    sceneBar(h('span', { class: 'place', id: 'battle-place' }, this.place.art(), h('span', {}, h('small', {}, this.place.kind), h('strong', this.place.raw, this.place.name))), battle.setup.goal === 'hall' ? stat('target', 'Ayuntamiento enemigo', 'battle-left') : stat('target', battle.left === 1 ? '1 enemigo' : `${battle.left} enemigos`, 'battle-left'),
       battle.relic ? stat('shield', this.relicLife(), 'relic-life') : null, stat('users', `${battle.alive.length} tropas`),
       h('button', { class: 'btn small', id: 'attack-all', onclick: () => { app.engine.select(this.army()); this.autoAttack(this.army()); } }, icon('swords'), 'Atacar todos'),
       h('button', { class: 'btn small quiet', id: 'retreat', onclick: () => confirm('Retirarse', 'Conservas las tropas vivas, pero no cobras el oro.', 'Retirarse', () => { battle.finished = true; this.end(false); }, { danger: true }) }, icon('flag'), 'Retirada'));
@@ -189,6 +203,7 @@ const scene = {
       const { goal } = this.battle.setup;
       const fallen = this.battle.relic?.dead;
       openDialog(result.won ? '¡Victoria!' : survivors && !fallen ? 'Retirada' : 'Derrota', [
+        placeCard(this.place),
         h('p', {}, result.won ? (goal === 'hall' ? 'El ayuntamiento enemigo ha caído.' : goal === 'relic' ? 'La reliquia está a salvo.' : 'Has derrotado a todos los enemigos.') : fallen ? 'Han destruido la reliquia.' : 'Vuelve con más tropas: el enemigo sigue ahí.'),
         h('dl', { class: 'loot' }, [['Oro', price('g', result.gold)], ['Experiencia', number(result.xp)], ['Enemigos derrotados', result.kills], ['Unidades perdidas', result.lost]]
           .map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, typeof value === 'number' ? String(value) : value)))),
@@ -207,32 +222,36 @@ register('battle', scene);
 
 // ------------------------------------------------------ antes de la batalla
 
-const CHAPTERS = [
-  ['islas', 'Islas de los trolls', 'Prisioneros que pelean de tu lado, tesoros y grandes jefes.'],
-  ['imperios', 'Imperios enemigos', 'En casi todos basta con destruir el ayuntamiento.'],
-  ['peligrosas', 'Imperios peligrosos', 'Para ejércitos grandes y bien entrenados.'],
-  ['dioses', 'Islas de los dioses', 'El mayor desafío del juego.'],
-  ['infierno', 'Infierno', 'Pocos enemigos, pero temibles.'],
-  ['supervivencia', 'Supervivencia', 'Protege la reliquia de todas las oleadas.'],
-];
+// A dónde se va: dibujo, nombre y qué clase de lugar es. Se enseña al navegar, al llegar, durante la batalla y al final.
+function placeOf(target) {
+  if (target.village) {
+    const neighbor = app.save.neighbors.find(entry => String(entry.pid) === String(target.village)) || { name: target.name };
+    return { name: neighbor.name, kind: neighbor.npc ? 'Imperio vecino' : 'Imperio de otro jugador', raw: { 'data-raw': true }, art: () => asAvatar(neighbor.pic, neighbor.name) };
+  }
+  return { name: target.name.replace('Supervivencia: ', ''), kind: KINDS[target.group], raw: {}, art: () => isleArt(target.id) };
+}
+const placeCard = place => h('div', { class: 'place-card' }, place.art(), h('div', {}, h('small', {}, place.kind), h('strong', place.raw, place.name)));
 
+let lastIsle = null; // El mapa se vuelve a abrir donde se dejó.
 export async function openBattles() {
   try {
     const { skirmishes } = await api.skirmishes();
     if (app.scene?.name !== 'home') return;
     const won = skirmishes.filter(entry => entry.won).length;
-    openSheet('battles', 'Batallas', [h('p', { class: 'hint' }, 'Desembarca con tu ejército y derrota a todos los enemigos. Las unidades que caigan irán al cementerio.'),
-      h('p', { class: 'hint', id: 'isles-won' }, `Islas ganadas: ${won} de ${skirmishes.length}`),
-      ...CHAPTERS.flatMap(([group, title, text]) => [h('div', { class: 'chapter' }, h('h3', {}, title), h('p', { class: 'hint' }, text)),
-        h('div', { class: 'missions' }, skirmishes.filter(entry => entry.group === group).map(isle))])]);
+    const map = isleMap(skirmishes, eco.state.resources.level, eco.now(), openIsle);
+    openSheet('battles', 'Batallas', [map.box, h('div', { class: 'isle-foot' }, h('div', {}, map.caption, h('small', { id: 'isles-won' }, `Islas ganadas: ${won} de ${skirmishes.length}`)), map.dots,
+      h('button', { class: 'btn small', id: 'other-empires', title: 'Visita o ataca los imperios de otros jugadores', onclick: () => app.tool('allies') }, icon('users'), 'Otros imperios'))]);
+    map.start(lastIsle);
   } catch (error) { await problem(error); }
 }
 
 // Con cada victoria se abre una estrella más: más enemigos y más oro.
-function isle(entry) {
+function openIsle(entry) {
+  lastIsle = entry.id;
   const locked = eco.state.resources.level < entry.level;
   const until = eco.now() + entry.wait;
   const top = entry.gold.length;
+  const place = placeOf(entry);
   let stars = Math.min(top, entry.stars + 1);
   const prize = h('span', { class: 'prize' });
   const choose = value => {
@@ -241,16 +260,18 @@ function isle(entry) {
     choices.forEach((button, index) => { button.setAttribute('aria-pressed', String(index + 1 === stars)); button.classList.toggle('on', index < stars); });
   };
   const choices = top === 1 ? [] : entry.gold.map((_, index) => h('button', { class: 'star', 'data-stars': index + 1, disabled: locked || index > entry.stars,
-    title: index > entry.stars ? 'Gana antes la isla con una estrella menos.' : null, 'aria-label': `Dificultad: ${index + 1}`, onclick: () => choose(index + 1) }, '★'));
+    title: index > entry.stars ? 'Gana antes la isla con una estrella menos.' : null, 'aria-label': `Dificultad: ${index + 1}`, onclick: () => choose(index + 1) }));
   choose(stars);
-  return h('article', { class: `mission${locked ? ' off' : ''}` },
-    h('div', { class: 'mission-top' }, h('strong', {}, entry.name), entry.won ? h('span', { class: 'won' }, icon('check'), top === 1 ? 'Ganada' : `Ganada ${'★'.repeat(entry.stars)}`) : null),
-    h('div', { class: 'foes' }, entry.enemies.slice(0, 6).map(([id, amount]) => h('span', { title: app.catalog.get(id).name }, thumb(app.catalog.get(id), 44), h('b', {}, `${amount}`)))),
-    h('div', { class: 'mission-foot' }, h('span', { class: 'stars' }, choices), prize, h('button', { class: 'btn small', 'data-mission': entry.id, disabled: locked, onclick: () => {
+  const shown = entry.enemies.slice(0, 8);
+  openDialog(place.name, [h('article', { class: `mission${locked ? ' off' : ''}`, 'data-place': entry.id },
+    h('figure', { class: 'isle-hero' }, isleArt(entry.id), h('figcaption', {}, h('strong', {}, place.kind), h('span', {}, pageName(entry.id)))),
+    h('p', { class: 'task' }, icon('target'), TASKS[entry.goal], entry.won ? h('span', { class: 'won' }, icon('check'), 'Ganada') : null),
+    h('div', {}, h('h3', {}, 'Vas a encontrar'), h('ul', { class: 'foes' }, shown.map(([id, amount]) => h('li', {}, h('span', {}, thumb(app.catalog.get(id), 44), h('b', {}, `${amount}`)), h('small', {}, app.catalog.get(id).name))))),
+    h('div', { class: 'mission-foot' }, top === 1 ? null : h('span', { class: 'stars' }, choices), prize, h('button', { class: 'btn', 'data-mission': entry.id, disabled: locked, onclick: () => {
       if (eco.now() < until) { toast(`Podrás volver en ${clock(until - eco.now())}.`); return; }
       const many = entry.goal === 'all' ? stars : 1;
-      openSquad(entry.name, { id: entry.id, stars }, entry.enemies.map(([id, amount]) => [id, app.catalog.get(id).type === 'u' ? amount * many : amount]));
-    } }, locked ? `Nivel ${entry.level}` : entry.wait ? `En ${clock(entry.wait)}` : 'Atacar')));
+      openSquad(entry.name, { id: entry.id, name: entry.name, group: entry.group, stars }, entry.enemies.map(([id, amount]) => [id, app.catalog.get(id).type === 'u' ? amount * many : amount]));
+    } }, locked ? null : icon('swords'), locked ? `Nivel ${entry.level}` : entry.wait ? `En ${clock(entry.wait)}` : 'Atacar')))]);
 }
 
 export function openSquad(name, target, enemies) {
@@ -259,6 +280,7 @@ export function openSquad(name, target, enemies) {
     openDialog(name, [h('p', {}, 'Aún no tienes tropas. Construye un cuartel y entrena soldados antes de salir a combatir.'), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeDialog }, 'Entendido'))]);
     return;
   }
+  const place = placeOf(target);
   const groups = new Map();
   for (const unit of soldiers) groups.set(unit.id, [...(groups.get(unit.id) || []), unit]);
   const chosen = new Map();
@@ -267,7 +289,7 @@ export function openSquad(name, target, enemies) {
   const count = () => [...chosen.values()].reduce((sum, value) => sum + value, 0);
   const total = h('span', { class: 'stat' });
   const odds = h('p', { class: 'odds' });
-  const go_ = h('button', { class: 'btn', id: 'start-battle', onclick: () => start(target, [...groups].flatMap(([id, list]) => list.slice(0, chosen.get(id))), go_) }, icon('swords'), 'Al ataque');
+  const go_ = h('button', { class: 'btn', id: 'start-battle', onclick: () => start(target, place, [...groups].flatMap(([id, list]) => list.slice(0, chosen.get(id))), go_) }, icon('swords'), 'Al ataque');
   const foe = eco.strength(enemies.map(([id, amount]) => [app.catalog.get(id), amount]));
   const update = () => {
     total.replaceChildren(icon('users'), `${count()} de ${MAX_SQUAD}`);
@@ -288,18 +310,19 @@ export function openSquad(name, target, enemies) {
       h('span', { class: 'stepper' }, h('button', { 'aria-label': `Quitar ${list[0].item.name}`, onclick: () => change(-1) }, icon('minus')), label, h('button', { 'aria-label': `Añadir ${list[0].item.name}`, onclick: () => change(1) }, icon('plus'))));
   });
   update();
-  openDialog(name, [h('ul', { class: 'people' }, rows), odds, h('div', { class: 'actions' }, total, go_)]);
+  openDialog(name, [placeCard(place), h('h3', {}, 'Elige tus tropas'), h('ul', { class: 'people' }, rows), odds, h('div', { class: 'actions' }, total, go_)]);
 }
 
-async function start(target, units, button) {
+async function start(target, place, units, button) {
   button.disabled = true;
   try {
     await app.home.flushMoves();
-    const { result } = await api.startSkirmish(() => ({ ...target, units: units.filter(unit => !unit.dead).map(unit => unit.row.slice(0, 3)) }));
+    const order = target.village ? { village: target.village } : { id: target.id, stars: target.stars };
+    const { result } = await api.startSkirmish(() => ({ ...order, units: units.filter(unit => !unit.dead).map(unit => unit.row.slice(0, 3)) }));
     closeDialog();
     if (sheetOpen()) closeSheet();
     veil('Navegando hacia la batalla…', 0.2);
-    await go('battle', { setup: result }, { text: 'Navegando hacia la batalla…', limit: 6000 });
+    await go('battle', { setup: result, place }, { text: 'Navegando hacia la batalla…', limit: 6000, card: placeCard(place) });
   } catch (error) {
     closeDialog();
     if (document.body.dataset.view === 'loading' && app.scene?.map) document.body.dataset.view = 'game';

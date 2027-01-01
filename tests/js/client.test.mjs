@@ -383,6 +383,27 @@ describe('detalle de los personajes', () => {
   });
 });
 
+describe('ataques', () => {
+  it('un proyectil hace daño al llegar y no antes; un golpe, al momento', () => {
+    const map = world([row(516, 50, 50), row(900, 54, 50)]);
+    const [archer, foe] = map.entities;
+    const simulation = new Simulation(map);
+    archer.target = foe;
+    simulation.update(0.05, 0.05);
+    assert.equal(foe.hp, foe.maxHp);
+    assert.equal(map.effects.length, 1);
+    run(simulation, 1);
+    assert.ok(foe.hp < foe.maxHp);
+  });
+  it('lo que aparece al acabar un efecto no se pierde', () => {
+    const map = world([row(509, 50, 50)]);
+    const late = { done: () => false };
+    map.effects.push({ done: () => true, onHit: () => map.effects.push(late) });
+    new Simulation(map).update(0.05, 0.05);
+    assert.deepEqual(map.effects, [late]);
+  });
+});
+
 describe('islas', () => {
   const isle = extra => new Battle({ items: [], enemies: [], units: [[509, 1, 1], [509, 1, 2]], columns: 5, terrain: 1000, tiles: Array(25).fill(3), spawn: [40, 40], gold: 1, token: 't', power: {}, waves: [], ...extra }, catalog, World);
   const advance = (battle, seconds) => { for (let time = 0; time < seconds && !battle.finished; time += 0.05) { battle.simulation.update(0.05, battle.simulation.now + 0.05); battle.update(0.05); } };

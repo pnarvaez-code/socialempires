@@ -28,7 +28,8 @@ async function settled(text, limit) {
   }
 }
 
-export async function go(name, params = {}, { text = 'Preparando el mapa…', limit = 8000 } = {}) {
+export async function go(name, params = {}, { text = 'Preparando el mapa…', limit = 8000, card = null } = {}) {
+  $('loading-place').replaceChildren(...(card ? [card] : [])); // El destino, para saber a dónde se viaja.
   veil(text, 0.05);
   await wait(app.scene ? 260 : 0); // Lo que tarda el velo en cubrir la escena anterior.
   app.scene?.leave?.();

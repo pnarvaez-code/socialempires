@@ -25,12 +25,9 @@ const FONT = '"Eras Bold", "Arial Rounded", system-ui, sans-serif';
 
 // En algunos edificios los fotogramas no son una animación sino variantes:
 // árboles según el bioma, ranchos según sus ocupantes, minas terminadas o en obras.
-// Ancho y alto de una unidad para el aro, la barra de vida y los clics; las grandes lo traen en su atlas.
 const SOLDIER = [52, 74];
-const bodyOf = entity => {
-  const body = (entity.item.sprite && sprite(entity.item.sprite).meta?.body) || SOLDIER;
-  return entity.item.size ? body.map(side => side * entity.item.size) : body;
-};
+const AROUND = [0, 0.3, 1].flatMap(far => (far ? [[far, 0], [-far, 0], [0, far], [0, -far]] : [[0, 0]]));
+const GREAT = 150; // Desde esta altura se mira el dibujo, no un recuadro.
 
 function staticFrame(image, stateIndex, entity, skin) {
   const state = image.meta.states[stateIndex];
@@ -81,6 +78,7 @@ export class Engine {
     this.ghost = null;
     this.box = null;
     this.hover = null;
+    this.haul = null;
     this.night = 0;
     this.sky = new Sky();
     this.lights = true;
@@ -296,7 +294,7 @@ export class Engine {
     }
     for (const entity of visible) {
       if (selection.has(entity)) this.drawFootprint(g, entity, entity.side === 1 ? '#ff6a4d' : '#ffffff', 1);
-      else if (entity === this.hover) this.drawFootprint(g, entity, entity.side === 1 ? '#ff6a4d' : '#ffffff', 0.5);
+      else if (entity === this.hover) this.drawFootprint(g, entity, entity.side === 1 ? '#ff6a4d' : '#ffffff', 0.7);
     }
     for (const entity of visible) if (entity !== this.ghost?.moving) this.drawEntity(g, entity, now);
     this.sky.drawClouds(g, this.view, now);
@@ -310,6 +308,7 @@ export class Engine {
     for (const entity of visible) this.drawStatus(g, entity, seconds);
     this.emit('overlay', g, now);
     if (this.box) this.drawBox(g);
+    if (this.haul) this.drawHaul(g);
   }
 
   cull() {
@@ -318,7 +317,7 @@ export class Engine {
     for (const entity of world.entities) {
       const x = TILE_X * (entity.x - entity.y);
       const y = TILE_Y * (entity.x + entity.y);
-      const margin = entity.unit ? 120 + Math.max(...bodyOf(entity)) : 90 + 60 * Math.max(entity.width, entity.height);
+      const margin = entity.unit ? 120 + Math.max(...this.bodyOf(entity)) : 90 + 60 * Math.max(entity.width, entity.height);
       if (x < view.left - margin || x > view.right + margin || y < view.top - 60 || y > view.bottom + margin * 2.5) continue;
       entity.sx = x;
       entity.sy = y;
@@ -403,7 +402,7 @@ export class Engine {
     const pulse = alpha === 1 ? 1 + Math.sin(this.now * 5) * 0.04 : 1;
     if (entity.unit) {
       g.beginPath();
-      const ring = bodyOf(entity)[0] / 2 * pulse;
+      const ring = this.bodyOf(entity)[0] / 2 * pulse;
       g.ellipse(entity.sx, entity.sy, ring, ring / 2, 0, 0, Math.PI * 2);
     } else {
       this.diamond(g, entity.sx, entity.sy, entity.width, entity.height);
@@ -546,6 +545,47 @@ export class Engine {
     return 1;
   }
 
+  // Ancho y alto de una unidad para el aro, la barra de vida y los clics. Los héroes lo traen en su atlas; el resto se mide en su dibujo.
+  bodyOf(entity) {
+    const { item } = entity;
+    const image = item.sprite && sprite(item.sprite);
+    if (!image?.meta) return SOLDIER;
+    image.body ??= image.meta.body || (() => {
+      const frame = frameOf(image, unitState(image, ANIM.IDLE, 3), 0).frame;
+      return frame ? [Math.max(SOLDIER[0], Math.min(frame[2] / image.scale * 0.5, 190)), Math.max(SOLDIER[1], -frame[5] * 0.88)] : SOLDIER;
+    })();
+    const size = this.sizeOf(entity);
+    return size === 1 ? image.body : image.body.map(side => side * size);
+  }
+
+  // Hilera de puntos desde las tropas que se arrastran hasta donde van a ir.
+  drawHaul(g) {
+    const tile = this.tileAt(this.haul.x, this.haul.y);
+    const to = toWorld(tile.x, tile.y);
+    const fine = this.world.inside(tile.x, tile.y);
+    const thick = Math.max(1, 0.8 / this.camera.zoom); // De lejos no se queda en un hilo.
+    g.lineCap = 'round';
+    for (const [color, width] of [['rgba(20,30,10,.5)', 8], [fine ? '#ffffff' : '#ff6a4d', 4]]) {
+      g.strokeStyle = color;
+      g.lineWidth = width * thick;
+      g.setLineDash([2, 15 * thick]);
+      g.lineDashOffset = -this.now * 46;
+      g.beginPath();
+      let lines = 0;
+      for (const unit of this.selection) {
+        if (!unit.unit || unit.sx === undefined || (lines += 1) > 12) continue;
+        g.moveTo(unit.sx, unit.sy);
+        g.lineTo(to.x, to.y);
+      }
+      g.stroke();
+      g.setLineDash([]);
+      g.beginPath();
+      g.ellipse(to.x, to.y, 34, 17, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.lineCap = 'butt';
+  }
+
   // `size` es el tamaño propio de los héroes gigantes: Cuyo, John y Pedro.
   sizeOf({ item, scale }) { return ((item.giant ??= Boolean(item.size) || GIANT.test(item.groups || '')) ? this.giants : 1) * (item.size || 1) * (scale || 1); }
 
@@ -593,7 +633,7 @@ export class Engine {
     const hurt = entity.hp < entity.maxHp;
     if (entity.dead || entity.side === 2 || !(hurt || (entity.unit && this.selection.has(entity)))) return;
     const width = entity.unit ? 44 : 84;
-    const top = entity.sy - (entity.unit ? bodyOf(entity)[1] + 10 : 60 + 40 * entity.height);
+    const top = entity.sy - (entity.unit ? this.bodyOf(entity)[1] + 10 : 60 + 40 * entity.height);
     this.pill(g, entity.sx - width / 2 - 2, top - 2, width + 4, 10, 'rgba(12,20,34,.72)');
     const ratio = Math.max(0, entity.shownHp / entity.maxHp);
     if (ratio > 0.02) this.pill(g, entity.sx - width / 2, top, Math.max(6, width * ratio), 6, entity.side === 1 ? '#ff5c4d' : ratio > 0.5 ? '#46d17b' : ratio > 0.25 ? '#ffc531' : '#ff5c4d');
@@ -715,12 +755,14 @@ export class Engine {
     let foeDistance = Infinity;
     for (const entity of this.visible) {
       if (!entity.unit || entity.dead) continue;
-      const [width, height] = bodyOf(entity);
+      const [width, height] = this.bodyOf(entity);
       const dx = point.x - entity.sx;
       const dy = point.y - (entity.sy + 5 - height / 2);
-      const distance = Math.hypot(dx, dy * 0.7);
-      if (Math.abs(dx) >= width / 2 + slack || Math.abs(dy) >= height / 2 + 5 + slack) continue;
-      if (entity.item.size && !this.touches(entity, point)) continue; // Entre las piernas de un gigante se puede pulsar lo de detrás.
+      // Entre gigantes gana el que está dibujado delante; los pequeños, el más cercano y siempre antes que un gigante.
+      const distance = height < GREAT ? Math.hypot(dx, dy * 0.7) : 1e6 - entity.sy;
+      // Vale cualquier parte dibujada: las alas y la cabeza de un dragón también. Entre las piernas de un gigante se pulsa lo de detrás.
+      const core = Math.abs(dx) < width / 2 + slack && Math.abs(dy) < height / 2 + 5 + slack;
+      if (!(core && (height < GREAT || !this.placement(entity))) && !this.touches(entity, point, touch ? slack : height < GREAT ? 0 : 12 / this.camera.zoom)) continue;
       if (distance < bestDistance) { best = entity; bestDistance = distance; }
       if (armed && entity.side === 1 && distance < foeDistance) { foe = entity; foeDistance = distance; }
     }
@@ -734,11 +776,14 @@ export class Engine {
       && tile.y <= entity.y && tile.y > entity.y - entity.height) || null;
   }
 
-  touches(entity, point) {
+  touches(entity, point, slack = 0) {
     const place = this.placement(entity);
-    if (!place) return true;
-    const px = (point.x - entity.sx) * place.mirror - place.x;
-    const py = point.y - entity.sy - place.y;
+    if (!place) return false;
+    // Con el dedo, y en los gigantes porque aletean, se miran también los alrededores.
+    return (slack ? AROUND : [[0, 0]]).some(([ax, ay]) => this.solidAt(place, (point.x + ax * slack - entity.sx) * place.mirror - place.x, point.y + ay * slack - entity.sy - place.y));
+  }
+
+  solidAt(place, px, py) {
     return px >= 0 && py >= 0 && px < place.w && py < place.h
       && place.image.opaque(place.frame[0] + px / place.w * place.frame[2], place.frame[1] + py / place.h * place.frame[3]);
   }

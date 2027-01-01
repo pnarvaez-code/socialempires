@@ -1,6 +1,6 @@
 // Arranque del cliente: crea el motor, conecta la barra de herramientas y entra.
 import { app, failed, go, veil } from './core/app.js';
-import { playMusic } from './core/audio.js';
+import { playMusic, soundState } from './core/audio.js';
 import { speak } from './core/i18n.js';
 import { calm, device, isDark, onChange, particlesOn, snowing } from './core/settings.js';
 import { memory, progress } from './engine/assets.js';
@@ -114,5 +114,5 @@ $('loading-retry').addEventListener('click', boot);
 
 // Punto de apoyo para las pruebas automáticas de navegador; no concede ventajas:
 // cada acción se valida en el servidor.
-window.socialEmpires = { app, engine: app.engine, eco, progress, memory, playMusic, advance };
+window.socialEmpires = { app, engine: app.engine, eco, progress, memory, playMusic, soundState, advance };
 boot();
