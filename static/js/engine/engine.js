@@ -759,10 +759,12 @@ export class Engine {
       const dx = point.x - entity.sx;
       const dy = point.y - (entity.sy + 5 - height / 2);
       // Entre gigantes gana el que está dibujado delante; los pequeños, el más cercano y siempre antes que un gigante.
-      const distance = height < GREAT ? Math.hypot(dx, dy * 0.7) : 1e6 - entity.sy;
+      let distance = height < GREAT ? Math.hypot(dx, dy * 0.7) : 1e6 - entity.sy;
       // Vale cualquier parte dibujada: las alas y la cabeza de un dragón también. Entre las piernas de un gigante se pulsa lo de detrás.
       const core = Math.abs(dx) < width / 2 + slack && Math.abs(dy) < height / 2 + 5 + slack;
       if (!(core && (height < GREAT || !this.placement(entity))) && !this.touches(entity, point, touch ? slack : height < GREAT ? 0 : 12 / this.camera.zoom)) continue;
+      // El margen de un gigante no le quita el clic al que está justo bajo el puntero.
+      if (height >= GREAT && !this.touches(entity, point)) distance += 1e6;
       if (distance < bestDistance) { best = entity; bestDistance = distance; }
       if (armed && entity.side === 1 && distance < foeDistance) { foe = entity; foeDistance = distance; }
     }

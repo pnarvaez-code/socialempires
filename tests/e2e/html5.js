@@ -1214,7 +1214,7 @@ const flows = {
       await page.mouse.down();
       await page.mouse.move(700, 430, { steps: 8 });
       await page.waitForTimeout(60);
-      if (await t.state(() => Boolean(window.socialEmpires.engine.haul))) break;
+      if (await t.state(() => Boolean(window.socialEmpires.engine.haul)) && await chosen() === '2193') break;
       await page.mouse.up();
     }
     await t.shot('36-arrastrar');
