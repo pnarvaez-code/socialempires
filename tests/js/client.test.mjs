@@ -16,6 +16,8 @@ import { toTile, toWorld, World } from '../../static/js/engine/world.js';
 import { Battle, comrades, Simulation } from '../../static/js/game/combat.js';
 import { castSpell, spellLevel } from '../../static/js/game/spells.js';
 import * as eco from '../../static/js/game/economy.js';
+import { allot } from '../../static/js/engine/assets.js';
+import { drawPuppet, listOf } from '../../static/js/engine/puppet.js';
 
 const base = { life: 100, attack: 0, attack_range: 0, defense: 0, velocity: 20, groups: [], width: 1, height: 1, collect: 0, collect_type: 'g', activation: 0, unit_capacity: 0, race: 'h', category_id: 1 };
 const catalog = new Map([
@@ -346,5 +348,37 @@ describe('imágenes', () => {
     assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [2, 2]);
     const rows = inflateSync(bytes.subarray(41, 41 + bytes.readUInt32BE(33)));
     assert.deepEqual([...rows], [1, 10, 20, 30, 240, 241, 226, 1, 1, 2, 3, 199, 98, 47]);
+  });
+});
+
+describe('detalle de los personajes', () => {
+  const cost = (wishes, shares) => wishes.reduce((sum, { full }, index) => sum + full * shares[index] ** 2, 0);
+
+  it('reparte la memoria entre todos sin dejar a nadie fuera', () => {
+    const army = Array.from({ length: 30 }, (_, index) => ({ full: 2e6 + index * 1.5e5, share: 1 }));
+    const shares = allot(army, 24e6);
+    assert.equal(shares.length, 30);
+    assert.ok(shares.every(share => share >= 0.25) && cost(army, shares) <= 24e6);
+  });
+
+  it('con sitio de sobra da a cada uno lo que pide', () => {
+    assert.deepEqual(allot([{ full: 4e6, share: 1 }, { full: 4e6, share: 0.5 }], 24e6), [1, 0.5]);
+  });
+
+  it('aunque no quepan ni al mínimo, termina', () => {
+    assert.deepEqual(allot([{ full: 9e6, share: 1 }, { full: 9e6, share: 0.7 }], 1), [0.25, 0.25]);
+  });
+
+  it('la caída se queda en su último fotograma y usa su propia lámina', () => {
+    const meta = { fps: 10, states: [[0, 1]], own: 1, parts: [[1, 1, 4, 4, 0, 0, 4, 4], [1, 1, 2, 2, 0, 0, 2, 2]], starts: [0, 2], poses: 2, order: [0, 1], table: [0, 1, 256, 256, 4096, 4096, 0, 0, 0, 0, 4096, 4096, 0, 0, 0, 0] };
+    assert.equal(listOf(meta, 0, 9, null, true), 1);
+    assert.equal(listOf(meta, 0, 0.2), 0);
+    const drawn = [];
+    const g = { setTransform() {}, drawImage(image, ...values) { drawn.push([image, values[2]]); } };
+    const base = { a: 1, d: 1, e: 0, f: 0 };
+    drawPuppet(g, 'cuerpo', meta, 0, base, 0, 0, 1, 1, 1, 0.5);
+    assert.deepEqual(drawn, [['cuerpo', 2]], 'sin la lámina de la caída solo sale el cuerpo');
+    drawPuppet(g, 'cuerpo', { ...meta, strip: 'caida' }, 0, base, 0, 0, 1, 1, 1, 0.5);
+    assert.deepEqual(drawn.slice(1), [['cuerpo', 2], ['caida', 2]]);
   });
 });

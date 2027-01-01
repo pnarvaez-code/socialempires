@@ -25,7 +25,7 @@ Primera versión HTML5 completa, que este rediseño sustituye:
 | `main.js` de 1036 líneas con todo dentro | Escenas, motor, reglas, red e interfaz separados |
 | Las reglas tocaban el DOM y no se podían probar solas | `engine/world.js`, `engine/camera.js` y `game/` se prueban en Node |
 | `getImageData` en cada movimiento del ratón: lento en Safari y Firefox | Máscara de clics calculada una vez por atlas y consultada una vez por fotograma |
-| La caché contaba atlas, no memoria: hasta 880 MB en un iPhone | Presupuesto en píxeles: unos 180 MB en móvil y 400 MB en escritorio |
+| La caché contaba atlas, no memoria: hasta 880 MB en un iPhone | Presupuesto en píxeles: unos 300 MB como mucho en móvil y 760 MB en escritorio |
 | La tienda no recordaba al juego | Ventana «Construir» con el marco, la carpa y las pestañas originales, fichas por páginas y buscador |
 | Sin aliados, tema, tutorial, partículas ni transiciones | Incluidos |
 | Probado solo en Chromium | Chrome, Edge, Firefox, WebKit y Safari en cada push |
@@ -184,6 +184,8 @@ El servidor solo admite la dirección de `PAGES_ORIGIN` (por defecto `https://pn
 `assets/html5/hd` contiene una segunda versión, más nítida, de los personajes pequeños (reposo y marcha). El cliente la carga después de la normal, solo si el zoom la aprovecha y dentro de un límite de memoria (240 MB en escritorio, 56 MB en pantallas táctiles). La genera `tools/build_html5_hd.py`.
 
 `assets/html5/puppets` guarda los personajes grandes (dragones, dioses, monstruos) y los edificios como **marionetas**: las piezas sueltas del SWF original, hasta al doble de su tamaño, y las posiciones de cada una en cada fotograma. El navegador las compone al dibujar, como hacía Flash, así que un dragón de 900 píxeles se ve nítido con un solo archivo de unos cientos de KB. Las genera `tools/build_html5_puppets.py` y las dibuja `static/js/engine/puppet.js`. Las máscaras de Flash se aplican al convertir (`Movie.clipped`), así que las piezas ya salen recortadas.
+
+Si en pantalla hay más personajes distintos de los que caben en memoria, `assets.js` (`allot`) reduce poco a poco los que más ocupan en vez de dejar a algunos con el atlas pequeño estirado. Las piezas que solo salen al caer van en una lámina pequeña dentro del `.bin`. Cuando un dibujo no cabe entero a buen tamaño, antes que el cuerpo ceden los efectos fugaces (fuego, brillos). La prueba `ejercito` de `tests/e2e/html5.js` pone cuarenta gigantes distintos en un móvil y falla si alguno sale pixelado.
 
 `assets/html5/thumbs` son las miniaturas de la tienda a 240 × 240 (las originales miden 90 × 90): los edificios se componen desde su marioneta y los retratos se amplían con Real-ESRGAN. Las genera `tools/build_html5_thumbs.py`.
 

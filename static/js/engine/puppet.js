@@ -9,26 +9,31 @@ export const supported = typeof DecompressionStream === 'function';
 export async function unpack(response) {
   const data = await new Response(response.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
   const length = new DataView(data).getUint32(0, true);
-  const { fps, detail, parts, states, lists, poses } = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, length)));
+  const { fps, detail, parts, states, lists, poses, own = parts.length, strip = 0 } = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, length)));
   let at = 4 + length;
   const starts = new Uint32Array(data, at, lists + 1);
   at += starts.byteLength;
   const table = new Int16Array(data, at, poses * 8);
-  return { fps, detail, parts, states, starts, table, poses, order: new Uint16Array(data, at + table.byteLength) };
+  at += table.byteLength;
+  const order = new Uint16Array(data, at, starts[lists]);
+  // Al final va una lámina pequeña con las piezas que solo salen al caer: se abre cuando hace falta.
+  const fall = strip ? new Blob([new Uint8Array(data, at + order.byteLength, strip)], { type: 'image/webp' }) : null;
+  return { fps, detail, parts, states, starts, table, poses, order, own, fall };
 }
 
 // Lista de poses que toca dibujar, o -1 si la marioneta no trae ese movimiento.
-export function listOf(meta, state, seconds, tick = null) {
+export function listOf(meta, state, seconds, tick = null, once = false) {
   const frames = meta.states[state];
   if (!frames) return -1;
-  return frames[(tick ?? Math.max(0, Math.floor(seconds * meta.fps))) % frames.length];
+  const index = tick ?? Math.max(0, Math.floor(seconds * meta.fps));
+  return frames[once ? Math.min(index, frames.length - 1) : index % frames.length];
 }
 
 export const pieces = (meta, list) => meta.starts[list + 1] - meta.starts[list];
 
 // `base` es la transformación ya aplicada al lienzo; sx, sy y x, y colocan la figura sobre ella.
 export function drawPuppet(g, image, meta, list, base, x, y, sx, sy, fade = 1, share = 1) {
-  const { parts, starts, table, poses, order } = meta;
+  const { parts, starts, table, poses, order, own, strip } = meta;
   const zoomX = base.a * sx;
   const zoomY = base.d * sy;
   const left = base.a * x + base.e;
@@ -37,11 +42,14 @@ export function drawPuppet(g, image, meta, list, base, x, y, sx, sy, fade = 1, s
   for (let index = starts[list]; index < starts[list + 1]; index += 1) {
     const pose = order[index];
     const alpha = table[pose + poses];
+    const extra = table[pose] >= own;
+    if (extra && !strip) continue;
     const [u, v, w, h, px, py, pw, ph] = parts[table[pose]];
     if (alpha !== shown) { g.globalAlpha = fade * alpha / FULL; shown = alpha; }
     g.setTransform(zoomX * table[pose + poses * 2] / TURN, zoomY * table[pose + poses * 3] / TURN, zoomX * table[pose + poses * 4] / TURN, zoomY * table[pose + poses * 5] / TURN,
       left + zoomX * table[pose + poses * 6] / STEP, top + zoomY * table[pose + poses * 7] / STEP);
-    g.drawImage(image, u * share, v * share, w * share, h * share, px, py, pw, ph);
+    if (extra) g.drawImage(strip, u, v, w, h, px, py, pw, ph);
+    else g.drawImage(image, u * share, v * share, w * share, h * share, px, py, pw, ph);
   }
   g.globalAlpha = 1;
   g.setTransform(base);
@@ -56,7 +64,7 @@ let stored = 0;
 let stage = null;
 export const canBake = typeof OffscreenCanvas === 'function' && Boolean(OffscreenCanvas.prototype.transferToImageBitmap);
 
-export const calmList = (meta, state, seconds, tick) => listOf(meta, state, 0, Math.floor((tick ?? Math.max(0, seconds * meta.fps)) / SKIP) * SKIP);
+export const calmList = (meta, state, seconds, tick, once) => listOf(meta, state, 0, Math.floor((tick ?? Math.max(0, seconds * meta.fps)) / SKIP) * SKIP, once);
 
 function boundsOf({ parts, starts, table, poses, order }, list) {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -73,14 +81,16 @@ function boundsOf({ parts, starts, table, poses, order }, list) {
 }
 
 // Pose ya montada, o null si no está y `make` es falso. `need` es la escala en pantalla.
-export function baked(entry, list, need, make) {
-  const scale = 2 ** (Math.ceil(Math.log2(need) * 2) / 2);
+export function baked(entry, list, need, make, crowd = 1) {
+  // Con mucha gente en pantalla cada pose se guarda más pequeña: así caben las de todos.
+  const [x, y, w, h] = (entry.meta.bounds ??= [])[list] ??= boundsOf(entry.meta, list);
+  if (!(w > 0 && h > 0)) return null;
+  const fits = Math.sqrt(BAKED_BUDGET / (1.6 * Math.max(8, crowd)) / (w * h));
+  const scale = 2 ** (fits < need ? Math.floor(Math.log2(fits) * 2) / 2 : Math.ceil(Math.log2(need) * 2) / 2);
   const key = `${entry.url} ${list} ${scale}`;
   let shot = store.get(key);
   if (shot) { store.delete(key); store.set(key, shot); return shot; }
   if (!make) return null;
-  const [x, y, w, h] = boundsOf(entry.meta, list);
-  if (!(w > 0 && h > 0)) return null;
   const width = Math.min(2048, Math.ceil(w * scale));
   const height = Math.min(2048, Math.ceil(h * scale));
   stage ??= new OffscreenCanvas(1, 1);

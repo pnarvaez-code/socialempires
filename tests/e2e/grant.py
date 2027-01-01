@@ -1,4 +1,4 @@
-"""Prepara la partida de una cuenta de prueba: recursos y las dos máquinas, o los edificios legendarios. Solo base local."""
+"""Prepara la partida de una cuenta de prueba: recursos y las dos máquinas, los edificios legendarios o un ejército. Solo base local."""
 import json
 import os
 import sqlite3
@@ -20,6 +20,10 @@ with sqlite3.connect(os.environ['LOCAL_DATABASE_PATH'], timeout=20) as conn:
         town['expansions'] = list(range(1, 26))
         save['privateState'].update(resurrectableUnits=[516, 516], deadHeroes={'534': 1}, potion=1, mana=60,
                                     collections={'1': [0, 1, 1, 1, 1, 1]}, stepNumber=9)
+    elif sys.argv[2:3] == ['ejercito']:
+        town['items'] = [row for row in town['items'] if row[0] == 26]
+        town['items'] += [[int(unit), 40 + 4 * (index % 8), 64 + 4 * (index // 8), 0, 0, 0, [], {}] for index, unit in enumerate(sys.argv[3].split(','))]
+        town.update(expansions=list(range(1, 26)), increasedPopulation=900)
     else:
         town['items'] += [[1463, 58, 58, 0, 0, 0, [], {}], [373, 49, 58, 0, 0, 0, [], {}]]
     conn.execute('UPDATE game_saves SET payload = ? WHERE user_id = ?', (json.dumps(save), user))

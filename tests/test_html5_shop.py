@@ -199,9 +199,28 @@ def test_puppets_match_their_header_and_are_offered_in_the_catalog():
         size = struct.unpack_from('<I', data)[0]
         head = json.loads(data[4:4 + size])
         starts = struct.unpack_from(f"<{head['lists'] + 1}I", data, 4 + size)
-        assert (4 + size) % 4 == 0 and len(data) == 4 + size + 4 * len(starts) + 16 * head['poses'] + 2 * starts[-1]
+        assert (4 + size) % 4 == 0 and len(data) == 4 + size + 4 * len(starts) + 16 * head['poses'] + 2 * starts[-1] + head['strip']
+        assert head['own'] <= len(head['parts']) and bool(head['strip']) == (head['own'] < len(head['parts']))
         assert max(max(state) for state in head['states'] if state) < head['lists']
     assert len(offered) > 900
+
+
+def test_falling_characters_are_as_sharp_as_standing_ones():
+    """Al caer, los personajes pasaban al atlas pequeño y se veían pixelados un instante."""
+    import json
+    import os
+    import struct
+    import zlib
+    import html5_api
+    for item in html5_api.catalog_items():
+        if item['type'] != 'u' or not item.get('puppet'):
+            continue
+        with open(os.path.join(html5_api.SPRITES, item['img'] + '.json')) as source:
+            states = len(json.load(source)['states'])
+        with open(os.path.join(html5_api.PUPPETS, item['img'] + '.bin'), 'rb') as source:
+            data = zlib.decompress(source.read())
+        head = json.loads(data[4:4 + struct.unpack_from('<I', data)[0]])
+        assert len(head['states']) == min(states, 20), item['img']
 
 
 # ------------------------------------------------------- personajes y dibujos

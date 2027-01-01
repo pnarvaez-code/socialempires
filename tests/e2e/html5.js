@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Prueba de extremo a extremo en navegadores reales, con ratón y toques reales.
 //   node tests/e2e/html5.js [URL] [--shots carpeta] [--browser chromium|chrome|msedge|firefox|webkit]
-//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,pages,memoria,movil,fluidez] [--fps 55] [--serial]
-// «tienda», «maquinas» y «legendarios» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
+//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,pages,memoria,movil,ejercito,fluidez] [--fps 55] [--serial]
+// «tienda», «maquinas», «legendarios» y «ejercito» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
 // Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
 const playwright = require('playwright');
 const { execFileSync } = require('child_process');
@@ -949,6 +949,43 @@ const flows = {
     check(after.sprites === before.sprites && after.megabytes < 420, `ni atlas de imagen (${after.sprites}, ${after.megabytes} MB)`);
     if (cdp) check(after.listeners <= before.listeners + 40, `ni manejadores (${before.listeners} → ${after.listeners})`);
     if (after.heap) check(after.heap < before.heap * 1.25 + 3e6, `ni memoria (${Math.round(before.heap / 1e6)} → ${Math.round(after.heap / 1e6)} MB)`);
+    await t.context.close();
+  },
+
+  // En un móvil, cuarenta dragones gigantes distintos a la vez: ninguno se queda con el dibujo pequeño estirado.
+  async ejercito(browser) {
+    const t = await Tester.open(browser, 'ejército', { viewport: { width: 412, height: 790 }, hasTouch: true, deviceScaleFactor: 2.625, ...(browserName === 'firefox' ? {} : { isMobile: true }) });
+    const { page } = t;
+    await t.register();
+    const ids = await t.state(async () => {
+      const items = (await (await fetch('/api/html5/catalog')).json()).filter(item => item.type === 'u' && item.in_store && item.puppet && item.id > 2000);
+      return Array.from({ length: 40 }, (_, index) => items[Math.floor(index * items.length / 40)].id);
+    });
+    await page.goto('about:blank'); // Que la partida abierta no pise la preparada.
+    execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'ejercito', ids.join()]);
+    await page.goto(`${base}/play.html`);
+    await t.playing();
+    for (const zoom of [0.45, 0.8]) {
+      await t.state(value => { const { camera } = window.socialEmpires.engine; camera.zoomTo(value); camera.fly(54, 74); }, zoom);
+      const look = () => t.state(async () => {
+        const { engine } = window.socialEmpires;
+        const coarse = new Set();
+        const seen = new Set();
+        engine.puppetOf = function (entity, now) {
+          const puppet = Object.getPrototypeOf(this).puppetOf.call(this, entity, now);
+          if (entity.unit && entity.item.puppet) { seen.add(entity.id); if (!puppet) coarse.add(entity.id); }
+          return puppet;
+        };
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        delete engine.puppetOf;
+        return { seen: seen.size, coarse: [...coarse], ...window.socialEmpires.memory() };
+      });
+      let now;
+      for (let turn = 0; turn < 12; turn += 1) { now = await look(); if (now.seen > 12 && !now.coarse.length) break; }
+      check(now.seen > 12 && !now.coarse.length, `a zoom ${zoom}, ${now.seen} gigantes distintos nítidos en un móvil${now.coarse.length ? `; pixelados: ${now.coarse}` : ''}`);
+      check(now.megabytes < 340, `sin pasarse de memoria (${now.megabytes} MB)`);
+      await t.shot(`20-ejercito-${zoom}`);
+    }
     await t.context.close();
   },
 

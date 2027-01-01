@@ -1083,3 +1083,13 @@ def test_admin_can_create_an_account(monkeypatch):
     assert response.status_code == 302
     with database.connection() as conn:
         assert database.execute(conn, 'SELECT is_admin FROM accounts WHERE username=%s', ('nuevo',)).fetchone()[0] == 0
+
+
+def test_free_darts_command_is_accepted():
+    from constants import Constant
+    c = app.test_client()
+    register(c)
+    form = command_form(user_id(c))
+    packet = dict(ts=0, first_number=0, accessToken='local', tries=0, publishActions=[], commands=[dict(cmd=Constant.CMD_DARTS_NEW_FREE, args=[])])
+    form['data'] = '0'*64 + ';' + json.dumps(packet)
+    assert c.post(GAME_PREFIX+'command.php', data=form, headers={'Origin': 'http://localhost'}).status_code == 200

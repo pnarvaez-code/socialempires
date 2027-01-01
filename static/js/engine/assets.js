@@ -7,12 +7,30 @@ export const ANIM = { IDLE: 0, WALK: 1, ATTACK: 2, DIE: 3, HARVEST: 4, REPAIR: 5
 const MEGA = 1048576;
 // Píxeles descomprimidos (4 bytes cada uno). Safari en iPhone cierra la pestaña si se abusa.
 const BUDGET = (globalThis.matchMedia?.('(pointer: coarse)').matches ? 45 : 100) * MEGA;
-// Aparte, la versión en alta definición de los personajes que se ven de cerca.
-const DETAIL_BUDGET = (globalThis.matchMedia?.('(pointer: coarse)').matches ? 24 : 90) * MEGA;
+// Aparte, la versión en alta definición de los personajes que se ven de cerca. Se reparte entre todos los que
+// están en pantalla: con muchos dragones cada uno va más pequeño, pero ninguno se queda con el atlas diminuto.
+const DETAIL_BUDGET = (!globalThis.matchMedia?.('(pointer: coarse)').matches ? 90 : navigator.deviceMemory >= 6 ? 36 : 24) * MEGA;
+const SHARES = [0.25, 0.35, 0.5, 0.7, 1];
+
+// Reparte `budget` píxeles: cada atlas pide una reducción y se van bajando los que más ocupan hasta que caben.
+export function allot(wishes, budget) {
+  const steps = wishes.map(({ share }) => SHARES.indexOf(share));
+  const cost = index => wishes[index].full * SHARES[steps[index]] ** 2;
+  let total = steps.reduce((sum, _, index) => sum + cost(index), 0);
+  while (total > budget) {
+    let largest = -1;
+    for (let index = 0; index < steps.length; index += 1) if (steps[index] > 0 && (largest < 0 || cost(index) > cost(largest))) largest = index;
+    if (largest < 0) break;
+    total -= cost(largest);
+    steps[largest] -= 1;
+    total += cost(largest);
+  }
+  return steps.map(step => SHARES[step]);
+}
 const MASK = 4; // La máscara de clics guarda un punto de cada 4x4.
 const pause = time => new Promise(resolve => setTimeout(resolve, time));
 
-async function shrink(image, share) {
+async function shrink(image, share, keep = false) {
   if (share === 1) return image;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(image.width * share);
@@ -20,7 +38,7 @@ async function shrink(image, share) {
   const g = canvas.getContext('2d');
   g.imageSmoothingQuality = 'high';
   g.drawImage(image, 0, 0, canvas.width, canvas.height);
-  image.close();
+  if (!keep) image.close();
   const small = await createImageBitmap(canvas);
   canvas.width = 0;
   return small;
@@ -32,6 +50,7 @@ class Sprite {
     this.ready = false;
     this.failed = false;
     this.used = 0;
+    this.strip = 0; // Píxeles de las piezas de la caída, si están abiertas.
     this.minis = {}; // Copias a la mitad y a la cuarta parte para ver el mapa de lejos.
   }
 
@@ -47,7 +66,9 @@ class Sprite {
             .then(blob => { this.blob = blob; return createImageBitmap(blob); }),
         ]);
         this.meta = meta;
-        this.share = this.puppet ? this.shareFor(this.need) : 1;
+        this.full = image.width * image.height;
+        this.share = this.detail ? this.shareFor(this.need) : 1;
+        while (this.share > SHARES[0] && detailed - DETAIL_GUESS + this.full * this.share ** 2 > DETAIL_BUDGET) this.share = SHARES[SHARES.indexOf(this.share) - 1];
         this.image = await shrink(image, this.share);
         this.scale = meta.scale || 1;
         this.pixels = this.image.width * this.image.height;
@@ -62,20 +83,33 @@ class Sprite {
     return this;
   }
 
-  // Las marionetas se guardan en memoria al tamaño que pide el zoom: entera, a la mitad o a la cuarta parte.
-  shareFor(need) { return [0.25, 0.5].find(share => this.meta.detail * share >= need) || 1; }
+  // El detalle se guarda en memoria al tamaño que pide el zoom.
+  shareFor(need) { return SHARES.find(share => (this.meta.detail || this.meta.scale || 1) * share >= need) || 1; }
+
+  // Piezas que solo salen al caer. Ocupan poco y se abren la primera vez que ese personaje cae.
+  async openFall() {
+    const { fall } = this.meta;
+    if (!fall || this.falling) return;
+    this.falling = true;
+    try {
+      const image = await createImageBitmap(fall);
+      if (sprites.get(this.url) !== this) { image.close(); return; }
+      this.meta.strip = image;
+      this.strip = image.width * image.height;
+      detailed += this.strip;
+    } catch { /* Cae sin esas piezas. */ }
+  }
 
   async resize(share) {
     if (this.resizing) return;
     this.resizing = true;
     try {
-      const image = await shrink(await createImageBitmap(this.blob), share);
+      const image = share < this.share ? await shrink(this.image, share / this.share, true) : await shrink(await createImageBitmap(this.blob), share);
       const old = this.image;
       Object.assign(this, { image, share });
       const pixels = image.width * image.height;
-      if (sprites.get(this.url) === this) detailed += pixels - this.pixels; else image.close();
+      if (sprites.get(this.url) === this) { detailed += pixels - this.pixels; old.close(); } else image.close();
       this.pixels = pixels;
-      old.close();
     } catch { /* Sin memoria para el cambio: sigue valiendo la que hay. */ }
     this.resizing = false;
   }
@@ -83,7 +117,7 @@ class Sprite {
   // Imagen que toca a esta distancia y su reducción respecto al atlas. De lejos se dibuja con una copia
   // pequeña: no parpadea en ningún navegador y permite soltar la grande si falta memoria.
   view(need) {
-    if (this.detail) return [this.image, 1];
+    if (this.detail) return [this.image, this.share];
     const share = need <= 0.25 ? 0.25 : need <= 0.5 ? 0.5 : 1;
     if (share === 1) {
       this.near = clock;
@@ -122,12 +156,12 @@ class Sprite {
     used -= pixels;
   }
 
-  close() { for (const image of [this.image, ...Object.values(this.minis)]) image?.close(); }
+  close() { for (const image of [this.image, this.meta?.strip, ...Object.values(this.minis)]) image?.close(); }
 
   // ¿Hay dibujo en ese punto del atlas? La máscara se calcula una vez, no en cada clic.
   opaque(x, y) {
     if (!this.mask) {
-      const [image, share] = this.image ? [this.image, 1] : this.view(0.5);
+      const [image, share] = this.image ? [this.image, this.share] : this.view(0.5);
       const width = Math.ceil(image.width / share / MASK);
       const height = Math.ceil(image.height / share / MASK);
       const canvas = document.createElement('canvas');
@@ -149,20 +183,23 @@ const sprites = new Map();
 let used = 0;
 let detailed = 0;
 // Lo que se reserva por cada atlas de detalle hasta conocer su tamaño.
-const DETAIL_GUESS = 2 * MEGA;
+const DETAIL_GUESS = 0.3 * MEGA;
 let clock = 0;
 let making = 0;
 let sweep = 0;
 let loading = 0;
+let opening = 0;
 const waiting = [];
 const extras = [];
 
 function pump() {
   // Pocas descargas a la vez: lo que se ve en pantalla llega antes.
-  while (loading < 8 && (waiting.length || extras.length)) {
+  // Los de detalle ocupan mucho al abrirse: de esos, solo unos cuantos.
+  while (loading < 8 && (waiting.length || (extras.length && opening < 4))) {
     const sprite = waiting.shift() || extras.shift();
     loading += 1;
-    sprite.promise = sprite.load().finally(() => { loading -= 1; sprite.resolve(sprite); pump(); });
+    opening += sprite.detail ? 1 : 0;
+    sprite.promise = sprite.load().finally(() => { loading -= 1; opening -= sprite.detail ? 1 : 0; sprite.resolve(sprite); pump(); });
   }
 }
 
@@ -184,7 +221,7 @@ export function detail(url, puppet = false, need = 1) {
   if (puppet && !supported) return null;
   let entry = sprites.get(url);
   if (!entry) {
-    if (detailed + DETAIL_GUESS > DETAIL_BUDGET) return null;
+    if (detailed > DETAIL_BUDGET * 1.3) return null;
     entry = new Sprite(url);
     entry.detail = true;
     entry.puppet = puppet;
@@ -196,30 +233,54 @@ export function detail(url, puppet = false, need = 1) {
     pump();
   }
   entry.used = clock;
-  if (!entry.ready) return null;
-  if (puppet) {
-    const share = entry.shareFor(need);
-    // Al alejarse solo se encoge si hace falta sitio; al acercarse, en cuanto se nota.
-    if (share > entry.share ? detailed + entry.pixels * 3 <= DETAIL_BUDGET : share < entry.share && detailed + DETAIL_GUESS > DETAIL_BUDGET) entry.resize(share);
+  entry.need = need;
+  return entry.ready ? entry : null;
+}
+
+// Ajusta el detalle de lo que se está viendo a la memoria que hay.
+function balance(now) {
+  const all = [...sprites.values()].filter(entry => entry.detail && entry.ready);
+  const seen = all.filter(entry => now - entry.used < 1.5);
+  const goals = allot(seen.map(entry => ({ full: entry.full, share: entry.shareFor(entry.need) })), DETAIL_BUDGET * 0.95);
+  let busy = all.filter(entry => entry.resizing).length;
+  // Lo que ya no se ve deja sitio a lo que sí.
+  const wanted = seen.reduce((sum, entry, index) => sum + Math.max(entry.pixels, entry.full * goals[index] ** 2), 0);
+  const idle = all.filter(entry => now - entry.used > 6 || (now - entry.used > 1.5 && detailed > DETAIL_BUDGET)).sort((a, b) => a.used - b.used);
+  for (const entry of idle) {
+    if (detailed <= DETAIL_BUDGET * 0.7 && detailed - entry.pixels + wanted <= DETAIL_BUDGET) break;
+    if (entry.resizing) continue;
+    detailed -= entry.pixels + entry.strip;
+    entry.close();
+    sprites.delete(entry.url);
   }
-  return entry;
+  // Al alejarse solo se encoge si hace falta sitio; al acercarse, en cuanto se nota.
+  const tight = detailed > DETAIL_BUDGET * 0.85;
+  seen.forEach((entry, index) => {
+    const goal = goals[index];
+    if (busy >= 3 || entry.resizing || goal === entry.share) return;
+    if (goal < entry.share ? tight : detailed + entry.full * goal ** 2 - entry.pixels <= DETAIL_BUDGET) { busy += 1; entry.resize(goal); }
+  });
 }
 
 // Al pasarse del presupuesto suelta los atlas que llevan más tiempo sin dibujarse.
 export function tick(now) {
   clock = now;
-  const full = detailed + DETAIL_GUESS > DETAIL_BUDGET;
-  if ((used <= BUDGET && !full) || now - sweep < 1) return;
+  if (now - sweep < 0.5) return;
   sweep = now;
-  if (used > BUDGET) for (const entry of sprites.values()) if (entry.ready && !entry.detail && used > BUDGET * 0.85) entry.slim();
-  const old = [...sprites.values()].filter(entry => entry.ready && now - entry.used > 6).sort((a, b) => a.used - b.used);
+  balance(now);
+  if (used <= BUDGET) return;
+  for (const entry of sprites.values()) if (entry.ready && !entry.detail && used > BUDGET * 0.85) entry.slim();
+  const old = [...sprites.values()].filter(entry => entry.ready && !entry.detail && now - entry.used > 6).sort((a, b) => a.used - b.used);
   for (const entry of old) {
-    if (entry.detail ? detailed <= DETAIL_BUDGET * 0.7 : used <= BUDGET * 0.85) continue;
-    if (entry.detail) detailed -= entry.pixels; else used -= entry.pixels;
+    if (used <= BUDGET * 0.85) break;
+    used -= entry.pixels;
     entry.close();
     sprites.delete(entry.url);
   }
 }
+
+// Abrir dibujos da tirones que no dicen nada de lo que aguanta el equipo.
+export const settling = () => opening > 0 || making > 0 || [...sprites.values()].some(entry => entry.resizing);
 
 export const memory = () => ({ sprites: sprites.size, megabytes: Math.round((used + detailed) * 4 / MEGA) });
 

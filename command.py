@@ -1,6 +1,7 @@
 import builtins
 import json
 import os
+import random
 from flask import g
 
 from sessions import session, save_session, enforce_test_cash, public_neighbors

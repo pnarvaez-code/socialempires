@@ -1,6 +1,6 @@
 // Motor: bucle, dibujo en Canvas 2D y selección. No sabe de reglas ni de red.
 import { tr } from '../core/i18n.js';
-import { ANIM, art, detail, frameOf, picture, sprite, tick, unitState } from './assets.js';
+import { ANIM, art, detail, frameOf, picture, settling, sprite, tick, unitState } from './assets.js';
 import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { Particles } from './particles.js';
@@ -15,7 +15,8 @@ const ICE = 2;
 // Dragones adultos, dioses y titanes: su tamaño en pantalla se puede elegir.
 const GIANT = /\b(dragon|god|colossus)\b/;
 export const GIANT_SIZE = { small: 0.7, original: 1, large: 1.35 };
-const PIECES = 2600; // Piezas de marionetas por fotograma; el resto se dibuja con su atlas.
+const PIECES = 2600; // Piezas de marionetas por fotograma; el resto, con poses guardadas.
+const BAKE_TIME = 4; // Milisegundos por fotograma para montar poses: en equipos justos se mueven algo menos, pero el juego va fluido.
 const BAKES = 4; // Poses que se montan como mucho en cada fotograma.
 // Puntos del lienzo por punto de pantalla. Ultra dibuja al doble aunque la pantalla no lo pida y el navegador lo reduce.
 const COARSE = Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches);
@@ -92,6 +93,11 @@ export class Engine {
     this.extra = remembered() === 'si'; // ¿La automática está en Ultra?
     this.trial = 0; // Segundos fluidos antes de probar Ultra; después, segundos de prueba.
     this.slow = 0;
+    this.calm = 0; // Segundos fluidos desde que se bajó la resolución.
+    this.retries = 0;
+    this.wanted = 0; // Piezas que pedirían todas las marionetas a la vista.
+    this.crowded = false;
+    this.credit = 0; // Tiempo que queda para montar poses.
     this.glow = makeGlow();
     this.input = new Input(this);
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -184,7 +190,9 @@ export class Engine {
     if (elapsed < 400) {
       this.stats.fps += (1000 / Math.max(1, elapsed) - this.stats.fps) * 0.05;
       // En equipos lentos se baja la resolución antes que la fluidez.
-      this.slow = Math.max(0, this.slow + (elapsed > 21 ? Math.min(5, elapsed / 21) : -0.5));
+      const loading = elapsed > 21 && settling();
+      if (!loading) this.slow = Math.max(0, this.slow + (elapsed > 21 ? Math.min(5, elapsed / 21) : -0.5));
+      if (this.mode === 'auto') this.recover(elapsed);
       if (this.mode === 'auto') this.tryUltra(elapsed);
       if (this.mode === 'auto' && this.slow > 80) {
         this.slow = 0;
@@ -205,6 +213,18 @@ export class Engine {
     this.draw(seconds);
     tick(this.now);
     this.stats.frame += 1;
+  }
+
+  // Si bajó la resolución por un mal momento, la recupera tras un rato fluido. Cada intento espera más.
+  recover(elapsed) {
+    if (!this.fallen || this.retries > 3) return;
+    this.calm = elapsed > 21 ? Math.max(0, this.calm - 0.5) : this.calm + elapsed / 1000;
+    if (this.calm < 8 * 2 ** this.retries) return;
+    this.calm = 0;
+    this.slow = 0;
+    this.retries += 1;
+    this.fallen -= 1;
+    this.resize();
   }
 
   // En móvil no se prueba: gasta batería y la pantalla ya es muy densa.
@@ -256,7 +276,11 @@ export class Engine {
     this.cull();
 
     const { visible, selection } = this;
-    if (this.saving) {
+    // Si entre todos pasan del tope de piezas también se guardan poses, hasta que baje con holgura.
+    this.crowded = this.wanted > PIECES * (this.crowded ? 0.7 : 1);
+    this.wanted = 0;
+    this.credit = Math.min(BAKE_TIME * 2, this.credit + BAKE_TIME);
+    if (this.saving || this.crowded) {
       // Les toca montar pose a las que más tiempo llevan con la misma.
       const ages = visible.filter(entity => entity.item.puppet).map(entity => entity.shotAt || 0).sort((a, b) => a - b);
       const turns = seconds < 0.025 ? BAKES : seconds < 0.045 ? 2 : 1;
@@ -398,7 +422,7 @@ export class Engine {
       const state = unitState(image, entity.anim, entity.direction);
       picked = frameOf(image, state, this.elapsed(entity, now), entity.anim !== ANIM.DIE);
       // De cerca se usa el atlas en alta definición, si trae esa animación.
-      const fine = item.hd && this.mode !== 'low' && this.camera.zoom * this.quality > image.scale ? detail(item.hd) : null;
+      const fine = item.hd && this.mode !== 'low' && this.camera.zoom * this.quality > image.scale ? detail(item.hd, false, this.camera.zoom * this.quality * this.sizeOf(entity)) : null;
       if (fine && state < fine.meta.states.length) {
         const better = frameOf(fine, state, this.elapsed(entity, now));
         if (better.frame) { picked = better; image = fine; }
@@ -424,11 +448,15 @@ export class Engine {
     const need = this.camera.zoom * this.quality * (entity.unit ? this.sizeOf(entity) : 1);
     const puppet = detail(item.puppet, true, need);
     if (!puppet) return null;
-    const pick = this.saving ? calmList : listOf;
+    const thrifty = this.saving || (this.crowded && canBake);
+    const pick = thrifty ? calmList : listOf;
     let list;
     let box;
+    let falling = false;
     if (entity.unit) {
-      list = pick(puppet.meta, unitState(image, entity.anim, entity.direction), this.elapsed(entity, now));
+      falling = entity.anim === ANIM.DIE;
+      if (falling) puppet.openFall();
+      list = pick(puppet.meta, unitState(image, entity.anim, entity.direction), this.elapsed(entity, now), null, falling);
     } else {
       const state = Math.min(entity.row[3] || 0, image.meta.states.length - 1);
       const still = staticFrame(image, state, entity, this.landOf(this.world));
@@ -436,15 +464,23 @@ export class Engine {
       box = image.meta.states[state].b;
     }
     if (list < 0) return null;
-    if (this.saving && pieces(puppet.meta, list) > 1) {
-      const shot = baked(puppet, list, need, (entity.shotAt || 0) <= this.due);
+    const amount = pieces(puppet.meta, list);
+    this.wanted += amount;
+    if (thrifty && amount > 1) {
+      // Una pose de la caída no se guarda hasta tener todas sus piezas.
+      const whole = !falling || !puppet.meta.fall || puppet.meta.strip;
+      const make = whole && this.credit > 0 && (entity.shotAt || 0) <= this.due;
+      const began = make ? performance.now() : 0;
+      const shot = baked(puppet, list, need, make, this.visible.length);
+      if (make) this.credit -= performance.now() - began;
       if (shot) entity.shotAt = now;
       entity.shot = shot || (entity.shotOf === puppet && entity.shot?.image.width ? entity.shot : null);
       entity.shotOf = puppet;
-      return entity.shot ? { puppet, box, shot: entity.shot } : null;
+      if (entity.shot) return { puppet, box, shot: entity.shot };
     }
-    this.pieces += pieces(puppet.meta, list);
-    return this.pieces > PIECES ? null : { puppet, list, box };
+    // Mientras no haya pose guardada se monta al momento: el atlas pequeño se vería pixelado.
+    this.pieces += amount;
+    return this.pieces > PIECES * (canBake ? 1 : 2) ? null : { puppet, list, box };
   }
 
   drawEntity(g, entity, now) {
