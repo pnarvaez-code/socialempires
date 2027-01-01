@@ -58,7 +58,7 @@ app.tool = name => {
   if (dialogOpen() || !scene?.map || document.body.dataset.view !== 'game') return;
   closeHangers();
   if (name !== 'remove') home.removing(false);
-  if (name === 'home') { scene.home(); return; }
+  if (name === 'home') { (scene.hall || scene.home).call(scene); return; }
   if (name === 'box') {
     app.boxTool(!engine.boxTool);
     if (engine.boxTool) toast('Arrastra sobre el mapa para elegir tropas.');

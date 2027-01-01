@@ -242,13 +242,45 @@ def test_riders_are_trained_and_ride_dragons(player):
 def test_soul_mixer_turns_two_units_into_a_better_one(player):
     prepare(player, 1529, units=[509, 512])
     before = len(rows(player, 509)), len(rows(player, 512))
-    answer = ok(player.do('mix', a=509, b=512, boost=2))
-    born = answer['result']['unit']
-    assert born not in (509, 512) and legends.soul(born) >= 10 and rows(player, born)
-    assert answer['resources']['cash'] == 985
+    cash = ok(player.do('mix_souls', a=509, b=512))['resources']['cash']
+    first = player.save()['legends']['mix']
+    assert first['pair'] == [509, 512] and first['level'] == 0 and legends.soul(first['unit']) >= 10
+    # «Potenciar» cobra 5, 10, 20, 35, 35… y cada vez sale otra unidad más fuerte.
+    seen = [509, 512, first['unit']]
+    for level, price in enumerate((5, 10, 20, 35, 35), 1):
+        cash -= price
+        assert ok(player.do('mix_boost'))['resources']['cash'] == cash
+        now = player.save()['legends']['mix']
+        assert now['level'] == level and now['unit'] not in seen and legends.soul(now['unit']) > legends.soul(seen[-1])
+        seen.append(now['unit'])
+    assert (len(rows(player, 509)), len(rows(player, 512))) == before
+    # Lo que se enseña es lo que sale.
+    assert player.do('mix', unit=first['unit']).status_code in REFUSED
+    answer = ok(player.do('mix', unit=seen[-1]))
+    assert answer['result']['unit'] == seen[-1] and rows(player, seen[-1]) and answer['resources']['cash'] == cash
     assert (len(rows(player, 509)), len(rows(player, 512))) == (before[0] - 1, before[1] - 1)
-    assert player.do('mix', a=500, b=509).status_code in REFUSED
-    assert player.do('mix', a=2003, b=2003).status_code in REFUSED
+    assert player.save()['legends']['mix'] is None
+    assert player.do('mix').status_code in REFUSED and player.do('mix_boost').status_code in REFUSED
+
+
+def test_soul_mixer_checks_the_souls_and_the_cash(player):
+    prepare(player, 1529, units=[509, 512, 2003])
+    assert player.do('mix_souls', a=500, b=509).status_code in REFUSED
+    assert player.do('mix_souls', a=2003, b=2003).status_code in REFUSED
+    ok(player.do('mix_souls', a=509, b=512))
+    ok(player.do('mix_boost'))
+    # Cambiar las almas pierde las potenciaciones.
+    ok(player.do('mix_souls', a=512, b=2003))
+    assert player.save()['legends']['mix']['level'] == 0
+    player.edit(lambda save, town: save['playerInfo'].update(cash=4))
+    before = player.save()['legends']['mix']
+    assert player.do('mix_boost').status_code in REFUSED and player.save()['legends']['mix'] == before
+    # Sin nada mejor que ofrecer no se cobra.
+    player.edit(lambda save, town: (save['playerInfo'].update(cash=100), save['privateState']['soulMixer'].update(unit=legends.souls()[-1][1])))
+    assert player.do('mix_boost').status_code in REFUSED and player.save()['resources']['cash'] == 100
+    # Si falta una de las dos, la mezcla deja de valer.
+    player.edit(lambda save, town: town.update(items=[row for row in town['items'] if row[0] != 2003]))
+    assert player.save()['legends']['mix'] is None and player.do('mix').status_code in REFUSED
 
 
 def test_every_mix_gives_a_unit_that_can_be_drawn(client):  # noqa: F811

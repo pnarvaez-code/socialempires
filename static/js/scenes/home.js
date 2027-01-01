@@ -18,7 +18,7 @@ import { menuOf, NO_WORKERS } from '../ui/machines.js';
 import { refreshPanel, renderPanel } from '../ui/panel.js';
 import { Shop } from '../ui/shop.js';
 import { advance, hideTutorial, offerTutorial, placeTutorial } from '../ui/tutorial.js';
-import { anchorOf, chooseNear, chooseUnit, columnsOf, defaultZoom, effects, forgetTouch, keepOf, middle, mySelection, orderAttack, orderMove, ping, problem } from './common.js';
+import { aimAt, anchorOf, armed, chooseNear, chooseUnit, columnsOf, defaultZoom, effects, forgetTouch, keepOf, middle, mySelection, orderAttack, orderMove, ping, problem } from './common.js';
 
 // Errores que indican que el mapa local ya no coincide con el del servidor.
 const RESYNC = new Set(['not_found', 'occupied', 'offline', 'http_500']);
@@ -89,6 +89,12 @@ export const home = {
   },
 
   home() { const { x, y } = anchorOf(this.world); app.engine.camera.fly(x - 2, y - 1, Math.max(app.engine.camera.zoom, defaultZoom())); },
+  // El botón de inicio también elige el ayuntamiento, aunque esté rodeado de torres.
+  hall() {
+    this.home();
+    const keep = keepOf(this.world);
+    if (keep && !app.engine.ghost) { closeSheet(); app.engine.select([keep]); sound('tap'); advance('town'); }
+  },
   soldiers() { return this.world.entities.filter(entity => isSoldier(entity) && entity.side === 0 && !entity.dead); },
 
   // --------------------------------------------------------- servidor → mapa
@@ -323,6 +329,13 @@ export const home = {
   },
 
   // Pulsar un edificio con aldeanos elegidos los pone a trabajar; si está listo, se recoge.
+  // Quiénes de los elegidos pueden entrar en ese edificio.
+  guests(building, units) {
+    const { unit_capacity: capacity, collect: yields } = building.item;
+    if (!capacity || building.id === MIXER || building.id === RIDING) return [];
+    return yields > 0 && !NO_WORKERS.has(building.id) ? units.filter(isWorker) : units;
+  },
+
   useBuilding(building, units) {
     const workers = units.filter(isWorker);
     if (eco.isNode(building)) {
@@ -332,9 +345,9 @@ export const home = {
       return true;
     }
     if (eco.ready(building)) { this.collect(building); return true; }
-    const { unit_capacity: capacity, collect: yields } = building.item;
-    const guests = yields > 0 && !NO_WORKERS.has(building.id) ? workers : units;
-    if (!capacity || !guests.length || building.id === MIXER || building.id === RIDING) return false;
+    const { unit_capacity: capacity } = building.item;
+    const guests = this.guests(building, units);
+    if (!guests.length) return false;
     if (building.id === ALTAR) {
       const [unit] = guests;
       confirm(`Sacrificar: ${unit.item.name}`, 'La unidad desaparece para siempre y no pasa por el cementerio.', 'Sacrificar', () => { this.simulation.work(unit, building, 'enter'); ping(building); }, { danger: true });
@@ -526,14 +539,29 @@ const handlers = {
   },
 };
 
+// El ayuntamiento gana a lo que tenga delante, salvo que se vaya a recoger, a mandar tropas o a quitar edificios.
+const favorite = (entity, front) => entity.side === 0 && !home.erasing && eco.state.config.townHalls.includes(entity.id) && !eco.ready(front) && !eco.isNode(front) && !mySelection().length;
+
 const input = {
+  armed: () => !home.erasing && armed(),
+  favorite,
+  aim(hit) {
+    if (home.erasing || app.engine.ghost) return null;
+    const units = mySelection();
+    if (units.length && hit.side !== 1 && !hit.unit) {
+      const workers = units.filter(isWorker);
+      if (eco.isNode(hit)) return workers.length ? (eco.state.config.trees.includes(hit.id) ? 'axe' : 'pick') : null;
+      return hit.side === 0 && !eco.ready(hit) && home.guests(hit, units).length ? 'enter' : null;
+    }
+    return aimAt(hit);
+  },
   tap(tap) {
     const { engine, shop } = app;
     if (engine.ghost) {
       if (tap.button === 2) shop.cancel(); else shop.tap(tap.tile, tap.touch);
       return;
     }
-    const hit = engine.pick(tap.x, tap.y, tap.touch);
+    let hit = engine.pick(tap.x, tap.y, tap.touch);
     if (home.erasing) { if (tap.button === 2) home.removing(false); else if (hit) home.erase(hit); return; }
     const units = mySelection();
     forgetTouch();
@@ -543,6 +571,7 @@ const input = {
         chooseUnit(hit, tap);
         return;
       }
+      if (!hit.unit && !units.length) hit = engine.behind(tap.x, tap.y) || hit;
       if (hit.side === 0 && home.useBuilding(hit, units)) return;
       engine.select([hit]);
       sound('tap');
@@ -555,7 +584,9 @@ const input = {
   },
   double(at) {
     if (chooseNear(at)) return true;
-    const hit = app.engine.pick(at.x, at.y, at.touch);
+    const { engine } = app;
+    const [chosen] = engine.selection;
+    const hit = engine.pile(engine.toWorld(at.x, at.y)).includes(chosen) ? chosen : engine.pick(at.x, at.y, at.touch);
     const menu = hit && menuOf(hit);
     if (!menu) return false;
     menu[2]();

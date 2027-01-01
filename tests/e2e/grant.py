@@ -24,6 +24,14 @@ with sqlite3.connect(os.environ['LOCAL_DATABASE_PATH'], timeout=20) as conn:
         town['items'] = [row for row in town['items'] if row[0] == 26]
         town['items'] += [[int(unit), 40 + 4 * (index % 8), 64 + 4 * (index // 8), 0, 0, 0, [], {}] for index, unit in enumerate(sys.argv[3].split(','))]
         town.update(expansions=list(range(1, 26)), increasedPopulation=900)
+    elif sys.argv[2:] == ['fortaleza']:
+        # Ayuntamiento rodeado de torres altas y, lejos, un dragón propio y un trol.
+        keep = next(row for row in town['items'] if row[0] == 26)
+        keep[1:3] = [50, 50]
+        ring = [(x, y) for x in range(44, 54) for y in range(44, 54) if x in (44, 53) or y in (44, 53)]
+        town['items'] = [keep] + [[1361, x, y, 0, 0, 0, [], {}] for x, y in ring]
+        town['items'] += [[649, 70, 50, 0, 0, 0, [], {}], [529, 84, 74, 0, 0, 0, [], {}]]
+        town.update(expansions=list(range(1, 26)), increasedPopulation=100)
     else:
         town['items'] += [[1463, 58, 58, 0, 0, 0, [], {}], [373, 49, 58, 0, 0, 0, [], {}]]
     conn.execute('UPDATE game_saves SET payload = ? WHERE user_id = ?', (json.dumps(save), user))

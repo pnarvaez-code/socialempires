@@ -13,7 +13,7 @@ import { found } from '../ui/legends.js';
 import { art, closeDialog, closeSheet, confirm, h, icon, openDialog, openSheet, price, sheetOpen, thumb, toast } from '../ui/dom.js';
 import { drawMinimap, sceneBar, stat } from '../ui/hud.js';
 import { refreshPanel, renderPanel } from '../ui/panel.js';
-import { chooseNear, chooseUnit, defaultZoom, effects, forgetTouch, middle, mySelection, orderAttack, orderMove, problem } from './common.js';
+import { aimAt, armed, chooseNear, chooseUnit, defaultZoom, effects, forgetTouch, middle, mySelection, orderAttack, orderMove, problem } from './common.js';
 
 const MAX_SQUAD = 40;
 const home = params => go('home', { center: true, ...params }, { text: 'Volviendo a casa…' });
@@ -40,6 +40,8 @@ const scene = {
     };
     this.battle.onEnd = won => setTimeout(() => this.end(won), 1500);
     engine.bind({
+      armed,
+      aim: hit => (this.casting ? null : aimAt(hit)),
       tap: tap => this.tap(tap),
       double: chooseNear,
       box: units => { engine.select(units.filter(unit => unit.side === 0)); app.boxTool(false); },

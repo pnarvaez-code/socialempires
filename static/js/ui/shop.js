@@ -15,6 +15,8 @@ const TOWER = 21;
 const WALL = 22;
 const CASTLE = 23;
 const CIVILIZATION = 121;
+const WONDER = 51;
+const LANDMARKS = [1344, 1527]; // Social Wars y Ciudad Dragón: entre cientos de civilizaciones no había quien las encontrara.
 const DEFENSES = { 211: TOWER, 221: WALL, 231: CASTLE, 1711: TOWER };
 const KINDS = [['dragon', 'Dragones'], ['rider', 'Jinetes de dragón'], ['draggy', 'Dragoncitos'], ['god', 'Dioses y colosos'], ['ranged', 'A distancia'],
   ['melee', 'Cuerpo a cuerpo'], ['siege', 'Asedio'], ['other', 'Otros']];
@@ -35,6 +37,7 @@ function kindOf(item) {
 function place(item) {
   if (item.type === 'u') return ['characters', kindOf(item)];
   if (item.in_store === 2) return ['troll', 0];
+  if (LANDMARKS.includes(item.id)) return ['wonders', WONDER];
   if (TAB_OF[item.category_id] && item.category_id !== 2) return [TAB_OF[item.category_id], item.subcategory_id];
   const defense = DEFENSES[item.subcat_functional] || (item.category_id === 2 ? item.subcategory_id : 0);
   if (defense) return ['defense', defense];

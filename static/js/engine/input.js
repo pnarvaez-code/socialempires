@@ -19,7 +19,7 @@ export class Input {
     on('pointermove', event => this.move(event));
     on('pointerup', event => this.up(event));
     on('pointercancel', event => this.up(event));
-    on('pointerleave', () => { this.hoverAt = null; engine.hover = null; });
+    on('pointerleave', () => { this.hoverAt = null; engine.hover = null; canvas.dataset.aim = ''; });
     on('wheel', event => {
       event.preventDefault();
       const { x, y } = this.at(event);

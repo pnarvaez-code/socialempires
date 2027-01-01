@@ -40,7 +40,7 @@ OUTPUT = ROOT / 'assets' / 'html5' / 'sprites'
 MAX_LOOP = 40          # fotogramas por animación
 MAX_ATLAS = 4096
 # Dibujos con su propia herramienta (build_cuyo.py, build_john.py) y las estatuas ampliadas a 3x3: del SWF saldrían pequeñas.
-OWN_ART = {'cuyo', 'john_narvaez', 'estatuaCr7', 'estatuaMessi'}
+OWN_ART = {'cuyo', 'john_narvaez', 'pedro_narvaez', 'estatuaCr7', 'estatuaMessi'}
 BUDGET = 2_000_000     # píxeles por atlas: limita la descarga y la memoria de Chrome
 RARE_BUDGET = 500_000   # variantes que casi nunca se ven: pesan menos en el repositorio
 LAND_BUDGET = 9_000_000  # losetas de terreno de 2160x1080

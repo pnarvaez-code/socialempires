@@ -251,7 +251,11 @@ export class Engine {
     if (!at) return;
     if (this.ghost) { this.emit('ghost', this.tileAt(at.x, at.y)); return; }
     this.hover = this.pick(at.x, at.y);
-    if (!this.input.gesture) this.canvas.style.cursor = this.hover ? 'pointer' : '';
+    if (this.input.gesture) return;
+    // La espada, el hacha… las decide la escena y las pone la hoja de estilos.
+    const aim = (this.hover && this.emit('aim', this.hover)) || '';
+    if (this.canvas.dataset.aim !== aim) this.canvas.dataset.aim = aim;
+    this.canvas.style.cursor = this.hover && !aim ? 'pointer' : '';
   }
 
   // ----------------------------------------------------------------- dibujo
@@ -276,6 +280,7 @@ export class Engine {
     this.cull();
 
     const { visible, selection } = this;
+    this.unveil(seconds);
     // Si entre todos pasan del tope de piezas también se guardan poses, hasta que baje con holgura.
     this.crowded = this.wanted > PIECES * (this.crowded ? 0.7 : 1);
     this.wanted = 0;
@@ -484,6 +489,7 @@ export class Engine {
   }
 
   drawEntity(g, entity, now) {
+    const opacity = Math.max(0, entity.fade ?? 1) * (entity.veil ?? 1);
     const drawn = this.puppetOf(entity, now);
     if (drawn) {
       const { puppet, list, box, shot } = drawn;
@@ -493,7 +499,7 @@ export class Engine {
       const tall = size * grow;
       const x = entity.unit ? 0 : -Math.trunc(box[0] / 2);
       const y = entity.unit ? 0 : -box[1];
-      const fade = entity.fade === undefined ? 1 : Math.max(0, entity.fade);
+      const fade = opacity;
       if (shot) {
         g.globalAlpha = fade;
         g.setTransform(this.base.a * wide, 0, 0, this.base.d * tall, this.base.a * (entity.sx + x * wide) + this.base.e, this.base.d * (entity.sy + y * tall) + this.base.f);
@@ -512,7 +518,7 @@ export class Engine {
     const cut = [frame[0] * share, frame[1] * share, frame[2] * share, frame[3] * share];
     // Rebote al construir o al recibir una orden, desde la base del sprite.
     const grow = this.bounce(entity, now);
-    if (entity.fade !== undefined) g.globalAlpha = Math.max(0, entity.fade);
+    g.globalAlpha = opacity;
     if (place.mirror < 0 || grow !== 1) {
       g.save();
       g.translate(entity.sx, entity.sy);
@@ -522,7 +528,7 @@ export class Engine {
     } else {
       g.drawImage(source, ...cut, entity.sx + place.x, entity.sy + place.y, place.w, place.h);
     }
-    if (entity.fade !== undefined) g.globalAlpha = 1;
+    g.globalAlpha = 1;
   }
 
   // Tiempo de animación: al ir más deprisa también se mueven más deprisa las piernas y las alas.
@@ -696,17 +702,35 @@ export class Engine {
     const point = this.toWorld(sx, sy);
     const slack = touch ? 18 / this.camera.zoom : 4;
     // Primero las unidades: son pequeñas y quedan delante de los edificios.
+    // Con tropas elegidas mandan los enemigos: un dragón propio, que es enorme, no los tapa.
+    const armed = this.emit('armed');
     let best = null;
     let bestDistance = Infinity;
+    let foe = null;
+    let foeDistance = Infinity;
     for (const entity of this.visible) {
       if (!entity.unit || entity.dead) continue;
       const [width, height] = bodyOf(entity);
       const dx = point.x - entity.sx;
       const dy = point.y - (entity.sy + 5 - height / 2);
       const distance = Math.hypot(dx, dy * 0.7);
-      if (Math.abs(dx) < width / 2 + slack && Math.abs(dy) < height / 2 + 5 + slack && distance < bestDistance) { best = entity; bestDistance = distance; }
+      if (Math.abs(dx) >= width / 2 + slack || Math.abs(dy) >= height / 2 + 5 + slack) continue;
+      if (distance < bestDistance) { best = entity; bestDistance = distance; }
+      if (armed && entity.side === 1 && distance < foeDistance) { foe = entity; foeDistance = distance; }
     }
-    if (best) return best;
+    if (foe) return foe;
+    if (best && !(armed && this.selection.has(best))) return best;
+    const pile = this.pile(point);
+    if (best) return pile.find(entity => entity.side === 1) || best;
+    if (pile.length) return pile.find(entity => this.emit('favorite', entity, pile[0])) || pile[0];
+    const tile = toTile(point.x, point.y);
+    return this.visible.find(entity => !entity.unit && !entity.dead && tile.x <= entity.x && tile.x > entity.x - entity.width
+      && tile.y <= entity.y && tile.y > entity.y - entity.height) || null;
+  }
+
+  // Edificios que se tocan en ese punto, del de delante al del fondo.
+  pile(point) {
+    const found = [];
     for (let index = this.visible.length - 1; index >= 0; index -= 1) {
       const entity = this.visible[index];
       if (entity.unit || entity.dead) continue;
@@ -715,11 +739,49 @@ export class Engine {
       const px = point.x - entity.sx - place.x;
       const py = point.y - entity.sy - place.y;
       if (px < 0 || py < 0 || px >= place.w || py >= place.h) continue;
-      if (place.image.opaque(place.frame[0] + px * place.image.scale, place.frame[1] + py * place.image.scale)) return entity;
+      if (place.image.opaque(place.frame[0] + px * place.image.scale, place.frame[1] + py * place.image.scale)) found.push(entity);
     }
-    const tile = toTile(point.x, point.y);
-    return this.visible.find(entity => !entity.unit && !entity.dead && tile.x <= entity.x && tile.x > entity.x - entity.width
-      && tile.y <= entity.y && tile.y > entity.y - entity.height) || null;
+    return found;
+  }
+
+  // Otro toque en el mismo sitio pasa al edificio de detrás, y del último vuelve al de delante.
+  behind(sx, sy) {
+    const pile = this.pile(this.toWorld(sx, sy));
+    const [chosen] = this.selection;
+    const index = this.selection.size === 1 ? pile.indexOf(chosen) : -1;
+    return index >= 0 && pile.length > 1 ? pile[(index + 1) % pile.length] : null;
+  }
+
+  // Como en 2011, lo que tapa al edificio que se señala o se ha elegido se vuelve transparente.
+  unveil(seconds) {
+    const { hover, selection, visible } = this;
+    const { hoverAt } = this.input;
+    const [entity] = selection;
+    const covers = new Set();
+    if (hoverAt && hover && !hover.unit) {
+      const pile = this.pile(this.toWorld(hoverAt.x, hoverAt.y));
+      for (const other of pile.slice(0, Math.max(0, pile.indexOf(hover)))) covers.add(other);
+    }
+    const own = selection.size === 1 && !entity.unit && !entity.dead && visible.includes(entity) ? this.placement(entity) : null;
+    if (own) {
+      const left = entity.sx + own.x;
+      const top = entity.sy + own.y;
+      for (let index = visible.length - 1; index >= 0 && visible[index] !== entity; index -= 1) {
+        const other = visible[index];
+        if (other.unit || other.dead || Math.abs(other.sx - entity.sx) > 900 || other.sy - entity.sy > 900) continue;
+        const place = this.placement(other);
+        if (!place) continue;
+        const wide = Math.min(left + own.w, other.sx + place.x + place.w) - Math.max(left, other.sx + place.x);
+        const tall = Math.min(top + own.h, other.sy + place.y + place.h) - Math.max(top, other.sy + place.y);
+        if (wide > 0 && tall > 0 && wide * tall > own.w * own.h * 0.06) covers.add(other);
+      }
+    }
+    for (const other of visible) {
+      if (!covers.has(other) && other.veil === undefined) continue;
+      const goal = covers.has(other) ? 0.3 : 1;
+      other.veil = (other.veil ?? 1) + (goal - (other.veil ?? 1)) * Math.min(1, seconds * 9);
+      if (goal === 1 && other.veil > 0.98) other.veil = undefined;
+    }
   }
 
   unitsIn(x0, y0, x1, y1) {

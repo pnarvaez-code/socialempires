@@ -205,6 +205,17 @@ def patch_game_config():
             "achievement_desc": "John Narváez, el guerrero felino, salta desde el techo!",
         })
         __game_config["items"].append(john_unit)
+    # Pedro Narváez, el Ingeniero Imperial. Su ficha pone ataque 240, vida 2600 y velocidad 5,5.
+    if cuyo_tpl is not None and not any(str(it.get("id")) == "9502" for it in __game_config.get("items", [])):
+        pedro_unit = copy.deepcopy(cuyo_tpl)
+        pedro_unit.update({
+            "id": "9502", "name": "Pedro Narváez", "img_name": "pedro_narvaez", "type": "u", "category_id": "3",
+            "subcategory_id": "35", "subcat_functional": "79", "groups": "melee small fast", "attack_range": "1",
+            "attack_interval": "28", "velocity": "6", "attack": "240", "life": "2600", "cost": "5000", "cost_type": "g",
+            "in_store": "1", "new_item": "1", "min_level": "1", "store_level": "1", "store_groups": "Specials",
+            "achievement_desc": "Pedro Narváez, el Ingeniero Imperial, protege tu imperio con su Escudo de Código!",
+        })
+        __game_config["items"].append(pedro_unit)
 
     for item in __game_config.get("items", []):
         if str(item.get("subcat_functional")) == "125":

@@ -160,25 +160,60 @@ def find(town, args, prefix=''):
     raise Rejected('not_found', 'Ese elemento ya no está ahí. Se ha actualizado el mapa.')
 
 
+OPEN_AREA = 150   # Casillas libres seguidas para dar un sitio por abierto: un patio entre torres no llega.
+FAR = 40          # Hasta dónde se busca ese sitio.
+
+
 def free_tile_near(town, building):
-    """Primera casilla libre rodeando el edificio, empezando por el frente."""
+    """Casilla libre más cercana al edificio, empezando por el frente, desde la que se puede salir andando y que no
+    queda tapada por lo que haya delante. Si no hay ninguna así, vale salir; y si tampoco, cualquiera libre."""
     blocked = occupied(town)
     units = {(row[1], row[2]) for row in town['items'] if is_unit(row[0])}
-    limit = grid_columns(town) * BIG_TILE
+    columns = grid_columns(town)
+    limit = columns * BIG_TILE
+    owned = set(town['expansions'])
     width, height = size_of(building[0])
-    fallback = None
-    for ring in range(1, 12):
+    enclosed = {}
+
+    def free(cell):
+        return 0 <= cell[0] < limit and 0 <= cell[1] < limit and cell not in blocked
+
+    def is_open(cell):
+        if cell not in enclosed:
+            area, border = {cell}, [cell]
+            while border and len(area) < OPEN_AREA:
+                x, y = border.pop(0)
+                for near in ((x + 1, y), (x, y + 1), (x - 1, y), (x, y - 1)):
+                    if near not in area and free(near):
+                        area.add(near)
+                        border.append(near)
+            # Solo un hueco cerrado se recorre entero, así que sirve para todas sus casillas.
+            enclosed.update(dict.fromkeys([cell] if border else area, len(area) >= OPEN_AREA))
+        return enclosed[cell]
+
+    def in_sight(x, y):
+        """Nada delante en las cinco diagonales que tapa una torre alta."""
+        return all((x + step + side, y + step) not in blocked for step in range(1, 6) for side in (-1, 0, 1))
+
+    fallback, reachable = None, None
+    for ring in range(1, FAR):
         x0, x1 = building[1] - width + 1 - ring, building[1] + ring
         y0, y1 = building[2] - height + 1 - ring, building[2] + ring
         cells = [(x, y1) for x in range(x1, x0 - 1, -1)] + [(x1, y) for y in range(y1, y0 - 1, -1)]
         cells += [(x0, y) for y in range(y1, y0 - 1, -1)] + [(x, y0) for x in range(x1, x0 - 1, -1)]
         for cell in cells:
-            if not (0 <= cell[0] < limit and 0 <= cell[1] < limit) or cell in blocked:
+            if not free(cell):
                 continue
-            if cell not in units:
+            if cell in units:
+                fallback = fallback or cell
+                continue
+            if land_id(columns, *cell) not in owned or not is_open(cell):
+                fallback = fallback if fallback and fallback not in units else cell
+                continue
+            if in_sight(*cell):
                 return cell
-            fallback = fallback or cell
-    return fallback or (building[1], building[2])
+            reachable = reachable or cell
+    return reachable or fallback or (building[1], building[2])
 
 
 def population(town):

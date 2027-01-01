@@ -399,32 +399,80 @@ def souls():
                   and os.path.isfile(os.path.join(ASSETS_DIR, 'html5', 'sprites', item['img_name'] + '.json')))
 
 
-def cmd_mix(game, args):
+# Como en 2011: al poner las dos almas ya se sabe qué va a salir y se ve su silueta entre el humo. «Potenciar» la
+# cambia por otra más fuerte, tantas veces como se quiera pagar. El resultado lo elige y lo guarda el servidor.
+def brewing(game):
+    """La mezcla preparada, o None si no hay o si entretanto falta alguna de las dos unidades."""
+    mix = game.private.get('soulMixer')
+    if not isinstance(mix, dict) or len(mix.get('pair') or []) != 2 or not mix.get('unit'):
+        return None
+    army = troops(game)
+    return mix if all(army[unit] >= count for unit, count in Counter(mix['pair']).items()) else None
+
+
+def prepared(game):
+    mix = brewing(game)
+    if mix is None:
+        raise Rejected('not_found', 'Elige dos unidades para mezclar.')
+    return mix
+
+
+def mixer(game):
     home = building(game, SOUL_MIXER)
     if game.town['level'] < num(settings()['SOUL_MIXER_MIN_LEVEL']):
         raise Rejected('level', f'Necesitas el nivel {settings()["SOUL_MIXER_MIN_LEVEL"]}.')
+    return home
+
+
+def cmd_mix_souls(game, args):
+    """Pone dos almas en la máquina. Cambiarlas pierde las potenciaciones, como avisa el menú."""
+    mixer(game)
     pair = [integer(args, 'a'), integer(args, 'b')]
-    boosts = settings()['SOUL_MIXER_POWERUPS_LEVELS']
-    boost = integer(args, 'boost', 0, len(boosts)) if 'boost' in args else 0
-    if any(not is_unit(unit) or soul(unit) <= 0 or is_worker(unit) for unit in pair):
+    if any(not is_unit(unit) or is_enemy(unit) or soul(unit) <= 0 or is_worker(unit) for unit in pair):
         raise Rejected('not_allowed', 'Esa unidad no se puede mezclar.')
-    for level in boosts[:boost]:
-        game.pay('c', num(level['cash_cost']))
-    for unit in pair:
-        take(game, unit)
+    army = troops(game)
+    if any(army[unit] < count for unit, count in Counter(pair).items()):
+        raise Rejected('not_found', 'Ya no tienes esa unidad.')
     order = souls()
     top, low, high = order[-1][0], min(map(soul, pair)), max(map(soul, pair))
     power = max(10, math.ceil(low * 0.3 + high * 0.7)) + random.randint(0, 11)
     power += power == high
-    if boost:
-        power += num(boosts[boost - 1]['order_increment'])
     if power > 400:
         power = random.randint(400, top)
     options = [unit for _, unit in order if unit not in pair]
     result = next((unit for strength, unit in order if strength >= power and unit not in pair), options[-1])
-    welcome(game, result, home)
+    game.private['soulMixer'] = {'pair': pair, 'unit': result, 'level': 0, 'seen': [*pair, result]}
+
+
+def cmd_mix_boost(game, args):
+    """Cambia el resultado por otro más fuerte que no haya salido antes; si ya no queda ninguno, no se cobra."""
+    mixer(game)
+    mix = prepared(game)
+    boosts = settings()['SOUL_MIXER_POWERUPS_LEVELS']
+    boost = boosts[min(num(mix.get('level')), len(boosts) - 1)]
+    order = souls()
+    now = soul(mix['unit'])
+    better = [unit for strength, unit in order if strength > now and unit not in mix['seen']]
+    if not better:
+        raise Rejected('full', 'Ya es la unidad más poderosa que puede salir.')
+    game.pay('c', num(boost['cash_cost']))
+    # Por debajo de 400 cada nivel salta un número fijo de puestos; por encima decide la suerte.
+    result = random.choice(better) if now >= 400 else better[min(num(boost['order_increment']), len(better) - 1)]
+    mix.update(unit=result, level=num(mix.get('level')) + 1, seen=[*mix['seen'], result])
+
+
+def cmd_mix(game, args):
+    home = mixer(game)
+    mix = prepared(game)
+    # La pantalla manda lo que está enseñando: si otra pestaña lo cambió, no se gastan las unidades.
+    if 'unit' in args and integer(args, 'unit') != mix['unit']:
+        raise Rejected('not_available', 'La mezcla ha cambiado. Mírala otra vez antes de mezclar.')
+    for unit in mix['pair']:
+        take(game, unit)
+    welcome(game, mix['unit'], home)
+    del game.private['soulMixer']
     game.count('mix')
-    return {'unit': result}
+    return {'unit': mix['unit']}
 
 
 # --------------------------------------------------------------- colecciones
@@ -684,7 +732,9 @@ def payload(game):
     graves = Counter(num(unit) for unit in store(game, 'resurrectableUnits', list) if is_unit(unit))
     dead = {num(unit): num(amount) for unit, amount in store(game, 'deadHeroes', dict).items() if num(amount) > 0 and is_unit(unit)}
     collections = [pieces(game, number) for number in range(1, len(COLLECTIONS) + 1)]
+    mix = brewing(game)
     return {
+        'mix': mix and {'pair': mix['pair'], 'unit': mix['unit'], 'level': num(mix.get('level'))},
         'graves': sorted(graves.items()), 'graveyard': graveyard_capacity(game), 'potions': num(game.private.get('potion')),
         'deadHeroes': sorted(dead.items()), 'mana': num(game.private.get('mana')),
         'magics': {key: num(value) for key, value in store(game, 'magics', dict).items() if value is not None and num(key) in spells()},

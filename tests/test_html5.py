@@ -756,6 +756,25 @@ def test_pages_build(tmp_path, monkeypatch):
             assert (tmp_path / 'web' / Path(link).relative_to('/imperio')).is_file(), link
 
 
+def test_trained_units_come_out_in_the_open_and_in_sight():
+    def town(walls):
+        return {'items': [[26, 50, 50, 0, 0, 0, [], {}]] + [[1361, x, y, 0, 0, 0, [], {}] for x, y in walls], 'expansions': list(range(1, 26)), 'level': 9}
+    keep = [26, 50, 50]
+    width, height = rules.size_of(26)
+    near = rules.free_tile_near(town([]), keep)
+    assert max(near[0] - 50, near[1] - 50) == 1
+    # Un anillo cerrado de torres: dentro queda sitio, pero la unidad sale fuera y sin torres delante.
+    low, high = 50 - max(width, height) - 4, 55
+    wide, tall = rules.size_of(1361)
+    ring = [(x, y) for x in range(low, high + 1, wide) for y in range(low, high + 1, tall)
+            if x < low + wide or y < low + tall or x > high - wide or y > high - tall]
+    fort = town(ring)
+    walls = rules.occupied(fort)
+    x, y = rules.free_tile_near(fort, keep)
+    assert (x, y) not in walls and not (low <= x <= high and low <= y <= high)
+    assert all((x + step, y + step) not in walls for step in range(1, 6))
+
+
 def test_late_answers_do_not_reopen_a_closed_session(player, monkeypatch):
     first = player.http.get('/api/html5/purchases')
     assert first.status_code == 200 and 'Set-Cookie' not in first.headers
@@ -766,7 +785,7 @@ def test_late_answers_do_not_reopen_a_closed_session(player, monkeypatch):
     assert 'Set-Cookie' not in player.http.get('/api/html5/purchases').headers
 
 
-@pytest.mark.parametrize('number, name', [(9500, 'cuyo'), (9501, 'john_narvaez')])
+@pytest.mark.parametrize('number, name', [(9500, 'cuyo'), (9501, 'john_narvaez'), (9502, 'pedro_narvaez')])
 def test_own_heroes_have_every_animation_and_their_portrait(client, number, name):
     hero = next(item for item in client.get('/api/html5/catalog').json if item['id'] == number)
     assert hero['thumb'] == f'/assets/html5/thumbs/{name}.jpg' and client.get(hero['thumb']).status_code == 200
@@ -778,12 +797,13 @@ def test_own_heroes_have_every_animation_and_their_portrait(client, number, name
             assert len(set(frames['f'])) > 2, f'el estado {state} no se anima'
 
 
-def test_john_narvaez_is_sold_with_the_strength_of_his_card(player):
-    john = next(item for item in player.http.get('/api/html5/catalog').json if item['id'] == 9501)
-    assert (john['name'], john['attack'], john['life'], john['in_store']) == ('John Narváez', 195, 1650, 1)
+@pytest.mark.parametrize('number, card', [(9501, ('John Narváez', 195, 1650)), (9502, ('Pedro Narváez', 240, 2600))])
+def test_own_heroes_are_sold_with_the_strength_of_their_card(player, number, card):
+    hero = next(item for item in player.http.get('/api/html5/catalog').json if item['id'] == number)
+    assert (hero['name'], hero['attack'], hero['life'], hero['in_store']) == (*card, 1)
     player.edit(lambda save, town: town.update(coins=10000))
-    assert player.do('buy', id=9501, x=58, y=58).status_code == 200
-    assert any(row[0] == 9501 for row in player.save()['map']['items'])
+    assert player.do('buy', id=number, x=58, y=58).status_code == 200
+    assert any(row[0] == number for row in player.save()['map']['items'])
 
 
 def test_daily_bonus_follows_the_original_calendar(player):

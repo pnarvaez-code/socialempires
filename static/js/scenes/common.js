@@ -65,6 +65,10 @@ export function chooseNear(at) {
   return true;
 }
 
+// El enemigo que se señala con tropas elegidas enseña la espada, como en el original.
+export const armed = () => [...app.engine.selection].some(entity => entity.unit && entity.side === 0 && !entity.dead && canFight(entity));
+export const aimAt = hit => (hit.side === 1 && armed() ? 'attack' : null);
+
 // Órdenes a tropas comunes al imperio y a la batalla. Devuelve true si ya se atendió.
 export function orderAttack(hit, units, simulation) {
   if (hit?.side !== 1 || !units.some(canFight)) return false;

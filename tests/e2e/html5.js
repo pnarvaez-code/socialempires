@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Prueba de extremo a extremo en navegadores reales, con ratón y toques reales.
 //   node tests/e2e/html5.js [URL] [--shots carpeta] [--browser chromium|chrome|msedge|firefox|webkit]
-//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,pages,memoria,movil,ejercito,fluidez] [--fps 55] [--serial]
+//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,fortaleza,pages,memoria,movil,ejercito,fluidez] [--fps 55] [--serial]
 // «tienda», «maquinas», «legendarios» y «ejercito» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
 // Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
 const playwright = require('playwright');
@@ -737,9 +737,26 @@ const flows = {
     const units = await t.state(() => window.socialEmpires.engine.world.entities.filter(entity => entity.unit && entity.side === 0).length);
     await page.locator('[data-soul="509"]').click();
     await page.locator('[data-soul="512"]').click();
+    await page.locator('.figure.dark').waitFor();
+    const brewing = () => t.state(() => window.socialEmpires.eco.state.legends.mix?.unit);
+    const first = await brewing();
+    await page.waitForTimeout(1500);
+    check(await t.state(() => { const canvas = document.querySelector('.figure'); return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(Boolean); }), 'entre el humo aparece la silueta de lo que va a salir');
     await t.shot('33-mezclador');
+    const funds = (await t.resources()).cash;
+    await page.locator('#mix-boost').click();
+    await t.until(unit => window.socialEmpires.eco.state.legends.mix.unit !== unit, first);
+    check((await t.resources()).cash === funds - 5, 'Potenciar cuesta cash y cambia la silueta por otra unidad');
+    await page.waitForTimeout(700);
+    await t.shot('33-mezclador-potenciado');
+    const promised = await brewing();
     await page.locator('#mix').click();
     await page.locator('#confirm').click();
+    await page.locator('#mix-get').waitFor();
+    await page.waitForTimeout(2400);
+    await t.shot('33-mezclador-resultado');
+    await page.locator('#mix-get').click();
+    check(await t.state(unit => [...window.socialEmpires.engine.selection][0]?.id === unit, promised), 'Obtener lleva a la unidad que se enseñaba');
     await t.until(total => window.socialEmpires.engine.world.entities.filter(entity => entity.unit && entity.side === 0).length === total, units - 1);
     check(true, 'el mezclador convierte dos unidades en una');
     await enter(218);
@@ -953,6 +970,53 @@ const flows = {
   },
 
   // En un móvil, cuarenta dragones gigantes distintos a la vez: ninguno se queda con el dibujo pequeño estirado.
+  // El ayuntamiento rodeado de torres se elige, sus aldeanos salen a la vista y el enemigo enseña la espada.
+  async fortaleza(browser) {
+    const t = await Tester.open(browser, 'fortaleza');
+    const { page } = t;
+    await t.register();
+    await page.goto('about:blank');
+    execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'fortaleza']);
+    await page.goto(`${base}/play.html`);
+    await t.playing();
+    await t.until(() => window.socialEmpires.engine.visible.length > 30);
+    const chosen = () => t.state(() => [...window.socialEmpires.engine.selection].map(entity => entity.id));
+    const spot = await t.point({ id: 26 });
+    await page.mouse.click(spot.x, spot.y);
+    check((await chosen()).join() === '26', 'el ayuntamiento se elige aunque lo tapen las torres');
+    await t.until(() => window.socialEmpires.engine.visible.some(entity => entity.veil < 0.4));
+    await t.shot('21-ayuntamiento');
+    await page.waitForTimeout(600);
+    await page.mouse.click(spot.x, spot.y);
+    check((await chosen()).join() === '1361', 'otro toque en el mismo sitio elige la torre de delante');
+    await t.deselect();
+    await page.keyboard.press('h');
+    check((await chosen()).join() === '26', 'el botón de inicio elige el ayuntamiento');
+    await page.locator('[data-action="train"]').click();
+    await t.until(() => window.socialEmpires.engine.world.entities.some(entity => entity.id === 500));
+    check(await t.state(() => { const { entities } = window.socialEmpires.engine.world; const { x, y } = entities.find(entity => entity.id === 500);
+      return (x > 53 || y > 53 || x < 44 || y < 44) && !entities.some(tower => tower.id === 1361 && Math.abs(tower.x - tower.y - x + y) < 2 && tower.x + tower.y > x + y && tower.x + tower.y < x + y + 11); }), 'el aldeano sale fuera de la muralla de torres y a la vista');
+    await t.shot('21-aldeano');
+    await t.deselect();
+    // Dragón y trol juntos: sin elegir nada no hay espada; con el dragón elegido, la espada manda.
+    const aim = async () => { await page.waitForTimeout(150); return t.state(() => [document.getElementById('map').dataset.aim, getComputedStyle(document.getElementById('map')).cursor]); };
+    await t.state(() => { const { engine } = window.socialEmpires; const find = id => engine.world.entities.find(entity => entity.id === id);
+      const foe = find(529); foe.hp = 1e9; foe.maxHp = 1e9; Object.assign(find(649), { x: foe.x - 1, y: foe.y - 1, path: null }); engine.center(foe.x, foe.y); });
+    await page.waitForTimeout(200);
+    const foe = await t.point({ id: 529, enemy: true });
+    await page.mouse.move(foe.x, foe.y);
+    check(!(await aim())[0], 'sin tropas elegidas no sale la espada');
+    await t.state(() => { const { engine } = window.socialEmpires; engine.select([engine.world.entities.find(entity => entity.id === 649)]); });
+    const again = await t.point({ id: 529, enemy: true });
+    await page.mouse.move(again.x, again.y);
+    const [name, cursor] = await aim();
+    check(name === 'attack' && /attack/.test(cursor), `con el dragón elegido, sobre el enemigo sale la espada (${cursor.slice(0, 90)})`);
+    await page.mouse.click(again.x, again.y);
+    await t.until(() => { const { entities } = window.socialEmpires.engine.world; return entities.find(entity => entity.id === 649).target?.id === 529 || !entities.some(entity => entity.id === 529 && !entity.dead); });
+    check(true, 'y un clic lanza el ataque');
+    await t.context.close();
+  },
+
   async ejercito(browser) {
     const t = await Tester.open(browser, 'ejército', { viewport: { width: 412, height: 790 }, hasTouch: true, deviceScaleFactor: 2.625, ...(browserName === 'firefox' ? {} : { isMobile: true }) });
     const { page } = t;

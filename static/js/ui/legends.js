@@ -6,6 +6,7 @@ import * as eco from '../game/economy.js';
 import { spellLevel } from '../game/spells.js';
 import { asset } from '../net/site.js';
 import { art, closeDialog, dialogOpen, h, icon, openDialog, price, thumb, toast } from './dom.js';
+import { figure } from './figure.js';
 
 const rules = () => eco.state.config.legends;
 const mine = () => eco.state.legends;
@@ -226,35 +227,67 @@ export function dragonRiding() {
 
 // --------------------------------------------------------------- mezclador de almas
 
-const mix = { pair: [], boost: 0 };
+// Como en 2011: las dos almas entran en la máquina, entre el humo asoma la silueta de lo que va a salir y «Potenciar»
+// la cambia por otra más fuerte pagando cash. Lo que sale lo decide y lo recuerda el servidor.
+let pair = null;
+let shown = 0; // Última silueta enseñada: el humo solo estalla cuando cambia.
+const same = (one, two) => one?.length === two?.length && one.every((id, index) => id === two[index]);
+
+function stage(left, right, ...middle) {
+  return h('div', { class: 'altar', style: `background-image:url("${ui('mixer')}")` }, left, h('div', { class: 'vision' }, middle), right);
+}
+const smoke = kind => h('i', { class: `smoke ${kind}`, style: `background-image:url("${ui('smoke')}")` });
+
 export function soulMixer() {
   const { level, boosts } = rules().mixer;
   const units = army(unit => unit.soul > 0 && unit.subcat_functional !== 71);
+  const ready = mine().mix;
+  pair ||= ready ? [...ready.pair] : [];
   // Si entretanto se perdió alguna de las elegidas, sale de la mezcla.
-  mix.pair = mix.pair.filter((id, index) => owned(id) > mix.pair.slice(0, index).filter(other => other === id).length);
-  const cost = boosts.slice(0, mix.boost).reduce((sum, amount) => sum + amount, 0);
+  pair = pair.filter((id, index) => owned(id) > pair.slice(0, index).filter(other => other === id).length);
+  const brew = ready && same(ready.pair, pair) ? ready : null;
   const locked = eco.state.resources.level < level;
-  const slot = index => h('button', { class: 'slot', 'aria-label': mix.pair[index] ? `Quitar ${item(mix.pair[index]).name}` : 'Hueco libre', disabled: !mix.pair[index], onclick: () => { mix.pair.splice(index, 1); soulMixer(); } }, mix.pair[index] ? thumb(item(mix.pair[index])) : icon('plus'));
-  const run = () => ask('Mezclar almas', 'Las dos unidades desaparecen y nace otra distinta. Cuanto más fuertes sean, mejor será la nueva.', 'Mezclar', async () => {
-    const answer = await send('mix', { a: mix.pair[0], b: mix.pair[1], boost: mix.boost }, soulMixer);
-    if (!answer) return;
-    Object.assign(mix, { pair: [], boost: 0 });
-    if (!answer.result) return;
-    const born = item(answer.result.unit);
-    sound('level');
-    openDialog(item(1529).name, [h('div', { class: 'born' }, thumb(born), h('strong', {}, born.name), h('small', {}, `Ataque ${born.attack} · Vida ${number(born.life)}`)),
-      h('div', { class: 'actions' }, h('button', { class: 'btn quiet', onclick: soulMixer }, 'Mezclar otra vez'), h('button', { class: 'btn', onclick: closeDialog }, 'Aceptar'))]);
-  }, soulMixer);
+  const settle = () => (pair.length === 2 ? send('mix_souls', { a: pair[0], b: pair[1] }, soulMixer) : soulMixer());
+  const remove = index => {
+    const go = () => { pair.splice(index, 1); soulMixer(); };
+    if (brew?.level) ask(item(1529).name, 'Si cambias las unidades perderás las potenciaciones aplicadas. ¿Continuar?', 'Cambiar', go, soulMixer);
+    else go();
+  };
+  const slot = index => h('div', { class: 'soul' }, h('button', { class: 'slot', 'aria-label': pair[index] ? `Quitar ${item(pair[index]).name}` : 'Hueco libre', disabled: !pair[index], onclick: () => remove(index) },
+    pair[index] ? [thumb(item(pair[index])), icon('x')] : icon('plus')), h('b', {}, pair[index] ? item(pair[index]).name : 'Sin unidad'));
+  const fresh = brew && shown !== brew.unit;
+  shown = brew?.unit || 0;
+  const cost = boosts[Math.min(brew?.level || 0, boosts.length - 1)];
   titled(1529, [
-    banner('mixer', slot(0), slot(1)),
-    h('p', { class: 'hint' }, locked ? `Necesitas el nivel ${level}.` : 'Elige dos unidades: sus almas se unen y nace una distinta.'),
-    h('div', { class: 'actions' }, h('span', { class: 'stepper' }, h('button', { 'aria-label': 'Menos potencia', disabled: !mix.boost, onclick: () => { mix.boost -= 1; soulMixer(); } }, icon('minus')), h('b', {}, `Potencia extra ${mix.boost}`),
-      h('button', { 'aria-label': 'Más potencia', disabled: mix.boost >= boosts.length, onclick: () => { mix.boost += 1; soulMixer(); } }, icon('plus'))),
-    h('button', { class: 'btn', id: 'mix', disabled: locked || mix.pair.length < 2, onclick: () => { if (afford(['c', cost])) run(); } }, 'Mezclar', cost ? price('c', cost, eco.enough('c', cost)) : null)),
-    units.length ? h('div', { class: 'gallery units pick' }, units.map(([id, count]) => {
-      const left = count - mix.pair.filter(other => other === id).length;
-      return h('button', { class: 'tile-card unit', 'data-soul': id, disabled: locked || !left || mix.pair.length > 1, onclick: () => { mix.pair.push(id); soulMixer(); } }, thumb(item(id)), left > 1 ? h('b', { class: 'count' }, `× ${left}`) : null, h('strong', {}, item(id).name));
+    stage(slot(0), slot(1), brew ? figure(item(brew.unit), fresh ? 'dark fresh' : 'dark') : null, brew ? (fresh ? smoke('burst') : null) : pair.length ? smoke('waiting-soul') : null,
+      brew?.level ? h('b', { class: 'powered' }, `Potenciada × ${brew.level}`) : null),
+    h('p', { class: 'hint' }, locked ? `Necesitas el nivel ${level}.` : brew ? 'Esta es la silueta de lo que va a salir. Potencia la mezcla para cambiarla por una unidad más poderosa.'
+      : pair.length === 2 ? 'Vuelve a elegir las unidades para mezclar.' : 'Elige dos unidades para mezclar. Cuanto más fuertes sean, mejor será el resultado.'),
+    h('div', { class: 'actions' },
+      button('Potenciar', () => send('mix_boost', {}, soulMixer).then(answer => { if (answer) sound('level'); }), { cost: ['c', cost], id: 'mix-boost', disabled: locked || !brew }),
+      h('button', { class: 'btn', id: 'mix', disabled: locked || !brew, onclick: () => ask('Mezclar almas', 'Las dos unidades desaparecen y se fusionan en la nueva.', 'Mezclar', () => blend(brew), soulMixer) }, 'Mezclar')),
+    brew ? null : units.length ? h('div', { class: 'gallery units pick' }, units.map(([id, count]) => {
+      const left = count - pair.filter(other => other === id).length;
+      return h('button', { class: 'tile-card unit', 'data-soul': id, disabled: locked || !left || pair.length > 1, onclick: () => { pair.push(id); settle(); } }, thumb(item(id)), left > 1 ? h('b', { class: 'count' }, `× ${left}`) : null, h('strong', {}, item(id).name));
     })) : empty('No tienes unidades en el mapa.')]);
+}
+
+// La silueta toma color entre el humo y se presenta con su nombre; «Obtener» lleva hasta ella en el mapa.
+async function blend(brew) {
+  const before = new Set(app.home.world.entities);
+  const answer = await send('mix', { unit: brew.unit }, () => {});
+  if (!answer?.result) { soulMixer(); return; }
+  const souls = brew.pair.map(id => h('div', { class: 'soul spent' }, h('span', { class: 'slot' }, thumb(item(id)))));
+  const born = item(answer.result.unit);
+  const entity = app.home.world.entities.find(other => !before.has(other) && other.id === born.id);
+  pair = [];
+  shown = 0;
+  sound('level');
+  titled(1529, [
+    stage(souls[0], souls[1], figure(born, 'bright'), smoke('burst')),
+    h('div', { class: 'born' }, h('strong', {}, born.name), h('small', {}, `Ataque ${born.attack} · Vida ${number(born.life)}`)),
+    h('div', { class: 'actions' }, h('button', { class: 'btn quiet', onclick: soulMixer }, 'Mezclar otra vez'),
+      h('button', { class: 'btn', id: 'mix-get', onclick: () => { closeDialog(); if (entity && !entity.dead) { app.engine.select([entity]); app.engine.camera.fly(entity.x, entity.y); } } }, 'Obtener'))]);
 }
 
 // --------------------------------------------------------------- colecciones
