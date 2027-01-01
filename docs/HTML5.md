@@ -25,7 +25,7 @@ Primera versión HTML5 completa, que este rediseño sustituye:
 | `main.js` de 1036 líneas con todo dentro | Escenas, motor, reglas, red e interfaz separados |
 | Las reglas tocaban el DOM y no se podían probar solas | `engine/world.js`, `engine/camera.js` y `game/` se prueban en Node |
 | `getImageData` en cada movimiento del ratón: lento en Safari y Firefox | Máscara de clics calculada una vez por atlas y consultada una vez por fotograma |
-| La caché contaba atlas, no memoria: hasta 880 MB en un iPhone | Presupuesto en píxeles: unos 300 MB como mucho en móvil y 760 MB en escritorio |
+| La caché contaba atlas, no memoria: hasta 880 MB en un iPhone | Presupuesto en píxeles: tope de 370 MB en móvil (420 MB si tiene 6 GB o más), con las poses guardadas, y de 1 GB en escritorio |
 | La tienda no recordaba al juego | Ventana «Construir» con el marco, la carpa y las pestañas originales, fichas por páginas y buscador |
 | Sin aliados, tema, tutorial, partículas ni transiciones | Incluidos |
 | Probado solo en Chromium | Chrome, Edge, Firefox, WebKit y Safari en cada push |
