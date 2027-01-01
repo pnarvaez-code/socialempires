@@ -16,6 +16,7 @@ import { drawMinimap, resetHud, updateHud, updateObjective } from '../ui/hud.js'
 import { found } from '../ui/legends.js';
 import { menuOf, NO_WORKERS } from '../ui/machines.js';
 import { refreshPanel, renderPanel } from '../ui/panel.js';
+import { openMissions } from '../ui/missions.js';
 import { Shop } from '../ui/shop.js';
 import { advance, hideTutorial, offerTutorial, placeTutorial } from '../ui/tutorial.js';
 import { aimAt, anchorOf, armed, chooseNear, chooseUnit, columnsOf, defaultZoom, effects, forgetTouch, keepOf, middle, mySelection, orderAttack, orderMove, ping, problem } from './common.js';
@@ -107,7 +108,7 @@ export const home = {
     this.objective = data.objective;
     $('empire-name').textContent = data.name;
     updateHud();
-    updateObjective(data.objective, objective => this.act('objective', { id: objective.id }));
+    updateObjective(data.objective, objective => this.act('objective', { id: objective.id }), openMissions);
     if (sheetOpen() === 'shop') app.shop.refresh();
   },
 

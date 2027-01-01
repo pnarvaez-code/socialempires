@@ -382,3 +382,47 @@ describe('detalle de los personajes', () => {
     assert.deepEqual(drawn.slice(1), [['cuerpo', 2], ['caida', 2]]);
   });
 });
+
+describe('islas', () => {
+  const isle = extra => new Battle({ items: [], enemies: [], units: [[509, 1, 1], [509, 1, 2]], columns: 5, terrain: 1000, tiles: Array(25).fill(3), spawn: [40, 40], gold: 1, token: 't', power: {}, waves: [], ...extra }, catalog, World);
+  const advance = (battle, seconds) => { for (let time = 0; time < seconds && !battle.finished; time += 0.05) { battle.simulation.update(0.05, battle.simulation.now + 0.05); battle.update(0.05); } };
+  catalog.set(139, { ...base, id: 139, type: 'b', width: 3, height: 3, subcat_functional: 135, life: 50 });
+  catalog.set(1253, { ...base, id: 1253, type: 'b', width: 3, height: 3, race: 'n', life: 500 });
+
+  it('un imperio cae con su ayuntamiento, aunque queden soldados', () => {
+    const battle = isle({ goal: 'hall', items: [row(139, 44, 44), row(900, 90, 90)], enemies: [[139, 44, 44], [900, 90, 90]] });
+    let won = null;
+    battle.onEnd = result => { won = result; };
+    assert.equal(battle.left, 1);
+    battle.simulation.attack(battle.squad, battle.enemies[0]);
+    advance(battle, 60);
+    assert.equal(won, true);
+    assert.deepEqual(battle.result().kills, { 139: 1 });
+  });
+
+  it('el aliado pelea de tu lado y el jefe trae su propia vida y ataque', () => {
+    const battle = isle({ goal: 'all', items: [row(516, 60, 60), row(900, 90, 90)], enemies: [[900, 90, 90]], friends: [[516, 60, 60]], power: { 900: [7000, 33] } });
+    const friend = battle.world.entities.find(entity => entity.id === 516);
+    assert.deepEqual([friend.side, battle.squad.includes(friend)], [0, false]);
+    assert.deepEqual([battle.enemies[0].hp, battle.enemies[0].item.attack, catalog.get(900).attack], [7000, 33, 5]);
+  });
+
+  it('la supervivencia se gana al acabar con todas las oleadas y se pierde con la reliquia', () => {
+    const survival = { goal: 'relic', items: [row(1253, 50, 50)], waves: [[20, [[900, 45, 45], [900, 46, 46]]], [5, [[900, 45, 45]]]], spawn: [45, 48] };
+    const battle = isle(survival);
+    const seen = [];
+    let won = null;
+    battle.onWave = (wave, total) => seen.push([wave, total]);
+    battle.onEnd = result => { won = result; };
+    assert.equal(battle.left, 3);
+    advance(battle, 120);
+    assert.deepEqual([won, seen, battle.result().kills], [true, [[1, 2], [2, 2]], { 900: 3 }]);
+
+    const lost = isle({ ...survival, units: [[509, 1, 1]], spawn: [90, 90] });
+    lost.squad[0].item = { ...lost.squad[0].item, attack: 0 };
+    lost.onEnd = result => { won = result; };
+    lost.relic.hp = 20;
+    advance(lost, 120);
+    assert.deepEqual([won, lost.relic.dead], [false, true]);
+  });
+});

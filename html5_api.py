@@ -450,6 +450,15 @@ def skirmishes():
     return reply({'skirmishes': rules.list_skirmishes(rules.Game(player_session(account['user_id'])))})
 
 
+@html5_bp.get('/api/html5/objectives')
+def objectives():
+    account, problem = current_player()
+    if problem:
+        return problem
+    from sessions import session as player_session
+    return reply({'objectives': rules.objectives(rules.Game(player_session(account['user_id'])))})
+
+
 @html5_bp.post('/api/html5/skirmish/start')
 def skirmish_start():
     body = json_body()
@@ -460,7 +469,7 @@ def skirmish_start():
         target = village_of(body['village'])
         if target is None:
             return failure('not_found', 'Ese imperio no existe.', 404)
-    return run_command(None, None, lambda game: rules.start_skirmish(game, body.get('id'), body.get('units'), target))
+    return run_command(None, None, lambda game: rules.start_skirmish(game, body.get('id'), body.get('units'), target, body.get('stars', 1)))
 
 
 @html5_bp.post('/api/html5/skirmish-reward')

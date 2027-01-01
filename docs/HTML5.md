@@ -78,7 +78,7 @@ En un navegador, contra un servidor de pruebas (crea cuentas nuevas, no usar en 
 node tests/e2e/html5.js http://127.0.0.1:5050 --browser chrome --shots /tmp/capturas
 ```
 
-`--browser` admite `chromium`, `chrome`, `msedge`, `firefox` y `webkit`. `--only` elige recorridos: `partida`, `batalla`, `vecinos`, `aliados`, `ajustes`, `menu`, `maquinas`, `pages`, `memoria`, `movil` y `fluidez`. Falla con cualquier error de consola, respuesta 4xx/5xx o petición de Ruffle o SWF. El servidor admite 20 registros por IP cada 15 minutos: para repetir muchas veces, usa una base de datos nueva. `maquinas` necesita la misma `LOCAL_DATABASE_PATH` que el servidor y `pages`, que este tenga `PAGES_ORIGIN=http://localhost:5051`.
+`--browser` admite `chromium`, `chrome`, `msedge`, `firefox` y `webkit`. `--only` elige recorridos: `partida`, `batalla`, `vecinos`, `aliados`, `ajustes`, `menu`, `maquinas`, `legendarios`, `fortaleza`, `misiones`, `pages`, `memoria`, `movil`, `ejercito` y `fluidez`. Falla con cualquier error de consola, respuesta 4xx/5xx o petición de Ruffle o SWF. El servidor admite 20 registros por IP cada 15 minutos: para repetir muchas veces, usa una base de datos nueva. `tienda`, `maquinas`, `legendarios`, `fortaleza`, `misiones` y `ejercito` necesitan la misma `LOCAL_DATABASE_PATH` que el servidor y `pages`, que este tenga `PAGES_ORIGIN=http://localhost:5051`.
 
 `fluidez` mide los FPS moviendo el mapa y exige 55. En la batalla las tropas se refuerzan dentro del navegador, porque se prueba el flujo y no el equilibrio.
 
@@ -124,9 +124,18 @@ python tools/build_html5_ui.py --ffdec ruta/a/ffdec-cli.jar
 
 `html5_game.py` (`daily`) y `static/js/ui/daily.js`. Los premios salen de la configuración original (`DAILY_BONUS_CONFIG`): 250 de oro, un héroe, 1 de cash, un héroe y 3 de cash. El día cambia a las 00:00 UTC; si se salta uno, la serie empieza de nuevo. Comparte `bonusNextId` y `timestampLastBonus` con el cliente Flash.
 
+## Islas y misiones
+
+Los datos están en `html5_quests.py`; las reglas, en `html5_game.py` (`isle_items`, `start_skirmish`, `finish_skirmish`, `count_for`).
+
+- **Islas** (`ISLES`): las 35 que tienen mapa en `villages/quests`, con el terreno, las parcelas, el desembarco y el oro del cliente de 2011. Con cada victoria se abre una estrella más. Como en el original, dos y tres estrellas duplican y triplican las tropas (hasta `CROWD`; lo que falta se suma a la vida) y en los imperios suben vida y ataque un 10 y un 20 %. Repetir una dificultad ya ganada paga la cuarta parte.
+- **Cómo se ganan** (`goal`): `all`, derrotar a todos; `hall`, destruir el ayuntamiento; `relic`, proteger la reliquia de 33 oleadas. En las islas de trolls los prisioneros humanos pelean de tu lado.
+- **Simplificado:** los jefes (gólem, perforarrocas y dragones) están en la isla desde el principio, sin las gemas, braseros ni puertas que los despertaban. En la supervivencia los kamikazes del final no son infinitos: resistirlos es ganar.
+- **Encargos del rey** (`OBJECTIVES`): 181, casi todos con su número de misión original. El rey enseña el primero sin cobrar y «Objetivo n de 181» abre la lista, donde se cobran en cualquier orden. Los que dependían de otros jugadores (pedir ayuda a amigos, regalos) o de sucesos del mapa antiguo no están. Los de número 2000 en adelante son nuevos, para que cada isla tenga el suyo.
+
 ### Qué falta respecto a 2011
 
-El escudo y las medallas de JcJ y el botón «assist» de los aliados: dependían de servicios de Social Point que este servidor no tiene.
+Tres mapas de supervivencia (Cielo sitiado, Reino helado y Tierra perdida) y las islas del huevo: sus mapas no están entre los archivos conservados. El escudo y las medallas de JcJ y el botón «assist» de los aliados: dependían de servicios de Social Point que este servidor no tiene.
 
 ## Movimiento original
 
@@ -136,6 +145,8 @@ Datos tomados del programa original de 2011:
 - **Aldeanos:** 5 píxeles, 6 desde el tercer ayuntamiento, y 2 más con el gimnasio.
 - **Grupos:** forman un cuadro que crece desde la casilla pulsada. Lo que vuela va en línea recta.
 - **En reposo** miran a otro lado de vez en cuando, y reaccionan a un enemigo a 10 casillas.
+- **Cursores:** la espada, el hacha, el pico y la flecha de entrar del original salen al apuntar con tropas elegidas; un enemigo manda sobre las unidades propias que lo tapen.
+- **Ayuntamiento:** se elige aunque lo tapen torres, y lo que lo cubre se vuelve transparente. Otro toque en el mismo sitio elige el edificio de detrás. Los aldeanos salen al claro más cercano a la vista (`free_tile_near`).
 - **Doble clic (o doble toque):** elige hasta 20 unidades del mismo oficio a 10 casillas o menos. Con Mayús se suman a las ya elegidas.
 
 ## Edificios con menú
@@ -156,7 +167,7 @@ Reglas en `html5_legends.py`, ventanas en `static/js/ui/legends.js`. Los datos s
 | Templo del dragón supremo (1394) | Doce ofrendas, 48 horas entre una y otra; al final sale el Bahamut supremo |
 | Nidos de dragones (1233) y de monstruos (1255) | Diez cuidados por cría, uno cada 6 horas |
 | Academia de jinetes (1345) y doma (1346) | Forman jinetes y los unen a su dragón |
-| Mezclador de almas (1529) | Convierte dos unidades en otra |
+| Mezclador de almas (1529) | Convierte dos unidades en otra: una silueta entre humo anuncia el resultado y con cash se cambia por otra cada vez más fuerte (`mix_souls`, `mix_boost`, `mix`) |
 | Academia de magia (416) | Enseña hechizos, que se lanzan en las islas con maná |
 | Mina del tesoro (218) | Una pieza de colección al día |
 | Criadero (226) y establo (227) | Dos animales iguales crían otro; caballo y soldado forman un caballero |
@@ -208,6 +219,8 @@ Cuyo no sale de su SWF, que traía el suelo pegado a los pies: `tools/build_cuyo
 Su amigo John Narváez, el guerrero felino, se monta igual con `tools/build_john.py` y las doce poses de `tools/art/john_poses.webp`: respira y saluda, corre, ataca con el «salto del techo» y cae. Su fuerza y su vida son las de su ficha.
 
 Los edificios se colocan en serie: tras el primero el cursor sigue armado hasta pulsar «Terminar» (o Esc, o el botón derecho), y BUILD se abre en la página del último artículo comprado, señalado con una cinta.
+
+Social Wars (1344) y Dragon City (1527) están en Maravillas (`LANDMARKS` en `static/js/ui/shop.js`). Pedro Narváez (9502), como Cuyo y John, es un personaje propio: se genera con `tools/build_pedro.py`.
 
 En Personajes hay una sola ficha por dibujo (`copies()` en `html5_shop.py`): las misiones usaban copias del mismo personaje. Quien ya tenga una copia la conserva. Los distintos que se llamaban igual tienen nombre propio en `TWINS` (`html5_names.py`).
 

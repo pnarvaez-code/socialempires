@@ -403,7 +403,7 @@ def age_battle(player):
 
 def test_skirmish_reward_is_validated_and_paid_once(player):
     listing = player.http.get('/api/html5/skirmishes').json['skirmishes']
-    assert [entry['level'] for entry in listing] == [1, 3, 5, 8]
+    assert len(listing) == 35 and {entry['id'] for entry in listing if entry['level'] > 1} == {'100000046', '100000047'}
     squad, started = battle(player, id=listing[0]['id'])
     result = started.json['result']
     kills = {str(item): amount for item, amount in listing[0]['enemies']}
@@ -420,7 +420,8 @@ def test_skirmish_reward_is_validated_and_paid_once(player):
     assert player.post('/api/html5/skirmish-reward', body).json['error'] == 'not_found'
     assert len([row for row in player.save()['map']['items'] if row[0] in (512, 516)]) == 3
     assert battle(player, id=listing[0]['id'])[1].json['error'] == 'not_ready'
-    assert battle(player, id=listing[3]['id'])[1].json['error'] == 'level'
+    assert battle(player, id='100000046')[1].json['error'] == 'level'
+    assert battle(player, id='no-existe')[1].json['error'] == 'not_found'
 
 
 def test_retreat_pays_no_gold(player):
@@ -430,12 +431,108 @@ def test_retreat_pays_no_gold(player):
     assert not answer['result']['won'] and answer['result']['gold'] == 0
 
 
-def test_every_skirmish_has_reachable_enemies():
-    for mission, _, _, _, _, tiles in rules.SKIRMISHES:
-        items = rules.quest_items(mission)
-        x, y = rules.spawn_point(items, tiles, 5)
-        assert len(tiles) == 25 and tiles[rules.land_id(5, x, y) - 1] != rules.SEA_FRAME
-        assert rules.foes(items)
+def walkable(items, tiles, start):
+    """Casillas a las que se llega a pie desde el desembarco."""
+    land, seen, frontier = rules.reachable(items, tiles, 5), {start}, [start]
+    while frontier:
+        x, y = frontier.pop()
+        for cell in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if cell not in seen and land(cell):
+                seen.add(cell)
+                frontier.append(cell)
+    return seen
+
+
+def test_every_isle_can_be_won():
+    """En las 35 islas y con cualquier dificultad se puede llegar a cada enemigo y todos tienen dibujo."""
+    for isle in rules.quests.ISLES:
+        assert len(isle.tiles) == 25
+        for stars in range(1, len(isle.gold) + 1):
+            items, friends, power = rules.isle_items(isle, stars)
+            enemies = rules.foes(items, friends, power)
+            x, y = isle.spawn or rules.spawn_point(items, isle.tiles, 5)
+            assert isle.tiles[rules.land_id(5, x, y) - 1] != rules.SEA_FRAME, isle.name
+            land = walkable(items, isle.tiles, (x, y))
+            for row in enemies:
+                near = [(row[1] + dx, row[2] + dy) for dx in range(-3, 2) for dy in range(-3, 2)]
+                assert any(cell in land for cell in near), (isle.name, stars, row[:3])
+            places = {tuple(row[:3]) for row in enemies}
+            assert len(places) == len(enemies) <= rules.quests.CROWD and not places & {tuple(row[:3]) for row in friends}
+            assert bool(enemies) != (isle.goal == 'relic')
+            assert (isle.goal == 'hall') <= any(rules.is_hall(row[0]) for row in enemies)
+            troops = {row[0] for row in items} | {kind for _, kinds, _, _ in rules.quests.WAVES.get(isle.id, ()) for kind in kinds}
+            for item_id in troops:
+                assert os.path.isfile(f"assets/html5/sprites/{rules.get_item_from_id(item_id)['img_name']}.webp"), item_id
+
+
+def test_stars_open_one_by_one(player):
+    """Como en el original: ganar con una estrella abre la siguiente, que trae más tropas y más oro."""
+    assert battle(player, id='100000006', stars=2)[1].json['error'] == 'not_available'
+    for wrong in (0, 4, '1', True):
+        assert battle(player, id='100000006', stars=wrong)[1].json['error'] == 'invalid_argument'
+    first = battle(player, id='100000006')[1].json['result']
+    player.edit(lambda save, town: save['privateState']['html5'].update(skirmishes={'100000006': {'at': 1}}))
+    second = battle(player, id='100000006', stars=2)[1].json['result']
+    assert second['gold'] == 3000 and len(second['enemies']) == 2 * len(first['enemies'])
+    assert battle(player, id='100000006', stars=1)[1].json['result']['gold'] == 375
+    assert [row[0] for row in first['friends']] == [557]
+
+
+def test_destroying_the_hall_wins_an_empire(player):
+    started = battle(player, id='100000014')[1].json['result']
+    halls = [row for row in started['enemies'] if rules.is_hall(row[0])]
+    assert started['goal'] == 'hall' and len(halls) == 1 and len(started['enemies']) > 40
+    age_battle(player)
+    answer = player.post('/api/html5/skirmish-reward', {'token': started['token'], 'kills': {str(halls[0][0]): 1}, 'lost': []}).json
+    assert answer['result']['won'] and answer['result']['gold'] == 7000
+
+
+def test_survival_needs_every_wave(player):
+    started = battle(player, id='100000035')[1].json['result']
+    troops = [row[0] for _, group in started['waves'] for row in group]
+    assert started['goal'] == 'relic' and not started['enemies'] and len(started['waves']) == 33 and len(troops) == 205
+    age_battle(player)
+    kills = {str(unit): troops.count(unit) for unit in set(troops)}
+    kills[str(troops[0])] -= 1
+    answer = player.post('/api/html5/skirmish-reward', {'token': started['token'], 'kills': kills, 'lost': []}).json
+    assert not answer['result']['won'] and answer['result']['gold'] == 0
+
+
+def test_every_objective_can_be_measured(player):
+    """Ningún encargo del rey pide algo que no exista, no se venda o no se pueda contar."""
+    ids = [entry[0] for entry in rules.quests.OBJECTIVES]
+    assert len(ids) == len(set(ids)) == 181
+    source = ''.join(open(name, encoding='utf-8').read() for name in ('html5_game.py', 'html5_legends.py'))
+    saves = []
+    player.edit(lambda save, town: saves.append(json.loads(json.dumps(save))))
+    game = rules.Game(saves[0])
+    for _, title, hint, counter, goal in rules.quests.OBJECTIVES:
+        kind, _, wanted = counter.partition(':')
+        assert title and hint and goal > 0
+        if kind == 'has':
+            assert any(rules.shop.for_sale(rules.get_item_from_id(int(value))) or int(value) in rules.chain(26) for value in wanted.split(',')), title
+        elif kind == 'train' and wanted != 'worker':
+            schools = [item for item in get_game_config()['items'] if rules.num(item.get('trains')) == int(wanted) and rules.shop.for_sale(item)]
+            assert schools, title
+        elif kind == 'isle':
+            assert rules.isle_by_id(wanted) and goal <= 3
+        elif kind in ('trade', 'store', 'tame', 'daily', 'name', 'assault', 'raid', 'hatch', 'sacrifice', 'skirmish', 'kill'):
+            assert f"game.count('{kind}'" in source, kind
+        assert rules.count_for(game, counter) >= 0
+
+
+def test_objectives_can_be_claimed_in_any_order(player):
+    rows = player.http.get('/api/html5/objectives').json['objectives']
+    assert len(rows) == 181 and not any(row['done'] for row in rows)
+    assert player.do('objective', id=82).json['error'] == 'not_ready'
+    player.edit(lambda save, town: save['privateState'].setdefault('html5', {}).update(skirmishes={'100000006': {'at': 1, 'stars': 2}}))
+    coins = player.save()['resources']['coins']
+    answer = player.do('objective', id=82).json
+    assert answer['objective']['id'] == 2 and answer['resources']['coins'] > coins
+    assert player.do('objective', id=82).json['error'] == 'not_available'
+    assert player.do('objective', id=108).status_code == 200
+    rows = player.http.get('/api/html5/objectives').json['objectives']
+    assert {row['id'] for row in rows if row['done']} == {82, 108}
 
 
 def test_visit_and_attack_other_empires(player):

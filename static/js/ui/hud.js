@@ -49,7 +49,7 @@ export function updateHud() {
   $('xp-text').textContent = `${number(gained)}/${number(needed)}`;
 }
 
-export function updateObjective(objective, claim) {
+export function updateObjective(objective, claim, all) {
   const box = $('objective');
   box.hidden = !objective;
   $('goals').hidden = !objective;
@@ -58,7 +58,7 @@ export function updateObjective(objective, claim) {
   if (done) { box.classList.remove('closed'); $('goals-button').setAttribute('aria-expanded', 'true'); } // Un premio pendiente siempre se enseña.
   box.classList.toggle('done', done);
   box.replaceChildren(...[
-    h('div', { class: 'quest-top' }, h('small', {}, `Objetivo ${objective.step} de ${objective.total}`), objective.goal > 1 ? h('small', {}, `${objective.progress}/${objective.goal}`) : null),
+    h('div', { class: 'quest-top' }, h('button', { class: 'all-goals', id: 'all-goals', title: 'Ver todas las misiones', onclick: all }, `Objetivo ${objective.step} de ${objective.total} ▸`), objective.goal > 1 ? h('small', {}, `${objective.progress}/${objective.goal}`) : null),
     h('strong', {}, objective.title),
     objective.goal > 1 && !done ? h('div', { class: 'meter' }, h('i', { style: `transform:scaleX(${objective.progress / objective.goal})` })) : null,
     done ? h('button', { class: 'btn gold', id: 'claim', onclick: event => { event.currentTarget.disabled = true; claim(objective); } }, 'Cobrar', price('g', objective.reward))

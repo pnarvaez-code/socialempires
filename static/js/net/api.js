@@ -87,6 +87,7 @@ export const resetPassword = fields => request('/api/html5/reset', fields, { ret
 export const gameSave = () => serial(() => request('/api/game-save'));
 export const village = pid => request(`/api/html5/village/${encodeURIComponent(pid)}`);
 export const skirmishes = () => request('/api/html5/skirmishes');
+export const objectives = () => request('/api/html5/objectives');
 export const savePreferences = values => request('/api/preferences', values);
 
 // `args` puede ser una función: se evalúa al enviar, con las posiciones ya al día.

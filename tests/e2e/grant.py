@@ -32,6 +32,11 @@ with sqlite3.connect(os.environ['LOCAL_DATABASE_PATH'], timeout=20) as conn:
         town['items'] = [keep] + [[1361, x, y, 0, 0, 0, [], {}] for x, y in ring]
         town['items'] += [[649, 70, 50, 0, 0, 0, [], {}], [529, 84, 74, 0, 0, 0, [], {}]]
         town.update(expansions=list(range(1, 26)), increasedPopulation=100)
+    elif sys.argv[2:] == ['misiones']:
+        # Un ejército de dragones, una mina de piedra y nivel para todas las islas.
+        town['items'] = [row for row in town['items'] if row[0] == 26] + [[16, 60, 50, 0, 0, 0, [], {}]]
+        town['items'] += [[649, 40 + 4 * (index % 12), 64 + 4 * (index // 12), 0, 0, 0, [], {}] for index in range(60)]
+        town.update(level=45, expansions=list(range(1, 26)), increasedPopulation=900)
     else:
         town['items'] += [[1463, 58, 58, 0, 0, 0, [], {}], [373, 49, 58, 0, 0, 0, [], {}]]
     conn.execute('UPDATE game_saves SET payload = ? WHERE user_id = ?', (json.dumps(save), user))

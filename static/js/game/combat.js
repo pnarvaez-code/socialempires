@@ -331,7 +331,7 @@ export class Simulation {
     const { world } = this;
     const next = entity.path[0];
     const cell = world.solid[next.y * world.size + next.x];
-    if (cell === 2 && entity.side === 0 && !entity.item.flying) {
+    if (cell === 2 && (entity.side === 0 || this.siege) && !entity.item.flying) {
       // Una muralla enemiga cierra el paso: se derriba y se sigue.
       const wall = world.entities.find(other => !other.unit && !other.dead && next.x <= other.x && next.x > other.x - other.width
         && next.y <= other.y && next.y > other.y - other.height);
@@ -491,23 +491,44 @@ class Collapse {
 // ------------------------------------------------------------------ batallas
 
 // Una escaramuza: el escenario viene del servidor, que también valida el resultado.
+const RELIC = 1253;
+const isHall = entity => entity.item.subcat_functional === 135;
+
 export class Battle {
   constructor(setup, catalog, worldClass) {
     this.setup = setup;
     this.kills = {};
     this.lost = [];
-    const wanted = new Map();
-    for (const row of setup.enemies) wanted.set(row.join(), true);
+    const wanted = new Set(setup.enemies.map(row => row.join()));
+    const friends = new Set((setup.friends || []).map(row => row.join()));
+    const relic = setup.goal === 'relic';
+    const sideOf = (row, item) => {
+      const key = row.slice(0, 3).join();
+      if (wanted.has(key)) return 1;
+      if (relic) return row[0] === RELIC ? 0 : 2;
+      if (item.type === 'u') return friends.has(key) ? 0 : 2;
+      return ['h', 't', 'e'].includes(item.race) && item.life > 5 && ![4, 6].includes(item.category_id) ? 1 : 2;
+    };
     this.world = new worldClass({
       items: setup.items.map(row => [...row]), columns: setup.columns, tiles: setup.tiles, expansions: null,
-      skin: setup.terrain - 1000, catalog,
-      sideOf: (row, item) => (item.type === 'u' ? (wanted.has(row.slice(0, 3).join()) ? 1 : 2) : ['h', 't', 'e'].includes(item.race) && item.life > 5 && ![4, 6].includes(item.category_id) ? 1 : 2),
+      skin: setup.terrain - 1000, catalog, sideOf,
     });
     for (const entity of this.world.entities) {
       entity.wanted = wanted.has(entity.row.slice(0, 3).join());
-      entity.keep = entity.wanted && !entity.unit;
+      entity.keep = (entity.wanted || (relic && entity.side === 0)) && !entity.unit;
       entity.breakable = entity.side === 1 && !entity.unit;
+      // Los jefes y las islas de dos y tres estrellas traen su propia vida y ataque.
+      const power = entity.wanted && setup.power?.[entity.id];
+      if (power) {
+        [entity.maxHp] = power;
+        entity.hp = entity.maxHp;
+        entity.item = { ...entity.item, life: power[0], attack: power[1] };
+      }
     }
+    this.relic = relic ? this.world.entities.find(entity => entity.id === RELIC) : null;
+    this.waves = [...(setup.waves || [])];
+    this.total = this.waves.length;
+    this.next = this.total ? 6 : 0; // Segundos hasta la primera oleada.
     this.enemies = this.world.entities.filter(entity => entity.wanted);
     this.world.rebuild();
     const [sx, sy] = setup.spawn;
@@ -521,19 +542,48 @@ export class Battle {
       return entity;
     });
     this.simulation = new Simulation(this.world, { killed: entity => this.killed(entity) }, { battle: true });
+    this.simulation.siege = relic; // En la supervivencia también los enemigos echan abajo las murallas.
     this.finished = false;
   }
 
-  get left() { return this.enemies.filter(entity => !entity.dead).length; }
+  // Lo que falta para ganar: en los imperios basta con el ayuntamiento, como en el original.
+  get left() {
+    const standing = this.enemies.filter(entity => !entity.dead);
+    return (this.setup.goal === 'hall' ? standing.filter(isHall) : standing).length + this.waves.reduce((sum, [, troops]) => sum + troops.length, 0);
+  }
+
+  // Oleadas de la supervivencia: llegan por tiempo o en cuanto no queda nadie, y van a por la reliquia.
+  update(seconds) {
+    if (!this.relic || this.finished) return;
+    this.next -= seconds;
+    const standing = this.enemies.filter(entity => !entity.dead);
+    if (this.waves.length && (this.next <= 0 || (!standing.length && this.waves.length < this.total))) {
+      const [pause, troops] = this.waves.shift();
+      this.next = pause;
+      const taken = new Set();
+      for (const [id, x, y] of troops) {
+        const cell = this.world.nearestFree(x, y, taken) || { x, y };
+        taken.add(cell.y * this.world.size + cell.x);
+        const entity = this.world.add([id, cell.x, cell.y, 0, 0, 0, [], {}]);
+        entity.side = 1;
+        entity.wanted = true;
+        this.enemies.push(entity);
+        standing.push(entity);
+      }
+      this.onWave?.(this.total - this.waves.length, this.total);
+    }
+    if (!this.relic.dead) this.simulation.attack(standing.filter(entity => !entity.target && !entity.path?.length), this.relic);
+  }
   get alive() { return this.squad.filter(entity => !entity.dead); }
 
   killed(entity) {
     if (entity.origin) this.lost.push(entity.origin);
     else if (entity.wanted) this.kills[entity.id] = (this.kills[entity.id] || 0) + 1;
     this.onChange?.(entity);
-    if (!this.finished && (!this.left || !this.alive.length)) {
+    const lost = !this.alive.length || this.relic?.dead;
+    if (!this.finished && (!this.left || lost)) {
       this.finished = true;
-      this.onEnd?.(this.left === 0);
+      this.onEnd?.(!lost);
     }
   }
 

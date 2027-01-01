@@ -15,7 +15,7 @@ import { drawMinimap, sceneBar, stat } from '../ui/hud.js';
 import { refreshPanel, renderPanel } from '../ui/panel.js';
 import { aimAt, armed, chooseNear, chooseUnit, defaultZoom, effects, forgetTouch, middle, mySelection, orderAttack, orderMove, problem } from './common.js';
 
-const MAX_SQUAD = 40;
+const MAX_SQUAD = 100;
 const home = params => go('home', { center: true, ...params }, { text: 'Volviendo a casa…' });
 
 const scene = {
@@ -26,6 +26,7 @@ const scene = {
     this.world = this.battle.world;
     this.simulation = this.battle.simulation;
     this.closing = false;
+    this.landed = performance.now();
     this.follow = false;
     this.casting = null;
     this.hunters = new Set(); // Siguen con el próximo enemigo hasta recibir otra orden.
@@ -38,6 +39,7 @@ const scene = {
       renderPanel(this);
       this.bar();
     };
+    this.battle.onWave = (number_, total) => { toast(`¡Llega la oleada ${number_} de ${total}!`); this.bar(); };
     this.battle.onEnd = won => setTimeout(() => this.end(won), 1500);
     engine.bind({
       armed,
@@ -65,7 +67,8 @@ const scene = {
     playMusic('BATALLA');
     app.engine.select(this.battle.squad);
     this.tray();
-    toast('Toca a un enemigo para atacarlo o el terreno para moverte.');
+    const { goal } = this.battle.setup;
+    toast(goal === 'hall' ? 'Destruye el ayuntamiento enemigo para ganar.' : goal === 'relic' ? 'Protege la reliquia de todas las oleadas.' : 'Toca a un enemigo para atacarlo o el terreno para moverte.');
   },
   leave() { this.battle.finished = true; sceneBar(); document.getElementById('spells')?.remove(); },
   // Las tropas propias y lo que se haya invocado.
@@ -90,6 +93,7 @@ const scene = {
     const { camera } = app.engine;
     const { alive } = this.battle;
     this.simulation.update(seconds, now);
+    this.battle.update(seconds);
     // La cámara acompaña a las tropas hasta que el jugador mueve el mapa.
     if (this.follow && alive.length) {
       const x = 54 * alive.reduce((sum, unit) => sum + unit.x - unit.y, 0) / alive.length;
@@ -100,6 +104,7 @@ const scene = {
     this.timer += seconds;
     if (this.timer < 0.25) return;
     this.timer = 0;
+    if (this.battle.relic) { const life = document.getElementById('relic-life'); if (life) life.lastChild.data = this.relicLife(); }
     refreshPanel();
     drawMinimap();
     const idle = [...this.hunters].filter(unit => !unit.dead && !unit.target && !unit.order && !unit.path);
@@ -156,9 +161,12 @@ const scene = {
     } catch (error) { await problem(error); }
   },
 
+  relicLife() { const { relic } = this.battle; return `Reliquia ${Math.ceil((Math.max(0, relic.hp) / relic.maxHp) * 100)} %`; },
+
   bar() {
     const { battle } = this;
-    sceneBar(h('strong', {}, battle.setup.name), stat('target', `${battle.left} enemigos`, 'battle-left'), stat('users', `${battle.alive.length} tropas`),
+    sceneBar(h('strong', { title: battle.setup.name }, battle.setup.name.replace('Supervivencia: ', '')), battle.setup.goal === 'hall' ? stat('target', 'Ayuntamiento enemigo', 'battle-left') : stat('target', battle.left === 1 ? '1 enemigo' : `${battle.left} enemigos`, 'battle-left'),
+      battle.relic ? stat('shield', this.relicLife(), 'relic-life') : null, stat('users', `${battle.alive.length} tropas`),
       h('button', { class: 'btn small', id: 'attack-all', onclick: () => { app.engine.select(this.army()); this.autoAttack(this.army()); } }, icon('swords'), 'Atacar todos'),
       h('button', { class: 'btn small quiet', id: 'retreat', onclick: () => confirm('Retirarse', 'Conservas las tropas vivas, pero no cobras el oro.', 'Retirarse', () => { battle.finished = true; this.end(false); }, { danger: true }) }, icon('flag'), 'Retirada'));
   },
@@ -168,13 +176,20 @@ const scene = {
     this.closing = true;
     document.getElementById('spells')?.remove();
     try {
-      const { result, events } = await api.finishSkirmish(this.battle.result());
+      // El servidor no acepta victorias relámpago: un ejército imparable espera aquí, no en un error.
+      const report = this.battle.result();
+      const felled = Object.values(report.kills).reduce((sum, amount) => sum + amount, 0);
+      const early = felled ? Math.min(20, Math.max(3, Math.floor(felled / 10))) + 1 - (performance.now() - this.landed) / 1000 : 0;
+      if (early > 0) await new Promise(done => { setTimeout(done, early * 1000); });
+      const { result, events } = await api.finishSkirmish(report);
       for (const event of events) if (event.type === 'piece') found(event);
       const survivors = this.battle.alive.length;
       sound(result.won ? 'win' : 'lose');
       if (result.won) for (let index = 0; index < 3; index += 1) setTimeout(() => app.engine.world && app.engine.particles.burst('party', app.engine.camera.x + (index - 1) * 260, app.engine.camera.y - 60, 40, 40), index * 220);
-      openDialog(result.won ? '¡Victoria!' : survivors ? 'Retirada' : 'Derrota', [
-        h('p', {}, result.won ? 'Has derrotado a todos los enemigos.' : 'Vuelve con más tropas: el enemigo sigue ahí.'),
+      const { goal } = this.battle.setup;
+      const fallen = this.battle.relic?.dead;
+      openDialog(result.won ? '¡Victoria!' : survivors && !fallen ? 'Retirada' : 'Derrota', [
+        h('p', {}, result.won ? (goal === 'hall' ? 'El ayuntamiento enemigo ha caído.' : goal === 'relic' ? 'La reliquia está a salvo.' : 'Has derrotado a todos los enemigos.') : fallen ? 'Han destruido la reliquia.' : 'Vuelve con más tropas: el enemigo sigue ahí.'),
         h('dl', { class: 'loot' }, [['Oro', price('g', result.gold)], ['Experiencia', number(result.xp)], ['Enemigos derrotados', result.kills], ['Unidades perdidas', result.lost]]
           .map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, typeof value === 'number' ? String(value) : value)))),
         result.buried ? h('p', { class: 'odds' }, icon('skull'), `En el cementerio puedes revivir a ${result.buried} de tus unidades caídas.`)
@@ -192,22 +207,50 @@ register('battle', scene);
 
 // ------------------------------------------------------ antes de la batalla
 
+const CHAPTERS = [
+  ['islas', 'Islas de los trolls', 'Prisioneros que pelean de tu lado, tesoros y grandes jefes.'],
+  ['imperios', 'Imperios enemigos', 'En casi todos basta con destruir el ayuntamiento.'],
+  ['peligrosas', 'Imperios peligrosos', 'Para ejércitos grandes y bien entrenados.'],
+  ['dioses', 'Islas de los dioses', 'El mayor desafío del juego.'],
+  ['infierno', 'Infierno', 'Pocos enemigos, pero temibles.'],
+  ['supervivencia', 'Supervivencia', 'Protege la reliquia de todas las oleadas.'],
+];
+
 export async function openBattles() {
   try {
     const { skirmishes } = await api.skirmishes();
     if (app.scene?.name !== 'home') return;
+    const won = skirmishes.filter(entry => entry.won).length;
     openSheet('battles', 'Batallas', [h('p', { class: 'hint' }, 'Desembarca con tu ejército y derrota a todos los enemigos. Las unidades que caigan irán al cementerio.'),
-      h('div', { class: 'missions' }, skirmishes.map(entry => {
-        const locked = eco.state.resources.level < entry.level;
-        const until = eco.now() + entry.wait;
-        return h('article', { class: `mission${locked ? ' off' : ''}` },
-          h('div', { class: 'mission-top' }, h('strong', {}, entry.name), entry.won ? h('span', { class: 'won' }, icon('check'), 'Ganada') : null),
-          h('div', { class: 'foes' }, entry.enemies.slice(0, 6).map(([id, amount]) => h('span', { title: app.catalog.get(id).name }, thumb(app.catalog.get(id), 44), h('b', {}, `${amount}`)))),
-          h('div', { class: 'mission-foot' }, price('g', entry.gold), h('button', { class: 'btn small', 'data-mission': entry.id, disabled: locked, onclick: () => {
-            if (eco.now() < until) toast(`Podrás volver en ${clock(until - eco.now())}.`); else openSquad(entry.name, { id: entry.id }, entry.enemies);
-          } }, locked ? `Nivel ${entry.level}` : entry.wait ? `En ${clock(entry.wait)}` : 'Atacar')));
-      }))]);
+      h('p', { class: 'hint', id: 'isles-won' }, `Islas ganadas: ${won} de ${skirmishes.length}`),
+      ...CHAPTERS.flatMap(([group, title, text]) => [h('div', { class: 'chapter' }, h('h3', {}, title), h('p', { class: 'hint' }, text)),
+        h('div', { class: 'missions' }, skirmishes.filter(entry => entry.group === group).map(isle))])]);
   } catch (error) { await problem(error); }
+}
+
+// Con cada victoria se abre una estrella más: más enemigos y más oro.
+function isle(entry) {
+  const locked = eco.state.resources.level < entry.level;
+  const until = eco.now() + entry.wait;
+  const top = entry.gold.length;
+  let stars = Math.min(top, entry.stars + 1);
+  const prize = h('span', { class: 'prize' });
+  const choose = value => {
+    stars = value;
+    prize.replaceChildren(price('g', entry.gold[stars - 1]));
+    choices.forEach((button, index) => { button.setAttribute('aria-pressed', String(index + 1 === stars)); button.classList.toggle('on', index < stars); });
+  };
+  const choices = top === 1 ? [] : entry.gold.map((_, index) => h('button', { class: 'star', 'data-stars': index + 1, disabled: locked || index > entry.stars,
+    title: index > entry.stars ? 'Gana antes la isla con una estrella menos.' : null, 'aria-label': `Dificultad: ${index + 1}`, onclick: () => choose(index + 1) }, '★'));
+  choose(stars);
+  return h('article', { class: `mission${locked ? ' off' : ''}` },
+    h('div', { class: 'mission-top' }, h('strong', {}, entry.name), entry.won ? h('span', { class: 'won' }, icon('check'), top === 1 ? 'Ganada' : `Ganada ${'★'.repeat(entry.stars)}`) : null),
+    h('div', { class: 'foes' }, entry.enemies.slice(0, 6).map(([id, amount]) => h('span', { title: app.catalog.get(id).name }, thumb(app.catalog.get(id), 44), h('b', {}, `${amount}`)))),
+    h('div', { class: 'mission-foot' }, h('span', { class: 'stars' }, choices), prize, h('button', { class: 'btn small', 'data-mission': entry.id, disabled: locked, onclick: () => {
+      if (eco.now() < until) { toast(`Podrás volver en ${clock(until - eco.now())}.`); return; }
+      const many = entry.goal === 'all' ? stars : 1;
+      openSquad(entry.name, { id: entry.id, stars }, entry.enemies.map(([id, amount]) => [id, app.catalog.get(id).type === 'u' ? amount * many : amount]));
+    } }, locked ? `Nivel ${entry.level}` : entry.wait ? `En ${clock(entry.wait)}` : 'Atacar')));
 }
 
 export function openSquad(name, target, enemies) {

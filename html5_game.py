@@ -14,7 +14,9 @@ import os
 import random
 import secrets
 from collections import Counter
+from functools import lru_cache
 
+import html5_quests as quests
 from bundle import QUESTS_DIR
 from engine import timestamp_now
 from get_game_config import get_game_config, get_item_from_id, get_level_from_xp
@@ -34,6 +36,8 @@ BIG_TILE = 20
 SELL_RATIO = 0.05
 TREE_WOOD = 20
 HARVEST_SECONDS = 3  # Segundos por recurso y aldeano libre.
+# Enemigos que algún encargo pide derrotar; son los únicos que se cuentan por separado.
+SLAIN = {value for entry in quests.OBJECTIVES if entry[3].startswith('slay:') for value in entry[3][5:].split(',')}
 
 
 class Rejected(Exception):
@@ -469,6 +473,7 @@ def cmd_store(game, args):
     _release(game, row)
     game.remove(row)
     game.change_stored(row[0], 1)
+    game.count('store')
 
 
 def cmd_upgrade(game, args):
@@ -534,6 +539,8 @@ def cmd_collect(game, args):
     row[4] = game.now
     game.touch(row)
     game.count(f'collect:{subcat(row[0])}')
+    if subcat(row[0]) == 124:
+        game.count(f'collect:124{kind}')
     game.events.append({'type': 'collect', 'resource': kind, 'amount': amount, 'x': row[1], 'y': row[2]})
 
 
@@ -832,6 +839,7 @@ def cmd_trade(game, args):
         traded = {'day': day}
     traded[kind] = num(traded.get(kind)) + (-1 if sell else 1)
     game.state['trades'] = traded
+    game.count('trade')
 
 
 def cmd_kill(game, args):
@@ -850,12 +858,16 @@ def cmd_kill(game, args):
     game.remove(row)
     game.gain_xp(attr(row[0], 'collect_xp'))
     game.count('kill')
+    if str(row[0]) in SLAIN:
+        game.count(f'slay:{row[0]}')
     legends.search(game, legends.MOB)
 
 
 def cmd_objective(game, args):
-    current = objective(game)
-    if not current or current['id'] != integer(args, 'id'):
+    wanted = integer(args, 'id')
+    index = next((index for index, entry in enumerate(quests.OBJECTIVES) if entry[0] == wanted), None)
+    current = None if index is None or wanted in rewarded(game) else objective_row(game, index)
+    if current is None:
         raise Rejected('not_available', 'Ese objetivo ya no está activo.')
     if current['progress'] < current['goal']:
         raise Rejected('not_ready', 'Todavía no has completado el objetivo.')
@@ -882,42 +894,17 @@ def execute(game, name, args):
 
 # ------------------------------------------------------------------- objetivos
 
-# (id de misión original, título, ayuda, contador, meta). "own:N" cuenta edificios.
-OBJECTIVES = (
-    (2, 'Entrena un aldeano', 'Pulsa el ayuntamiento y luego «Entrenar».', 'train:worker', 1),
-    (7, 'Construye una granja', 'Abre la tienda, pestaña Aldea → Recursos.', 'own:122', 1),
-    (3, 'Envía un aldeano a la granja', 'Selecciona el aldeano y pulsa la granja.', 'push:122', 1),
-    (4, 'Recoge comida', 'Cuando aparezca el icono sobre la granja, púlsalo.', 'collect:122', 1),
-    (11, 'Entrena 2 aldeanos más', 'Los necesitas para recoger recursos.', 'train:worker', 3),
-    (5, 'Tala un árbol', 'Selecciona un aldeano y pulsa un árbol.', 'harvest:w', 1),
-    (8, 'Construye otra casa', 'Más casas permiten más población.', 'own:111', 3),
-    (9, 'Construye un cuartel', 'Tienda → Ejército → Infantería.', 'own:31x', 1),
-    (10, 'Entrena 3 lanceros', 'Pulsa el cuartel y luego «Entrenar».', 'train:509', 3),
-    (12, 'Construye un molino', 'Produce comida mientras no estás.', 'own:121', 1),
-    (13, 'Envía un aldeano al molino', 'Selecciona el aldeano y pulsa el molino.', 'push:121', 1),
-    (19, 'Derrota a 2 trolls', 'Selecciona tus tropas y pulsa un troll.', 'kill', 2),
-    (27, 'Construye una mina de oro', 'Tienda → Aldea → Recursos.', 'own:124g', 1),
-    (28, 'Envía un aldeano a la mina', 'Sin aldeanos la mina no produce.', 'push:124', 1),
-    (29, 'Construye una arquería', 'Tienda → Ejército → Arqueros.', 'own:32x', 1),
-    (30, 'Entrena 3 arqueros', 'Pulsa la arquería y luego «Entrenar».', 'train:516', 3),
-    (43, 'Gana una escaramuza', 'Abre «Batallas» y elige una isla.', 'skirmish', 1),
-    (24, 'Ten 3 granjas', 'Alimentan a tus soldados.', 'own:122', 3),
-    (25, 'Cosecha 5 veces', 'Las granjas gastan un poco de madera.', 'collect:122', 5),
-    (34, 'Tala 5 árboles', 'La madera es la base de tus edificios.', 'harvest:w', 5),
-    (36, 'Construye 2 torres más', 'Defienden tu ayuntamiento.', 'build:211', 2),
-    (32, 'Coloca 5 decoraciones', 'Haz más bonito tu imperio.', 'build:decoration', 5),
-    (33, 'Ponle nombre a tu imperio', 'Pulsa el nombre, arriba a la izquierda.', 'name', 1),
-    (39, 'Construye un establo', 'Tienda → Ejército → Caballería.', 'own:33x', 1),
-    (40, 'Entrena 3 caballeros', 'Rápidos y resistentes.', 'train:512', 3),
-    (45, 'Construye un aserradero', 'Madera sin talar más árboles.', 'own:124w', 1),
-    (37, 'Levanta 20 murallas', 'Protege la entrada del imperio.', 'own:221', 20),
-)
+def chain(item_id):
+    """El edificio y todo aquello en lo que puede mejorarse."""
+    family = set()
+    while item_id and item_id not in family and get_item_from_id(item_id):
+        family.add(item_id)
+        item_id = attr(item_id, 'upgrades_to')
+    return family
 
 
-def _progress(game, counter):
-    if not counter.startswith('own:'):
-        return num(game.state['stats'].get(counter))
-    wanted, total = counter[4:], 0
+def _own(game, wanted):
+    total = 0
     for row in game.town['items']:
         if is_unit(row[0]):
             continue
@@ -930,45 +917,145 @@ def _progress(game, counter):
     return total
 
 
+def count_for(game, counter):
+    """Cuánto lleva el jugador de lo que pide un objetivo; lo que no mira el mapa son contadores."""
+    kind, _, wanted = counter.partition(':')
+    if kind == 'own':
+        return _own(game, wanted)
+    if kind == 'has':
+        ids = set().union(*(chain(int(value)) for value in wanted.split(',')))
+        return sum(row[0] in ids for row in game.town['items'])
+    if kind == 'staff':
+        ids = {int(value) for value in wanted.split(',')}
+        return max((len(row[6]) for row in game.town['items'] if row[0] in ids), default=0)
+    if kind == 'people':
+        return population(game.town)[0]
+    if kind == 'land':
+        return len(game.town['expansions']) - 1
+    if kind == 'hero':
+        return sum(row[0] in legends.heroes() for row in game.town['items'])
+    if kind == 'isle':
+        return stars_won(game, wanted)
+    if kind == 'group':
+        return sum(isle.group == wanted and stars_won(game, isle.id) > 0 for isle in quests.ISLES)
+    if kind == 'slay':
+        return sum(num(game.state['stats'].get('slay:' + value)) for value in wanted.split(','))
+    if counter == 'collect':
+        return sum(num(game.state['stats'].get(f'collect:{value}')) for value in (121, 122, 123, 124))
+    return num(game.state['stats'].get(counter))
+
+
+def objective_row(game, index):
+    mission, title, hint, counter, goal = quests.OBJECTIVES[index]
+    return {'id': mission, 'title': title, 'hint': hint, 'goal': goal, 'step': index + 1,
+            'total': len(quests.OBJECTIVES), 'progress': min(goal, count_for(game, counter)),
+            'reward': 50 + min(index, 26) * 25 + max(0, index - 26) * 10, 'xp': 5 + index * 3}
+
+
+def rewarded(game):
+    return {num(value) for value in game.private.get('rewardedMissions') or []}
+
+
 def objective(game):
-    done = {num(value) for value in game.private.get('rewardedMissions') or []}
-    for index, (mission, title, hint, counter, goal) in enumerate(OBJECTIVES):
-        if mission not in done:
-            return {'id': mission, 'title': title, 'hint': hint, 'goal': goal, 'step': index + 1,
-                    'total': len(OBJECTIVES), 'progress': min(goal, _progress(game, counter)),
-                    'reward': 50 + index * 25, 'xp': 5 + index * 3}
+    """El encargo del rey que se enseña: el primero sin cobrar."""
+    done = rewarded(game)
+    for index, entry in enumerate(quests.OBJECTIVES):
+        if entry[0] not in done:
+            return objective_row(game, index)
     return None
+
+
+def objectives(game):
+    done = rewarded(game)
+    return [{**objective_row(game, index), 'done': entry[0] in done} for index, entry in enumerate(quests.OBJECTIVES)]
 
 
 # ----------------------------------------------------------------- escaramuzas
 
-SAME = [5, 5, 5, 5, 5]
-SKIRMISHES = (
-    # id, nombre, terreno, oro, nivel, parcelas (fotograma 1-14 del terreno; 5 = mar)
-    ('100000006', 'Isla de los trolls', 1001, 1500, 1,
-     SAME + [5, 10, 6, 11, 5] + [5, 12, 7, 13, 5] + SAME + SAME),
-    ('100000008', 'Isla de los esqueletos', 1004, 2500, 3,
-     SAME + [5, 10, 14, 11, 5] + [5, 8, 3, 9, 5] + [5, 12, 7, 13, 5] + SAME),
-    ('100000007', 'Isla helada', 1002, 3500, 5,
-     SAME + [5, 10, 6, 11, 5] + [5, 12, 7, 13, 5] + SAME + SAME),
-    ('100000012', 'Fortaleza de la selva', 1005, 6000, 8,
-     SAME + [5, 10, 14, 11, 5] + [5, 12, 3, 9, 5] + [5, 5, 12, 13, 5] + SAME),
-)
 SEA_FRAME = 5
-MAX_SQUAD = 40
+MAX_SQUAD = 100
+STARS = 3
+PAUSE = 300
 
 
-def skirmish_by_id(mission):
-    return next((entry for entry in SKIRMISHES if entry[0] == mission), None)
+def isle_by_id(mission):
+    return next((isle for isle in quests.ISLES if isle.id == mission), None)
 
 
-def quest_items(mission):
-    with open(os.path.join(QUESTS_DIR, mission + '.json'), encoding='utf-8') as source:
+def stars_won(game, mission):
+    past = (game.state.get('skirmishes') or {}).get(mission)
+    return max(1, num(past.get('stars'))) if isinstance(past, dict) else 0
+
+
+def is_hall(item_id):
+    return num(item_id) in TOWN_HALLS or subcat(item_id) == 135
+
+
+def is_neutral(item_id):
+    return str(get_item_from_id(item_id).get('race')) == 'n'
+
+
+def nearest_land(rows, tiles, x, y, taken):
+    """Casilla de tierra libre más cercana, para lo que el guion ponía sobre la marcha."""
+    for reach in range(50):
+        for dx in range(-reach, reach + 1):
+            for dy in range(-reach, reach + 1):
+                cell = (x + dx, y + dy)
+                if (max(abs(dx), abs(dy)) == reach and cell not in taken and 0 <= cell[0] < 5 * BIG_TILE and 0 <= cell[1] < 5 * BIG_TILE
+                        and tiles[land_id(5, *cell) - 1] != SEA_FRAME):
+                    return cell
+    return x, y
+
+
+def isle_items(isle, stars=1):
+    """Escenario de una isla: (elementos, aliados que luchan contigo, poder de cada enemigo)."""
+    with open(os.path.join(QUESTS_DIR, isle.id + '.json'), encoding='utf-8') as source:
         rows = json.load(source)['map']['items']
-    town = normalize_town({'items': [list(row) for row in rows], 'expansions': [13]})
-    # Las unidades humanas de estos mapas son prisioneros del guion original.
-    return [row for row in town['items'] if not is_unit(row[0])
-            or get_item_from_id(row[0]).get('race') in ('t', 'e', 'a')]
+    rows = normalize_town({'items': [list(row) for row in rows], 'expansions': [13]})['items']
+    altar = next(((row[1], row[2]) for row in rows if row[0] in isle.drop), None)
+    rows = [row for row in rows if row[0] not in isle.drop and (row[1], row[2]) not in isle.drop]
+    friends = []
+    if isle.group == 'islas':  # Los prisioneros de los trolls pelean de tu lado, como en el original.
+        friends = [row for row in rows if is_unit(row[0]) and get_item_from_id(row[0]).get('race') == 'h' and row[0] != quests.RAVAGER]
+    taken = {cell for row in rows for cell in footprint(row[0], row[1], row[2])}
+
+    def put(item_id, near):
+        cell = nearest_land(rows, isle.tiles, *near, taken)
+        taken.update(footprint(item_id, *cell))
+        row = [item_id, *cell, 0, 0, 0, [], {}]
+        rows.append(row)
+        return row
+
+    for item_id, near in isle.add:
+        put(item_id, near or altar)
+    power = {item_id: list(levels[min(stars, len(levels)) - 1]) for item_id, levels in isle.power.items()}
+    enemies = foes(rows, friends, isle.power)
+    if isle.goal == 'hall':
+        factor = quests.HALL_POWER[stars - 1]
+        if factor != 1:
+            for item_id in {row[0] for row in enemies}:
+                power.setdefault(item_id, [round(attr(item_id, 'life') * factor), round(attr(item_id, 'attack') * factor)])
+    elif stars > 1:
+        troops = [row for row in enemies if is_unit(row[0]) and row[0] not in isle.power]
+        copies = min(len(troops) * (stars - 1), max(0, quests.CROWD - len(enemies)))
+        for index in range(copies):
+            row = troops[index * len(troops) // copies] if copies < len(troops) else troops[index % len(troops)]
+            put(row[0], (row[1], row[2]))
+        factor = len(troops) * stars / max(1, len(troops) + copies)
+        if factor > 1.01:
+            for item_id in {row[0] for row in troops}:
+                power.setdefault(item_id, [round(attr(item_id, 'life') * factor), attr(item_id, 'attack')])
+    return rows, friends, power
+
+
+def waves_of(isle, draw):
+    """Oleadas de una supervivencia: [segundos hasta la siguiente, [[tropa, x, y]…]]."""
+    gate, result = None, []
+    for pause, kinds, amount, times in quests.WAVES[isle.id]:
+        for _ in range(times):
+            gate = draw.choice([place for place in quests.GATES if place != gate])
+            result.append([pause, [[draw.choice(kinds), *gate] for _ in range(amount)]])
+    return result
 
 
 def village_items(town):
@@ -977,10 +1064,11 @@ def village_items(town):
     return rows
 
 
-def foes(rows):
+def foes(rows, friends=(), extra=()):
     """Lo que hay que derrotar: tropas y edificios que atacan, más el ayuntamiento."""
-    return [row for row in rows if (is_unit(row[0]) and not is_worker(row[0])) or row[0] in TOWN_HALLS
-            or (attr(row[0], 'attack') > 0 and row[0] not in TREES and attr(row[0], 'category_id') != 4)]
+    return [row for row in rows if not any(row is friend for friend in friends)
+            and ((is_unit(row[0]) and not is_worker(row[0]) and not is_neutral(row[0])) or is_hall(row[0]) or row[0] in extra
+                 or (attr(row[0], 'attack') > 0 and row[0] not in TREES and attr(row[0], 'category_id') != 4))]
 
 
 def reachable(rows, tiles, columns):
@@ -1024,19 +1112,25 @@ def spawn_point(rows, tiles, columns):
     return max(options, key=lambda cell: (min(distance[cell], 22), cell[0] + cell[1]))
 
 
-def start_skirmish(game, mission, squad, village=None):
+def start_skirmish(game, mission, squad, village=None, stars=1):
     """Registra la batalla en el guardado y devuelve el escenario."""
+    friends, power, goal, waves = [], {}, 'all', []
     if village is None:
-        entry = skirmish_by_id(mission)
-        if entry is None:
+        isle = isle_by_id(mission)
+        if isle is None:
             raise Rejected('not_found', 'Esa batalla no existe.')
-        _, name, terrain, gold, level, tiles = entry
-        if game.town['level'] < level:
-            raise Rejected('level', f'Necesitas el nivel {level}.')
-        rows, columns = quest_items(mission), 5
-        won = game.state.setdefault('skirmishes', {}).get(mission)
-        if won:
-            gold = gold // 4
+        if type(stars) is not int or not 1 <= stars <= len(isle.gold):
+            raise Rejected('invalid_argument', 'La acción enviada no es válida.')
+        if game.town['level'] < isle.level:
+            raise Rejected('level', f'Necesitas el nivel {isle.level}.')
+        best = stars_won(game, mission)
+        if stars > best + 1:
+            raise Rejected('not_available', 'Gana antes la isla con una estrella menos.')
+        name, terrain, tiles, goal, columns = isle.name, isle.terrain, isle.tiles, isle.goal, 5
+        rows, friends, power = isle_items(isle, stars)
+        gold = isle.gold[stars - 1] // (4 if stars <= best else 1)
+        if goal == 'relic':
+            waves = waves_of(isle, random)
     else:
         rows, columns = village_items(village['town']), grid_columns(village['town'])
         name, terrain, tiles, mission = village['name'], 1000 + num(village['town'].get('skin')), None, 'v:' + village['id']
@@ -1052,20 +1146,24 @@ def start_skirmish(game, mission, squad, village=None):
         units.append(row[:3])
     last = game.state.setdefault('skirmishes', {}).get(mission) or {}
     # La estatua de Odín daba cuatro ataques al día en vez de tres.
-    pause = 300 if village is None else 1350 if legends.owns(game, legends.ODIN) else 1800
+    pause = PAUSE if village is None else 1350 if legends.owns(game, legends.ODIN) else 1800
     wait = pause - (game.now - num(last.get('at')))
     if wait > 0:
         raise Rejected('not_ready', f'Podrás volver a esta batalla en {wait // 60 + 1} min.')
-    enemies = foes(rows)
-    if not enemies:
+    enemies = [] if waves else foes(rows, friends, power)
+    targets = Counter(str(row[0]) for row in enemies) + Counter(str(row[0]) for _, troop in waves for row in troop)
+    if not targets:
         raise Rejected('not_available', 'Ese imperio no tiene defensas que combatir.')
-    battle = {'token': secrets.token_urlsafe(18), 'mission': mission, 'name': name, 'gold': gold,
-              'at': game.now, 'units': units, 'enemies': dict(Counter(str(row[0]) for row in enemies))}
+    battle = {'token': secrets.token_urlsafe(18), 'mission': mission, 'name': name, 'gold': gold, 'goal': goal, 'stars': stars,
+              'at': game.now, 'units': units, 'enemies': dict(targets)}
     game.state['battle'] = battle
-    x, y = spawn_point(rows, tiles, columns)
-    return {'token': battle['token'], 'name': name, 'gold': gold, 'terrain': terrain, 'tiles': tiles,
-            'columns': columns, 'expansions': None if tiles else village['town']['expansions'],
-            'items': rows, 'spawn': [x, y], 'units': units, 'enemies': [row[:3] for row in enemies]}
+    if village is None and isle.spawn:
+        x, y = isle.spawn
+    else:
+        x, y = spawn_point(rows, tiles, columns)
+    return {'token': battle['token'], 'name': name, 'gold': gold, 'terrain': terrain, 'tiles': tiles, 'goal': goal, 'stars': stars,
+            'columns': columns, 'expansions': None if tiles else village['town']['expansions'], 'power': power, 'waves': waves,
+            'items': rows, 'spawn': [x, y], 'units': units, 'enemies': [row[:3] for row in enemies], 'friends': [row[:3] for row in friends]}
 
 
 def finish_skirmish(game, args):
@@ -1083,14 +1181,15 @@ def finish_skirmish(game, args):
             raise Rejected('invalid_argument', 'El resultado de la batalla no es válido.')
         xp += attr(item_id, 'collect_xp') * amount
         total += amount
-    if game.now - num(battle['at']) < min(60, max(3, total // 2)):
+    if total and game.now - num(battle['at']) < min(20, max(3, total // 10)):
         raise Rejected('not_ready', 'La batalla ha terminado demasiado pronto.')
     remaining = [list(unit) for unit in battle['units']]
     for unit in lost:
         if unit not in remaining:
             raise Rejected('invalid_argument', 'El resultado de la batalla no es válido.')
         remaining.remove(unit)
-    won = total == sum(enemies.values()) and bool(remaining)
+    wanted = [item_id for item_id in enemies if battle.get('goal') != 'hall' or is_hall(item_id)]
+    won = bool(remaining) and all(num(kills.get(item_id)) == num(enemies[item_id]) for item_id in wanted)
     buried = 0
     for unit in lost:
         row = next((row for row in game.town['items'] if row[:3] == unit), None)
@@ -1100,11 +1199,19 @@ def finish_skirmish(game, args):
     gold = num(battle['gold']) if won else 0
     if won:
         game.gain('g', gold)
-        game.state['skirmishes'][battle['mission']] = {'at': game.now}
+        best = max(stars_won(game, battle['mission']), num(battle.get('stars'), 1))
+        game.state['skirmishes'][battle['mission']] = {'at': game.now, 'stars': best}
         game.count('skirmish')
     game.count('kill', total)
     game.gain_xp(min(xp, 7500))
+    for item_id, amount in kills.items():
+        if item_id in SLAIN and amount:
+            game.count('slay:' + item_id, amount)
     invaded = battle['mission'].startswith('v:')
+    if invaded:
+        game.count('assault')
+        if won:
+            game.count('raid')
     for _ in range(min(total, 60)):
         legends.search(game, legends.ASSAULT if invaded else legends.MOB)
     if won and not invaded:  # El jefe de la isla guarda un cofre y las piezas del templo.
@@ -1117,11 +1224,27 @@ def finish_skirmish(game, args):
 def list_skirmishes(game):
     history = game.state.get('skirmishes') or {}
     result = []
-    for mission, name, terrain, gold, level, _ in SKIRMISHES:
-        past = history.get(mission)
-        enemies = Counter(row[0] for row in foes(quest_items(mission)))
-        result.append({'id': mission, 'name': name, 'terrain': terrain, 'level': level,
-                       'gold': gold // 4 if past else gold, 'won': bool(past),
-                       'wait': max(0, 300 - (game.now - num(past['at']))) if past else 0,
-                       'enemies': [[item_id, amount] for item_id, amount in enemies.most_common()]})
+    for isle in quests.ISLES:
+        past = history.get(isle.id)
+        best = stars_won(game, isle.id)
+        enemies = _isle_enemies(isle.id)
+        result.append({'id': isle.id, 'name': isle.name, 'group': isle.group, 'terrain': isle.terrain, 'level': isle.level, 'goal': isle.goal,
+                       'gold': [amount // (4 if index < best else 1) for index, amount in enumerate(isle.gold)],
+                       'won': bool(past), 'stars': best, 'wait': max(0, PAUSE - (game.now - num(past['at']))) if past else 0,
+                       'enemies': enemies})
     return result
+
+
+@lru_cache(maxsize=None)
+def _isle_enemies(mission):
+    """Enemigos de cada isla con una estrella; no cambian, así que se cuentan una sola vez."""
+    isle = isle_by_id(mission)
+    if isle.goal == 'relic':
+        count = Counter()
+        for _, kinds, amount, times in quests.WAVES[isle.id]:
+            for kind in kinds:
+                count[kind] += amount * times // len(kinds)
+    else:
+        rows, friends, power = isle_items(isle)
+        count = Counter(row[0] for row in foes(rows, friends, power))
+    return [[item_id, amount] for item_id, amount in count.most_common()]

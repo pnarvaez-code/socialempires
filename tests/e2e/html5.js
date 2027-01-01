@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Prueba de extremo a extremo en navegadores reales, con ratón y toques reales.
 //   node tests/e2e/html5.js [URL] [--shots carpeta] [--browser chromium|chrome|msedge|firefox|webkit]
-//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,fortaleza,pages,memoria,movil,ejercito,fluidez] [--fps 55] [--serial]
-// «tienda», «maquinas», «legendarios» y «ejercito» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
+//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,fortaleza,misiones,pages,memoria,movil,ejercito,fluidez] [--fps 55] [--serial]
+// «tienda», «maquinas», «legendarios», «fortaleza», «misiones» y «ejercito» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
 // Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
 const playwright = require('playwright');
 const { execFileSync } = require('child_process');
@@ -971,6 +971,99 @@ const flows = {
 
   // En un móvil, cuarenta dragones gigantes distintos a la vez: ninguno se queda con el dibujo pequeño estirado.
   // El ayuntamiento rodeado de torres se elige, sus aldeanos salen a la vista y el enemigo enseña la espada.
+  // Las islas originales: lista completa, estrellas, ayuntamiento, jefe, isla grande y supervivencia; y los encargos del rey.
+  async misiones(browser) {
+    const t = await Tester.open(browser, 'misiones');
+    const { page } = t;
+    await t.register();
+    await page.goto('about:blank');
+    execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'misiones']);
+    await page.goto(`${base}/play.html`);
+    await t.playing();
+    await page.locator('#all-goals').click();
+    await page.locator('[data-errand="58"].ready').waitFor();
+    check(/^0 de 1\d\d cumplidas$/.test(await page.locator('#missions-done').innerText()), 'la lista del rey enseña más de cien misiones');
+    await t.shot('22-misiones');
+    await page.locator('[data-errand="58"] .btn').click();
+    await page.locator('[data-errand="58"]').waitFor({ state: 'detached' });
+    check((await page.locator('#missions-done').innerText()).startsWith('1 de '), 'una misión cumplida se cobra sin esperar a las anteriores');
+    await page.locator('#more-missions').click();
+    check(await page.locator('.errand').count() > 150, 'se ven todas las misiones pendientes');
+    await page.locator('#sheet-close').click();
+
+    const battles = async () => { await Promise.all([page.waitForResponse(answer => answer.url().includes('/skirmishes')), page.locator('[data-tool="battles"]').click()]); await page.waitForTimeout(250); };
+    const army = () => t.state(() => { const { battle } = window.socialEmpires.app.scene; battle.squad.forEach(unit => { unit.hp = unit.maxHp = 1e6; unit.item = { ...unit.item, attack: 20000 }; }); });
+    const sail = async (id, text) => {
+      await battles();
+      await page.locator(`[data-mission="${id}"]`).scrollIntoViewIfNeeded();
+      if (text) await t.shot(text);
+      await page.locator(`[data-mission="${id}"]`).click();
+      await page.locator('#start-battle').click();
+      await t.until(() => document.body.dataset.mode === 'battle' && document.body.dataset.view === 'game');
+      return t.state(() => { const { battle } = window.socialEmpires.app.scene; return { left: battle.left, squad: battle.squad.length, foes: battle.enemies.length, waves: battle.waves.length, friends: battle.world.entities.filter(unit => unit.unit && unit.side === 0 && !unit.origin).length }; });
+    };
+    // Los dragones van al objetivo que se les dice; «fast» acorta la prueba, no cambia las reglas.
+    const conquer = async () => {
+      await army();
+      await t.state(() => { const { battle } = window.socialEmpires.app.scene; battle.squad.forEach(unit => { unit.fast = 6; }); });
+      await page.locator('#attack-all').click();
+      const push = setInterval(() => page.locator('#attack-all').click({ timeout: 800 }).catch(() => {}), 2000);
+      try { await page.locator('#battle-home').waitFor({ timeout: 60000 }); } finally { clearInterval(push); }
+      const title = await page.locator('#dialog-title').textContent();
+      const text = await page.locator('#dialog p').first().innerText();
+      return [title, text];
+    };
+    const back = async () => { await page.locator('#battle-home').click(); await t.playing(); };
+    const retreat = async () => { await page.locator('#retreat').click(); await page.locator('#confirm').click(); await page.locator('#battle-home').waitFor(); await back(); };
+
+    await battles();
+    check(await page.locator('.mission').count() === 35 && await page.locator('.mission.off').count() === 0, 'las 35 islas están en la lista');
+    check(await page.locator('.mission').first().locator('.star:not([disabled])').count() === 1, 'al principio solo está abierta la primera estrella');
+    await page.locator('#sheet-close').click();
+
+    let seen = await sail('100000006', '22-islas');
+    check(seen.squad === 60 && seen.friends === 1, `el prisionero pelea de tu lado (${seen.foes} enemigos)`);
+    let [title, text] = await conquer();
+    check(title === '¡Victoria!', 'Isla misteriosa: se gana con todos los enemigos derrotados');
+    await back();
+    await battles();
+    check(await page.locator('.mission').first().locator('.star:not([disabled])').count() === 2, 'ganar abre la segunda estrella');
+    await t.shot('22-estrellas');
+    await page.locator('#sheet-close').click();
+
+    seen = await sail('100000021');
+    check(seen.left === 1 && seen.foes > 40, `Isla nublada: un ayuntamiento que destruir entre ${seen.foes} enemigos`);
+    await t.shot('22-vikingos');
+    await t.state(() => { const { battle, simulation } = window.socialEmpires.app.scene; const hall = battle.enemies.find(foe => foe.item.subcat_functional === 135); battle.squad.forEach(unit => { unit.x = hall.x + 3; unit.y = hall.y + 3; }); simulation.attack(battle.squad, hall); });
+    [title, text] = await conquer();
+    check(title === '¡Victoria!' && /ayuntamiento/.test(text), 'al caer el ayuntamiento se gana la isla');
+    await back();
+
+    seen = await sail('100000028');
+    check(seen.left === 1 && await t.state(() => window.socialEmpires.app.scene.battle.enemies[0].maxHp) === 12000, 'Isla del nido: el dragón Escama Carmesí con su vida original');
+    await t.state(() => { const { engine, app } = window.socialEmpires; const [boss] = app.scene.battle.enemies; engine.center(boss.x, boss.y); });
+    await page.waitForTimeout(700);
+    await t.shot('22-dragon');
+    await retreat();
+
+    seen = await sail('100000046');
+    check(seen.left > 200, `Imperio de los faraones: ${seen.left} enemigos a la vez`);
+    await t.state(() => { const { engine, app } = window.socialEmpires; const foe = app.scene.battle.enemies[40]; engine.center(foe.x, foe.y); });
+    await page.waitForTimeout(700);
+    await t.shot('22-faraones');
+    await retreat();
+
+    seen = await sail('100000035');
+    check(seen.waves === 33 && seen.foes === 0, 'supervivencia: 33 oleadas por llegar');
+    await t.until(() => window.socialEmpires.app.scene.battle.enemies.length >= 8);
+    await t.shot('22-supervivencia');
+    await t.state(() => { const { battle } = window.socialEmpires.app.scene; battle.relic.hp = 1; battle.squad.forEach(unit => { unit.frozen = true; }); battle.enemies.forEach(foe => { foe.fast = 8; }); });
+    await page.locator('#battle-home').waitFor({ timeout: 30000 });
+    check((await page.locator('#dialog-title').textContent()) === 'Derrota' && /reliquia/.test(await page.locator('#dialog p').first().innerText()), 'si cae la reliquia se pierde');
+    await back();
+    await t.context.close();
+  },
+
   async fortaleza(browser) {
     const t = await Tester.open(browser, 'fortaleza');
     const { page } = t;

@@ -701,6 +701,7 @@ def enter(game, unit, home):
         game.remove(unit)
         game.touch(home)
         game.spawn(MOUNTED[unit[0]], home)
+        game.count('tame')
         game.events.append({'type': 'unit', 'id': MOUNTED[unit[0]]})
         return True
     return None
