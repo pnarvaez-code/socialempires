@@ -69,7 +69,9 @@ jobs:
           OBJC_DISABLE_INITIALIZE_FORK_SAFETY: 'YES'
         run: |
           python init_storage.py
-          nohup gunicorn server:app --bind 127.0.0.1:5050 --workers 2 --threads 8 > server.log 2>&1 &
+          # Como Nginx y Caddy en producción: por defecto Gunicorn corta a los 2 s las conexiones en reposo
+          # y WebKit, si reutiliza una recién cortada, anota un error de red aunque el juego reintente.
+          nohup gunicorn server:app --bind 127.0.0.1:5050 --workers 2 --threads 8 --keep-alive 75 > server.log 2>&1 &
           for i in $(seq 60); do curl -fs -o /dev/null http://127.0.0.1:5050/api/html5/session && exit 0; sleep 1; done
           cat server.log; exit 1
       # Estas máquinas no tienen tarjeta gráfica: el mínimo de FPS solo detecta bloqueos.
