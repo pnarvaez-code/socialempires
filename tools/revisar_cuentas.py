@@ -1,11 +1,14 @@
-"""Compara cada cuenta con una copia de seguridad y devuelve lo que falte.
+"""Compara cada cuenta con todas sus copias de seguridad y devuelve lo que falte.
 
     python tools/revisar_cuentas.py                          solo lectura
-    python tools/revisar_cuentas.py --recuperar [--cuenta X] devuelve lo perdido al almacén
+    python tools/revisar_cuentas.py --recuperar [--cuenta X] devuelve lo perdido
 
 Cuenta edificios y tropas estén donde estén: en el mapa, dentro de un edificio, en
 entrenamiento o en un almacén. No distingue lo perdido de lo vendido a propósito.
-La copia es la más antigua de --copias (la previa al primer despliegue) o la de --copia.
+Las copias anteriores a un reinicio de la partida no se usan.
+Lo que falta vuelve a su sitio de la copia más reciente que lo tenía; si ese sitio
+está ocupado, al almacén. Un imperio sin ayuntamiento recibe siempre uno en el mapa.
+Busca copias en --copias y, dentro de cada base de datos, en la tabla save_backups.
 """
 import argparse
 import json
@@ -68,9 +71,79 @@ def missing(old, new):
 
 
 def read_copy(path):
+    """[(fecha, usuario, partida)] de un archivo: la partida de entonces y las que se guardaron al reiniciarla."""
     with sqlite3.connect(f'file:{path}?mode=ro', uri=True) as conn:
-        found = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='game_saves'").fetchone()
-        return {user: json.loads(payload) for user, payload in conn.execute('SELECT user_id, payload FROM game_saves')} if found else {}
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        found = []
+        for table, moment in (('game_saves', 'updated_at'), ('save_backups', 'created_at')):
+            if table in tables:
+                found += [(str(at), user, json.loads(payload)) for user, payload, at in conn.execute(f'SELECT user_id, payload, {moment} FROM {table}')]
+        return found
+
+
+def hall_of(save):
+    return next((row for row in save['maps'][0].get('items') or [] if isinstance(row, list) and len(row) > 2 and rules.num(row[0], -1) in rules.TOWN_HALLS), None)
+
+
+def fits(town, item_id, x, y):
+    if rules.is_unit(item_id):  # Las tropas también caminan fuera del territorio.
+        return max(x, y) < rules.grid_columns(town) * rules.BIG_TILE
+    try:
+        rules.check_space(town, item_id, x, y)
+    except rules.Rejected:
+        return False
+    return True
+
+
+def restore_hall(save, copies):
+    """Pone el ayuntamiento que tuvo, en su sitio o en el hueco libre más cercano. Devuelve su fila."""
+    town = save['maps'][0]
+    old = next((hall for hall in (hall_of(copy) for _, copy in copies) if hall), None)
+    if old is None:  # Ninguna copia lo tiene: el sitio inicial, y de piedra si el imperio ya es grande.
+        old = [141 if rules.num(town.get('level'), 1) >= 20 else 26, 52, 52]
+    item_id, x0, y0 = (rules.num(value) for value in old[:3])
+    spots = sorted(((x, y) for x in range(180) for y in range(180)), key=lambda spot: (max(abs(spot[0] - x0), abs(spot[1] - y0)), spot))
+    spot = next((spot for spot in spots if fits(town, item_id, *spot)), None)
+    if spot is None:
+        return None
+    gifts = save.get('privateState', {}).get('gifts') or []
+    if len(gifts) > item_id and rules.num(gifts[item_id]) > 0:
+        gifts[item_id] = rules.num(gifts[item_id]) - 1
+    row = [item_id, *spot, rules.num(old[3]) if len(old) > 3 else 0, int(time.time()), 0, [], {}]
+    town['items'].append(row)
+    cells = set(rules.footprint(*row[:3]))
+    for unit in town['items']:  # Las tropas que estaban ahí se apartan.
+        if rules.is_unit(unit[0]) and (unit[1], unit[2]) in cells:
+            unit[1], unit[2] = rules.free_tile_near(town, row)
+    return row
+
+
+def restore_items(save, copies):
+    """Devuelve (al mapa, al almacén). De la copia más nueva a la más vieja, para no repetir nada."""
+    town, placed, stored = save['maps'][0], Counter(), Counter()
+    gifts = save.setdefault('privateState', {}).setdefault('gifts', [])
+    for _, copy in copies:
+        lost = missing(copy, save)
+        here = Counter(tuple(rules.num(value) for value in row[:3]) for row in town['items'])
+        for row in copy['maps'][0].get('items') or []:
+            if not isinstance(row, list) or len(row) < 3 or lost[rules.num(row[0], -1)] <= 0:
+                continue
+            spot = tuple(rules.num(value) for value in row[:3])
+            if here[spot] > 0:
+                here[spot] -= 1
+                continue
+            used, limit = rules.population(town)
+            unit = rules.is_unit(spot[0])
+            if not fits(town, *spot) or (unit and used + rules.attr(spot[0], 'population') > limit):
+                continue
+            town['items'].append([*spot, *(rules.num(row[index]) if len(row) > index else 0 for index in (3, 4, 5)), [], {}])
+            lost[spot[0]] -= 1
+            placed[spot[0]] += 1
+        for item_id, amount in (+lost).items():
+            gifts.extend([0] * (item_id + 1 - len(gifts)))
+            gifts[item_id] = rules.num(gifts[item_id]) + amount
+            stored[item_id] += amount
+    return placed, stored
 
 
 def main():
@@ -82,9 +155,11 @@ def main():
     options = parser.parse_args()
 
     files = [Path(options.copia)] if options.copia else sorted(Path(options.copias).glob('*/*.sqlite3'))
-    copies = [(path, read_copy(path)) for path in files]
-    copies = [(path, saves) for path, saves in copies if saves]
-    print('Copias con partidas:', ', '.join(str(path) for path, _ in copies) or 'ninguna')
+    history = {}
+    for path in files:
+        for at, user, save in read_copy(path):
+            history.setdefault(user, []).append((f'{path.parent.name} ({at[:16]})', at, save))
+    print('Copias con partidas:', ', '.join(path.parent.name for path in files) or 'ninguna')
     print('Base de datos actual:', 'PostgreSQL' if database.postgres() else os.environ.get('LOCAL_DATABASE_PATH', 'saves/accounts.sqlite3'))
     print('Modo:', 'RECUPERAR' if options.recuperar else 'solo lectura, no cambia nada', '\n')
     if not database.postgres() and not Path(os.environ.get('LOCAL_DATABASE_PATH', 'saves/accounts.sqlite3')).is_file():
@@ -99,34 +174,52 @@ def main():
             if options.cuenta and username.lower() != options.cuenta.lower():
                 continue
             save = json.loads(payload)
-            town, stored = save['maps'][0], sum(rules.Game(json.loads(payload)).stored().values())
+            town = rules.Game(save).town
+            stored = sum(rules.Game(json.loads(payload)).stored().values())
             notes = [f"nivel {rules.num(town.get('level'), 1)}", f"{len(town['items'])} elementos en el mapa", f'{stored} en el almacén']
-            strange = sum(not isinstance(row, list) or len(row) < 3 or rules.get_item_from_id(rules.num(row[0], -1)) is None for row in town['items'])
-            if strange + len(town.get('unknownItems') or []):
-                notes.append(f"{strange + len(town.get('unknownItems') or [])} no reconocidos")
-            path, old = next(((path, saves[user_id]) for path, saves in copies if user_id in saves), (None, None))
-            if old is None:
+            unread = len(town.get('unknownItems') or [])
+            if unread:
+                notes.append(f'{unread} no reconocidos')
+            own = history.get(user_id, [])
+            own += [(f'copia interna ({str(at)[:16]})', str(at), json.loads(old)) for old, at in
+                    database.execute(conn, 'SELECT payload, created_at FROM save_backups WHERE user_id=%s', (user_id,)).fetchall()]
+            own = [(label, copy) for label, _, copy in sorted(own, key=lambda entry: entry[1], reverse=True) if copy.get('maps')]
+            # La experiencia nunca baja: si la copia tiene más, después se reinició la partida a propósito.
+            resets = [label for label, copy in own if rules.num(copy['maps'][0].get('xp')) > town['xp']]
+            if resets:
+                own = [(label, copy) for label, copy in own if label not in resets]
+                print(f'{username}: partida reiniciada después de {resets[0]}; lo anterior no se mezcla con la nueva')
+            lost = Counter()
+            for _, copy in own:
+                lost |= missing(copy, save)
+            no_hall = hall_of(save) is None
+            if not own and not no_hall:
                 print(f"{username}: sin copia con la que comparar ({', '.join(notes)})")
                 continue
-            lost = missing(old, save)
-            if not lost:
+            if not lost and not no_hall:
                 print(f"{username}: completa ({', '.join(notes)})")
                 continue
-            print(f"{username}: faltan {sum(lost.values())} respecto a {path.parent.name} ({', '.join(notes)})")
+            parts = (['EL AYUNTAMIENTO'] if no_hall else []) + ([f'{sum(lost.values())} elementos'] if lost else [])
+            print(f"{username}: faltan {' y '.join(parts)} ({', '.join(notes)})")
+            if no_hall:
+                seen = next(((label, hall_of(copy)) for label, copy in own if hall_of(copy)), None)
+                print(f'    Ayuntamiento: {name(seen[1][0])}, visto por última vez en {seen[0]}' if seen
+                      else f'    Ayuntamiento: ya faltaba en las {len(own)} copias que hay, desde {own[-1][0] if own else "siempre"}')
             for item_id, amount in lost.most_common():
                 print(f'    {amount} × {name(item_id)} (id {item_id})')
             if options.recuperar:
                 database.execute(conn, 'INSERT INTO save_backups (id,user_id,payload) VALUES (%s,%s,%s)', (str(uuid.uuid4()), user_id, payload))
-                gifts = save.setdefault('privateState', {}).setdefault('gifts', [])
-                for item_id, amount in lost.items():
-                    gifts.extend([0] * (item_id + 1 - len(gifts)))
-                    gifts[item_id] = rules.num(gifts[item_id]) + amount
+                if no_hall:
+                    hall = restore_hall(save, own)
+                    print(f'    → {name(hall[0])} puesto en la casilla {hall[1]},{hall[2]}' if hall
+                          else '    → NO hay un hueco libre de 4×4 para el ayuntamiento: deja uno y repite')
+                placed, kept = restore_items(save, own)
                 # La nueva generación obliga a recargar a quien tuviera el juego abierto.
                 database.execute(conn, 'UPDATE game_saves SET payload=%s, updated_at=CURRENT_TIMESTAMP, save_version=save_version+1 WHERE user_id=%s',
                                  (json.dumps(save, separators=(',', ':'), ensure_ascii=False), user_id))
                 database.execute(conn, 'UPDATE accounts SET game_generation=game_generation+1 WHERE user_id=%s', (user_id,))
-                database.record_event(conn, user_id, 'recovery', f'{sum(lost.values())} items returned to storage')
-                print('    → devuelto a Construir → Almacén')
+                database.record_event(conn, user_id, 'recovery', f'{"town hall, " if no_hall else ""}{sum(placed.values())} items placed, {sum(kept.values())} stored')
+                print(f'    → {sum(placed.values())} devueltos a su sitio en el mapa y {sum(kept.values())} a Construir → Almacén')
     print('\nTerminado', time.strftime('%Y-%m-%d %H:%M:%S'))
 
 

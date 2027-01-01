@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Revisa todas las cuentas contra la copia previa al primer despliegue.
+# Revisa todas las cuentas contra todas las copias de seguridad.
 #
 #   bash oci/cuentas.sh                               solo mira
-#   bash oci/cuentas.sh --recuperar [--cuenta NOMBRE] devuelve lo que falta al almacén
+#   bash oci/cuentas.sh --recuperar [--cuenta NOMBRE] devuelve lo que falta a su sitio (o al almacén) y el ayuntamiento
 #
 # Usa el mismo Python y la misma base de datos que el servicio en marcha.
 set -Eeuo pipefail

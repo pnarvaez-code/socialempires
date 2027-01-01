@@ -1053,7 +1053,7 @@ def test_resurrect_hero_saves_the_unit():
 
 def test_item_commands_accept_numbers_sent_as_text():
     c = app.test_client(); register(c); uid = user_id(c)
-    item = read_save(uid)['maps'][0]['items'][0]
+    item = read_save(uid)['maps'][0]["items"][1]  # el 0 es el ayuntamiento, que no se vende
     before = len(read_save(uid)['maps'][0]['items'])
     response = send_commands(c, uid, ('sell', [str(item[1]), str(item[2]), str(item[0]), 0, True, 'test']))
     assert response.status_code == 200

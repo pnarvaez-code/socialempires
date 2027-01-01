@@ -352,10 +352,61 @@ def test_review_finds_and_returns_what_was_lost(player, tmp_path):
     assert player.save()['stored'] == saved['stored'], 'sin --recuperar no cambia nada'
     assert 'faltan' not in review(tmp_path, '--recuperar', '--cuenta', other.name)
     review(tmp_path, '--recuperar')
-    assert player.save()['stored'] == {'2': 1, '512': 2}
-    assert len(player.save()['map']['items']) == len(saved['map']['items'])
+    assert player.save()['stored'] == {'2': 1}, 'lo perdido vuelve a su sitio'
+    assert sorted(row[:3] for row in player.save()['map']['items'] if row[0] == 512 and row[2] == 60) == [[512, 60, 60], [512, 61, 60]]
     assert 'faltan' not in review(tmp_path, '--recuperar')
-    assert player.save()['stored'] == {'2': 1, '512': 2}, 'repetirlo no duplica'
+    assert len(player.save()['map']['items']) == len(saved['map']['items']) + 2, 'repetirlo no duplica'
+
+
+def test_review_gives_back_the_town_hall(player, tmp_path):
+    import sqlite3
+    from html5_game import TOWN_HALLS
+    halls = lambda who: [row[:3] for row in who.save()['map']['items'] if row[0] in TOWN_HALLS]
+    lonely, blocked, fresh = Player().register(), Player().register(), Player().register()
+
+    def lose(save, town):
+        town['items'] = [row for row in town['items'] if row[0] not in TOWN_HALLS]
+
+    lonely.edit(lambda save, town: (lose(save, town), town.update(level=56, xp=8000)))
+    player.edit(lambda save, town: next(row for row in town['items'] if row[0] == 26).__setitem__(0, 140))
+    fresh.edit(lambda save, town: (town.update(xp=5000), town['items'].append([511, 60, 60, 0, 0, 0])))
+    folder = tmp_path / 'copias' / '20260101-000000'
+    folder.mkdir(parents=True)
+    with sqlite3.connect(tmp_path / 'game.sqlite3') as source, sqlite3.connect(folder / 'game.sqlite3') as copy:
+        source.backup(copy)
+    player.edit(lose)
+    blocked.edit(lambda save, town: (lose(save, town), town['items'].extend([[2, 52, 52, 0, 0, 0], [512, 50, 50, 0, 0, 0]])))
+    fresh.edit(lambda save, town: (town.update(xp=0), town['items'].pop()))
+
+    text = review(tmp_path)
+    assert f'{player.name}: faltan EL AYUNTAMIENTO' in text and f'{lonely.name}: faltan EL AYUNTAMIENTO' in text
+    assert f'{fresh.name}: partida reiniciada' in text and f'{fresh.name}: completa' not in text.split('reiniciada')[0]
+    assert not halls(player), 'mirar no cambia nada'
+    review(tmp_path, '--recuperar')
+    assert halls(player) == [[140, 52, 52]], 'el mismo, en su sitio'
+    assert halls(lonely) == [[141, 52, 52]], 'sin copia que lo tenga, uno nuevo'
+    assert len(halls(blocked)) == 1 and halls(blocked) != [[26, 52, 52]], 'con el sitio ocupado, al lado'
+    assert 511 not in [row[0] for row in fresh.save()['map']['items']], 'un reinicio a propósito no se deshace'
+    again = review(tmp_path, '--recuperar')
+    assert 'faltan' not in again and len(halls(player)) == len(halls(blocked)) == 1
+
+
+def test_old_client_cannot_delete_a_town_hall(monkeypatch):
+    import command
+    save = {'maps': [{'items': [[26, 52, 52, 0, 0, 0], [2, 40, 40, 0, 0, 0], [512, 60, 60, 0, 0, 0]], 'xp': 0, 'coins': 0, 'wood': 0, 'food': 0, 'stone': 0, 'level': 1}],
+            'playerInfo': {'cash': 0}, 'privateState': {'gifts': []}}
+    monkeypatch.setattr(command, 'session', lambda user: save)
+    ids = lambda: [row[0] for row in save['maps'][0]['items']]
+    command.do_command('x', 'kill', [52, 52, 26, 0, 'b'])
+    for reason in ('KILL', 'OUTOB', 'BLDZE'):
+        command.do_command('x', 'sell', [52, 52, 26, 0, 1, reason])
+    command.do_command('x', 'store_item', [52, 52, 0, 26])
+    command.do_command('x', 'store_item_frombug', [52, 52, 0, 26])
+    command.do_command('x', 'kill', [45, 45, 2, 0, 'b'])
+    assert ids() == [26, 2, 512] and save['privateState']['gifts'] == []
+    command.do_command('x', 'kill', [62, 60, 512, 0, 'u'])
+    command.do_command('x', 'sell', [52, 52, 26, 0, 1, 'UPGR'])
+    assert ids() == [2], 'las bajas y la mejora siguen funcionando'
 
 
 def test_level_up_pays_reward(player):

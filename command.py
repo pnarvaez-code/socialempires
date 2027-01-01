@@ -33,6 +33,13 @@ def get_strategy_type(id):
 def _to_int(val):
     return int(round(float(val)))
 
+TOWN_HALL_IDS = {26, 139, 140, 141, 289, 321, 322, 50001, 50007, 50015, 50018, 50019}
+
+
+def is_unit_id(item_id):
+    return get_attribute_from_item_id(item_id, "type") == "u"
+
+
 def find_item(items, x, y, item_id=None, max_dist=0):
     """Match a map item; tolerates strings, floats, and small movement drift."""
     try:
@@ -411,11 +418,12 @@ def do_command(USERID, cmd, args):
         bool_dont_modify_resources = args[4]
         reason = args[5]
         print("Remove", str(get_name_from_item_id(id)), "from", f"({x},{y}). Reason: {reason}")
-        if str(reason) == "KILL" and int(id) in {26, 139, 140, 141, 289, 321, 322, 50001, 50007, 50015, 50018, 50019}:
-            print("Protected Town Hall from KILL:", id)
+        # El ayuntamiento solo se quita al mejorarlo: el cliente manda enseguida el nuevo.
+        if int(id) in TOWN_HALL_IDS and str(reason) != "UPGR":
+            print("Protected Town Hall:", id)
             return
         map = save["maps"][town_id]
-        item = find_item(map["items"], x, y, id, max_dist=40 if str(reason) == "KILL" else 2)
+        item = find_item(map["items"], x, y, id, max_dist=40 if str(reason) == "KILL" and is_unit_id(id) else 2)
         if item is not None:
             map["items"].remove(item)
         if not bool_dont_modify_resources:
@@ -432,8 +440,12 @@ def do_command(USERID, cmd, args):
         town_id = args[3]
         type = args[4]
         print("Kill", str(get_name_from_item_id(id)), "from", f"({x},{y}).")
+        # Al atacar otro pueblo llegan las bajas del rival: sin esto borraban el ayuntamiento y los edificios propios.
+        if int(id) in TOWN_HALL_IDS:
+            print("Protected Town Hall:", id)
+            return
         map = save["maps"][town_id]
-        item = find_item(map["items"], x, y, id, max_dist=40)
+        item = find_item(map["items"], x, y, id, max_dist=40 if is_unit_id(id) else 0)
         if item is not None:
             apply_collect_xp(map, id)
             map["items"].remove(item)
@@ -560,6 +572,9 @@ def do_command(USERID, cmd, args):
         y = args[1]
         town_id = int(args[2])
         item_id = int(args[3])
+        if item_id in TOWN_HALL_IDS:
+            print("Protected Town Hall:", item_id)
+            return
         print("Store", str(get_name_from_item_id(item_id)), "from", f"({x},{y})")
         map = save["maps"][town_id]
         item = find_item(map["items"], x, y, item_id)
@@ -1027,6 +1042,9 @@ def do_command(USERID, cmd, args):
         y = args[1]
         town_id = int(args[2])
         item_id = int(args[3])
+        if item_id in TOWN_HALL_IDS:
+            print("Protected Town Hall:", item_id)
+            return
         print("Store (frombug)", str(get_name_from_item_id(item_id)), "from", f"({x},{y})", flush=True)
         map = save["maps"][town_id]
         item = find_item(map["items"], x, y, item_id)
