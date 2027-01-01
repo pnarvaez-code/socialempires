@@ -3,6 +3,7 @@
 #
 #   bash oci/cuentas.sh                               solo mira
 #   bash oci/cuentas.sh --recuperar [--cuenta NOMBRE] devuelve lo que falta a su sitio (o al almacén) y el ayuntamiento
+#   bash oci/cuentas.sh --limpiar [--cuenta NOMBRE]   quita lo que una recuperación trajo de antes de un reinicio
 #
 # Usa el mismo Python y la misma base de datos que el servicio en marcha.
 set -Eeuo pipefail

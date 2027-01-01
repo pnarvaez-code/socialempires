@@ -391,6 +391,35 @@ def test_review_gives_back_the_town_hall(player, tmp_path):
     assert 'faltan' not in again and len(halls(player)) == len(halls(blocked)) == 1
 
 
+def test_cleaning_removes_only_what_came_from_before_a_reset(player, tmp_path):
+    """Como pasó en el servidor: una recuperación mezcló el pueblo de antes del reinicio con el actual."""
+    import sqlite3
+    db = tmp_path / 'game.sqlite3'
+    (tmp_path / 'copias').mkdir()
+    state = {}
+    player.edit(lambda save, town: state.update(now=json.dumps(save)))
+
+    def backup(key, at, change):
+        save = json.loads(state['now'])
+        change(save['maps'][0]['items'])
+        with sqlite3.connect(db) as conn:
+            user = conn.execute('SELECT user_id FROM accounts WHERE username=?', (player.name,)).fetchone()[0]
+            conn.execute('INSERT INTO save_backups (id,user_id,payload,created_at) VALUES (?,?,?,?)', (key, user, json.dumps(save), at))
+
+    import uuid
+    camp = [[305, 45, 45, 0, 0, 0], [305, 46, 45, 0, 0, 0], [504, 70, 70, 0, 0, 0]]
+    backup(f'1765000000000000000-{uuid.uuid4()}', '2026-12-06 23:43:00', lambda items: items.extend(camp))
+    assert 'faltan' not in review(tmp_path), 'lo de antes del reinicio no falta'
+    backup(str(uuid.uuid4()), '2027-01-01 07:04:00', lambda items: None)  # Justo antes de la recuperación equivocada.
+    bought = [511, 62, 62, 0, 0, 0]
+    player.edit(lambda save, town: (town['items'].extend([camp[0], camp[2], bought]), save['privateState'].update(gifts=[0] * 305 + [1])))
+    assert 'sobran 3' in review(tmp_path)
+    assert '3 quitados' in review(tmp_path, '--limpiar')
+    rows = [row[:3] for row in player.save()['map']['items']]
+    assert len(rows) == len(json.loads(state['now'])['maps'][0]['items']) + 1 and bought[:3] in rows and player.save()['stored'] == {}
+    assert 'nada que limpiar' in review(tmp_path, '--limpiar') and 'faltan' not in review(tmp_path, '--recuperar')
+
+
 def test_old_client_cannot_delete_a_town_hall(monkeypatch):
     import command
     save = {'maps': [{'items': [[26, 52, 52, 0, 0, 0], [2, 40, 40, 0, 0, 0], [512, 60, 60, 0, 0, 0]], 'xp': 0, 'coins': 0, 'wood': 0, 'food': 0, 'stone': 0, 'level': 1}],

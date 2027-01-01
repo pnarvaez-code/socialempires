@@ -2,6 +2,7 @@
 
     python tools/revisar_cuentas.py                          solo lectura
     python tools/revisar_cuentas.py --recuperar [--cuenta X] devuelve lo perdido
+    python tools/revisar_cuentas.py --limpiar [--cuenta X]   quita lo que una recuperación trajo de antes de un reinicio
 
 Cuenta edificios y tropas estén donde estén: en el mapa, dentro de un edificio, en
 entrenamiento o en un almacén. No distingue lo perdido de lo vendido a propósito.
@@ -71,14 +72,55 @@ def missing(old, new):
 
 
 def read_copy(path):
-    """[(fecha, usuario, partida)] de un archivo: la partida de entonces y las que se guardaron al reiniciarla."""
+    """[(fecha, usuario, id, partida)] de un archivo: la partida de entonces (sin id) y las de save_backups."""
     with sqlite3.connect(f'file:{path}?mode=ro', uri=True) as conn:
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         found = []
-        for table, moment in (('game_saves', 'updated_at'), ('save_backups', 'created_at')):
+        for table, moment, key in (('game_saves', 'updated_at', "''"), ('save_backups', 'created_at', 'id')):
             if table in tables:
-                found += [(str(at), user, json.loads(payload)) for user, payload, at in conn.execute(f'SELECT user_id, payload, {moment} FROM {table}')]
+                found += [(str(at), user, key_id, json.loads(payload)) for user, payload, at, key_id in
+                          conn.execute(f'SELECT user_id, payload, {moment}, {key} FROM {table}')]
         return found
+
+
+def kind_of(key, at):
+    """Por qué se guardó una copia interna: el panel la hace al reiniciar; esta herramienta, al recuperar o limpiar."""
+    if key.startswith(('recuperar-', 'limpiar-')):
+        return key.split('-')[0]
+    return 'recuperar' if len(key) == 36 and at >= '2026-12-31' else 'reinicio'
+
+
+def leftovers(save, before, old, valid):
+    """Lo que la recuperación añadió y solo estaba en copias anteriores al reinicio."""
+    lost, fair = Counter(), Counter()
+    for copy in old:
+        lost |= missing(copy, before)
+    for copy in valid:
+        fair |= missing(copy, before)
+    return (lost - fair) & (inventory(save) - inventory(before))
+
+
+def clean(save, before, extra):
+    """Quita `extra`: primero del mapa lo que no estaba antes de recuperar y después del almacén."""
+    town, left = save['maps'][0], Counter(extra)
+    gifts = save.get('privateState', {}).get('gifts') or []
+    known = Counter(tuple(rules.num(value) for value in row[:3]) for row in before['maps'][0]['items'])
+    kept = []
+    for row in town['items']:
+        spot = tuple(row[:3])
+        if known[spot] > 0:
+            known[spot] -= 1
+        elif left[row[0]] > 0 and not row[6] and not rules.queue_of(row):
+            left[row[0]] -= 1
+            continue
+        kept.append(row)
+    town['items'] = kept
+    for item_id, amount in (+left).items():
+        if len(gifts) > item_id:
+            used = min(amount, rules.num(gifts[item_id]))
+            gifts[item_id] = rules.num(gifts[item_id]) - used
+            left[item_id] -= used
+    return sum(extra.values()) - sum((+left).values())
 
 
 def hall_of(save):
@@ -146,30 +188,42 @@ def restore_items(save, copies):
     return placed, stored
 
 
+def store(conn, user_id, save, summary):
+    # La nueva generación obliga a recargar a quien tuviera el juego abierto.
+    database.execute(conn, 'UPDATE game_saves SET payload=%s, updated_at=CURRENT_TIMESTAMP, save_version=save_version+1 WHERE user_id=%s',
+                     (json.dumps(save, separators=(',', ':'), ensure_ascii=False), user_id))
+    database.execute(conn, 'UPDATE accounts SET game_generation=game_generation+1 WHERE user_id=%s', (user_id,))
+    database.record_event(conn, user_id, 'recovery', summary)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--copias', default=str(Path.home() / 'socialempires-backups'))
     parser.add_argument('--copia', help='archivo .sqlite3 concreto')
     parser.add_argument('--cuenta', help='solo este usuario')
     parser.add_argument('--recuperar', action='store_true')
+    parser.add_argument('--limpiar', action='store_true')
     options = parser.parse_args()
+    if options.limpiar and options.recuperar:
+        parser.error('usa --recuperar o --limpiar, no los dos a la vez')
+    writing = options.recuperar or options.limpiar
 
     files = [Path(options.copia)] if options.copia else sorted(Path(options.copias).glob('*/*.sqlite3'))
     history = {}
     for path in files:
-        for at, user, save in read_copy(path):
-            history.setdefault(user, []).append((f'{path.parent.name} ({at[:16]})', at, save))
+        for at, user, key, save in read_copy(path):
+            history.setdefault(user, []).append((f'{path.parent.name} ({at[:16]})', at, key, save))
     print('Copias con partidas:', ', '.join(path.parent.name for path in files) or 'ninguna')
     print('Base de datos actual:', 'PostgreSQL' if database.postgres() else os.environ.get('LOCAL_DATABASE_PATH', 'saves/accounts.sqlite3'))
-    print('Modo:', 'RECUPERAR' if options.recuperar else 'solo lectura, no cambia nada', '\n')
+    print('Modo:', 'RECUPERAR' if options.recuperar else 'LIMPIAR' if options.limpiar else 'solo lectura, no cambia nada', '\n')
     if not database.postgres() and not Path(os.environ.get('LOCAL_DATABASE_PATH', 'saves/accounts.sqlite3')).is_file():
         sys.exit('No encuentro la base de datos actual; no hago nada.')
 
     with database.connection() as conn:
-        if options.recuperar and not database.postgres():
+        if writing and not database.postgres():
             conn.execute('BEGIN IMMEDIATE')
         rows = database.execute(conn, '''SELECT a.user_id, a.username, s.payload FROM accounts a
-            JOIN game_saves s ON s.user_id=a.user_id ORDER BY a.username''' + (' FOR UPDATE OF s' if options.recuperar and database.postgres() else '')).fetchall()
+            JOIN game_saves s ON s.user_id=a.user_id ORDER BY a.username''' + (' FOR UPDATE OF s' if writing and database.postgres() else '')).fetchall()
         for user_id, username, payload in rows:
             if options.cuenta and username.lower() != options.cuenta.lower():
                 continue
@@ -181,9 +235,35 @@ def main():
             if unread:
                 notes.append(f'{unread} no reconocidos')
             own = history.get(user_id, [])
-            own += [(f'copia interna ({str(at)[:16]})', str(at), json.loads(old)) for old, at in
-                    database.execute(conn, 'SELECT payload, created_at FROM save_backups WHERE user_id=%s', (user_id,)).fetchall()]
-            own = [(label, copy) for label, _, copy in sorted(own, key=lambda entry: entry[1], reverse=True) if copy.get('maps')]
+            own += [(f'copia interna ({str(at)[:16]})', str(at), key, json.loads(old)) for old, at, key in
+                    database.execute(conn, 'SELECT payload, created_at, id FROM save_backups WHERE user_id=%s', (user_id,)).fetchall()]
+            own = sorted((entry for entry in own if entry[3].get('maps')), key=lambda entry: entry[1], reverse=True)
+            last = {}  # Último reinicio, recuperación y limpieza: (fecha, partida de justo antes).
+            for _, at, key, copy in own:
+                if key:
+                    last.setdefault(kind_of(key, at), (at, copy))
+
+            def since(moment):
+                return [entry for entry in own if entry[1] > moment or (entry[1] == moment and not entry[2])]
+
+            reset, cleaned = last.get('reinicio', ('',))[0], last.get('limpiar', ('',))[0]
+            if reset and 'recuperar' in last and last['recuperar'][0] > max(reset, cleaned):
+                before, valid = last['recuperar'][1], since(reset)
+                extra = leftovers(save, before, [entry[3] for entry in own if entry not in valid],
+                                  [entry[3] for entry in valid if entry[1] <= last['recuperar'][0]])
+                if extra:
+                    print(f'{username}: sobran {sum(extra.values())} que la recuperación trajo de antes del reinicio de {reset[:16]}')
+                    for item_id, amount in extra.most_common():
+                        print(f'    {amount} × {name(item_id)} (id {item_id})')
+                    if options.limpiar:
+                        database.execute(conn, 'INSERT INTO save_backups (id,user_id,payload) VALUES (%s,%s,%s)', (f'limpiar-{uuid.uuid4()}', user_id, payload))
+                        print(f'    → {clean(save, before, extra)} quitados')
+                        store(conn, user_id, save, 'pre-reset items removed')
+                        continue
+            if options.limpiar:
+                print(f'{username}: nada que limpiar')
+                continue
+            own = [(label, copy) for label, _, _, copy in since(max(reset, cleaned))]
             # La experiencia nunca baja: si la copia tiene más, después se reinició la partida a propósito.
             resets = [label for label, copy in own if rules.num(copy['maps'][0].get('xp')) > town['xp']]
             if resets:
@@ -208,17 +288,13 @@ def main():
             for item_id, amount in lost.most_common():
                 print(f'    {amount} × {name(item_id)} (id {item_id})')
             if options.recuperar:
-                database.execute(conn, 'INSERT INTO save_backups (id,user_id,payload) VALUES (%s,%s,%s)', (str(uuid.uuid4()), user_id, payload))
+                database.execute(conn, 'INSERT INTO save_backups (id,user_id,payload) VALUES (%s,%s,%s)', (f'recuperar-{uuid.uuid4()}', user_id, payload))
                 if no_hall:
                     hall = restore_hall(save, own)
                     print(f'    → {name(hall[0])} puesto en la casilla {hall[1]},{hall[2]}' if hall
                           else '    → NO hay un hueco libre de 4×4 para el ayuntamiento: deja uno y repite')
                 placed, kept = restore_items(save, own)
-                # La nueva generación obliga a recargar a quien tuviera el juego abierto.
-                database.execute(conn, 'UPDATE game_saves SET payload=%s, updated_at=CURRENT_TIMESTAMP, save_version=save_version+1 WHERE user_id=%s',
-                                 (json.dumps(save, separators=(',', ':'), ensure_ascii=False), user_id))
-                database.execute(conn, 'UPDATE accounts SET game_generation=game_generation+1 WHERE user_id=%s', (user_id,))
-                database.record_event(conn, user_id, 'recovery', f'{"town hall, " if no_hall else ""}{sum(placed.values())} items placed, {sum(kept.values())} stored')
+                store(conn, user_id, save, f'{"town hall, " if no_hall else ""}{sum(placed.values())} items placed, {sum(kept.values())} stored')
                 print(f'    → {sum(placed.values())} devueltos a su sitio en el mapa y {sum(kept.values())} a Construir → Almacén')
     print('\nTerminado', time.strftime('%Y-%m-%d %H:%M:%S'))
 

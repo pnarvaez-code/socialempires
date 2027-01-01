@@ -231,7 +231,7 @@ Desde el almacén se puede vender (`sell_stored`) y se recupera el precio entero
 - Las tropas que caen en el propio imperio se levantan a los doce segundos; solo se pierden en las batallas.
 - «Almacén» pide confirmación. Lo guardado, y las tropas del almacén del cliente antiguo, se colocan desde Construir → Almacén.
 - Los elementos que el catálogo no reconoce se apartan en `unknownItems` y no se borran.
-- `bash oci/cuentas.sh` compara todas las cuentas con todas las copias; con `--recuperar` devuelve lo que falte a su sitio (o al almacén si está ocupado) y repone el ayuntamiento. No usa copias anteriores a un reinicio de la partida.
+- `bash oci/cuentas.sh` compara todas las cuentas con todas las copias; con `--recuperar` devuelve lo que falte a su sitio (o al almacén si está ocupado) y repone el ayuntamiento. No usa copias anteriores a un reinicio de la partida. `--limpiar` quita lo que una recuperación antigua trajo de ellas.
 
 ## Origen de las peticiones
 
