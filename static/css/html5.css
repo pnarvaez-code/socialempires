@@ -444,7 +444,8 @@ input:not([type='checkbox'], [type='radio'], [type='range']):focus { outline: 3p
 
 .mission { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .mission.off .foes { opacity: .7; }
-.mission-top, .mission-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.mission-foot .btn { margin-left: auto; }
+.mission-top, .mission-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
 .won { display: inline-flex; align-items: center; gap: 4px; color: var(--good); font-size: 13px; }
 .won .icon { width: 15px; height: 15px; }
 .foes { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px 6px; margin: 6px 0 0; padding: 0; list-style: none; }

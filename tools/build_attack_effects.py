@@ -132,6 +132,10 @@ def sheets():
             short = name[2:]
             if width >= 260 and width > height * 1.35 and left > -70 and short not in ('deathSonicBoom', 'violetSkull', 'goldenBall'):
                 meta['beam'] = round(width)
+                # Sin los primeros fotogramas, en los que el rayo aún está naciendo: el cliente ya lo estira hasta el enemigo.
+                meta['frames'] = [frame for frame in meta['frames'] if frame and frame[2] / meta['scale'] > width * 0.8]
+                middle = sorted(frame[3] for frame in meta['frames'])[len(meta['frames']) // 2]
+                meta['frames'] = [frame for frame in meta['frames'] if frame[3] <= middle * 1.25]  # El primero sale hinchado.
             elif short in ('violetSkull', 'deathSonicBoom', 'laser', 'thunderLightningBolt', 'dragonSkull'):
                 meta['turn'] = 0
             elif short in ('cr7Ball', 'miniFireball2'):
