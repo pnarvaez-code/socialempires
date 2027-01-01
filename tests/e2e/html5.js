@@ -376,6 +376,7 @@ const flows = {
       await page.locator('[data-tool="shop"]').click();
       await page.locator('.tab', { hasText: category }).click();
       if (!index) await t.shot('09-tienda');
+      if (['Edificios', 'Decoraciones', 'Maravillas'].includes(category)) check(await page.locator('#shop-cards [data-item="1344"]').isVisible(), `Social Wars está a la vista en «${category}»`);
       await page.locator('#shop-next').click();
       await page.waitForTimeout(250);
       const broken = await page.locator('#shop-cards img.thumb').evaluateAll(nodes => nodes.filter(node => node.complete && !node.naturalWidth).length);

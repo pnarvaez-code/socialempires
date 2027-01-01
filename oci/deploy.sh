@@ -150,6 +150,7 @@ healthy || undo
 [[ ! -f html5_menu.py ]] || curl -fsS -o /dev/null --max-time 15 "http://127.0.0.1:$PORT/api/html5/site" || undo
 trap - ERR
 say "Desplegado $(git log -1 --format='%h %s')"
+[[ -f saves/correo.json ]] || echo "Recuperar contraseña por correo está sin activar:  bash oci/correo.sh"
 echo "Comprueba ahora la web pública:  bash oci/check.sh https://socialempires.duckdns.org"
 echo "Para deshacer:                   bash oci/deploy.sh --rollback"
 exit 0

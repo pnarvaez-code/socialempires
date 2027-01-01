@@ -98,7 +98,7 @@ El botón «Menú» reúne sonido, juego, cuenta, ayuda y comunidad (`static/js/
 - **En línea:** jugadores con el juego visible en los últimos 150 segundos.
 - **Mis compras:** gasto de cash desde que existe esta versión.
 - **Comunidad y reportes:** se gestionan en `/admin`. Las redes sin enlace no se muestran.
-- **Recuperar contraseña:** `python3 tools/configurar_correo.py` en el servidor pide los datos SMTP, prueba el envío y los guarda en `saves/correo.json`.
+- **Recuperar contraseña:** `bash oci/correo.sh` en el servidor (usa `tools/configurar_correo.py`) pide los datos SMTP, prueba el envío y los guarda en `saves/correo.json`.
 - **Inglés:** `core/english.js`. Las pruebas fallan si queda un texto sin traducir.
 
 ## Interfaz de 2011
@@ -220,7 +220,7 @@ Su amigo John Narváez, el guerrero felino, se monta igual con `tools/build_john
 
 Los edificios se colocan en serie: tras el primero el cursor sigue armado hasta pulsar «Terminar» (o Esc, o el botón derecho), y BUILD se abre en la página del último artículo comprado, señalado con una cinta.
 
-Social Wars (1344) y Dragon City (1527) están en Maravillas (`LANDMARKS` en `static/js/ui/shop.js`). Pedro Narváez (9502), como Cuyo y John, es un personaje propio: se genera con `tools/build_pedro.py`.
+Social Wars (1344) y Dragon City (1527) están en Maravillas y al principio de Edificios y Decoraciones (`LANDMARKS` en `static/js/ui/shop.js`). Pedro Narváez (9502), como Cuyo y John, es un personaje propio: se genera con `tools/build_pedro.py`.
 
 En Personajes hay una sola ficha por dibujo (`copies()` en `html5_shop.py`): las misiones usaban copias del mismo personaje. Quien ya tenga una copia la conserva. Los distintos que se llamaban igual tienen nombre propio en `TWINS` (`html5_names.py`).
 

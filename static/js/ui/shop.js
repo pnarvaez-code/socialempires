@@ -63,6 +63,9 @@ export class Shop {
       items.sort(tab === 'characters' ? (a, b) => a.cost_type.localeCompare(b.cost_type) * -1 || a.cost - b.cost || a.id - b.id
         : (a, b) => (a.shelf === CIVILIZATION) - (b.shelf === CIVILIZATION) || a.shelf - b.shelf || a.display_order - b.display_order || a.id - b.id);
     }
+    // «Maravillas» es la última pestaña y en el móvil queda fuera de la pantalla: también abren estas dos.
+    const landmarks = this.products.filter(item => LANDMARKS.includes(item.id));
+    for (const tab of ['village', 'decorations']) this.shelves.get(tab)?.unshift(...landmarks);
     addEventListener('resize', () => { if (document.body.dataset.sheet === 'shop') this.fill(); });
   }
 
