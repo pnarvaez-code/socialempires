@@ -110,5 +110,6 @@ def portrait():
 
 if __name__ == '__main__':
     save(OUTPUT, poses(1), 1 / SIZE, STATES, 84)
-    save(HD, poses(1.8, Upscaler(Path(sys.argv[1]), 4) if len(sys.argv) > 1 else None), 1.8 / SIZE, STATES[:10], 78)
+    # En el juego se ve 3,5 veces más grande (COLOSSAL en html5_api.py).
+    save(HD, poses(3.85 * SIZE, Upscaler(Path(sys.argv[1]), 4) if len(sys.argv) > 1 else None), 3.85, STATES, 80)
     portrait()

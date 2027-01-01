@@ -966,7 +966,8 @@ def test_late_answers_do_not_reopen_a_closed_session(player, monkeypatch):
 def test_own_heroes_have_every_animation_and_their_portrait(client, number, name):
     hero = next(item for item in client.get('/api/html5/catalog').json if item['id'] == number)
     assert hero['thumb'] == f'/assets/html5/thumbs/{name}.jpg' and client.get(hero['thumb']).status_code == 200
-    for sprite, fewest in ((hero['sprite'], 20), (hero['hd'], 10)):
+    assert hero['size'] == 3.5, 'tan grande como un coloso'
+    for sprite, fewest in ((hero['sprite'], 20), (hero['hd'], 20)):
         meta = client.get(sprite.split('?')[0] + '.json').json
         assert len(meta['states']) >= fewest and meta['body'][1] > 100
         for state, frames in enumerate(meta['states']):

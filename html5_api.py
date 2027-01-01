@@ -25,6 +25,7 @@ from web_delivery import compress_json_response
 html5_bp = Blueprint('html5', __name__)
 SPRITES = os.path.join(ASSETS_DIR, 'html5', 'sprites')
 PUPPETS = os.path.join(os.path.dirname(SPRITES), 'puppets')
+COLOSSAL = {9500: 3.5, 9501: 3.5, 9502: 3.5}  # Cuyo, John y Pedro, tan altos como los colosos originales.
 DETAILED = os.path.join(os.path.dirname(SPRITES), 'hd')
 PORTRAITS = os.path.join(os.path.dirname(SPRITES), 'thumbs')  # Sustituyen a la miniatura original.
 CLIENT_FILES = ('static/js', 'static/css')
@@ -254,6 +255,8 @@ def catalog_items(language='es'):
             entry['puppet'] = versioned(PUPPETS, image)
         elif item['type'] == 'u' and image in detailed:
             entry['hd'] = versioned(DETAILED, image)
+        if entry['id'] in COLOSSAL:
+            entry['size'] = COLOSSAL[entry['id']]
         result.append(entry)
     return result
 

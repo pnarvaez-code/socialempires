@@ -220,7 +220,7 @@ Su amigo John Narváez, el guerrero felino, se monta igual con `tools/build_john
 
 Los edificios se colocan en serie: tras el primero el cursor sigue armado hasta pulsar «Terminar» (o Esc, o el botón derecho), y BUILD se abre en la página del último artículo comprado, señalado con una cinta.
 
-Social Wars (1344) y Dragon City (1527) están en Maravillas y al principio de Edificios y Decoraciones (`LANDMARKS` en `static/js/ui/shop.js`). Pedro Narváez (9502), como Cuyo y John, es un personaje propio: se genera con `tools/build_pedro.py`.
+Social Wars (1344) y Dragon City (1527) están en Maravillas y al principio de Edificios y Decoraciones (`LANDMARKS` en `static/js/ui/shop.js`). Pedro Narváez (9502), como Cuyo y John, es un personaje propio: se genera con `tools/build_pedro.py`. Los tres son tan altos como los colosos originales (`COLOSSAL` en `html5_api.py`) y su atlas `hd` trae todas las animaciones.
 
 En Personajes hay una sola ficha por dibujo (`copies()` en `html5_shop.py`): las misiones usaban copias del mismo personaje. Quien ya tenga una copia la conserva. Los distintos que se llamaban igual tienen nombre propio en `TWINS` (`html5_names.py`).
 

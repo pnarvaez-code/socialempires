@@ -27,7 +27,10 @@ const FONT = '"Eras Bold", "Arial Rounded", system-ui, sans-serif';
 // árboles según el bioma, ranchos según sus ocupantes, minas terminadas o en obras.
 // Ancho y alto de una unidad para el aro, la barra de vida y los clics; las grandes lo traen en su atlas.
 const SOLDIER = [52, 74];
-const bodyOf = entity => (entity.item.sprite && sprite(entity.item.sprite).meta?.body) || SOLDIER;
+const bodyOf = entity => {
+  const body = (entity.item.sprite && sprite(entity.item.sprite).meta?.body) || SOLDIER;
+  return entity.item.size ? body.map(side => side * entity.item.size) : body;
+};
 
 function staticFrame(image, stateIndex, entity, skin) {
   const state = image.meta.states[stateIndex];
@@ -427,7 +430,8 @@ export class Engine {
       const state = unitState(image, entity.anim, entity.direction);
       picked = frameOf(image, state, this.elapsed(entity, now), entity.anim !== ANIM.DIE);
       // De cerca se usa el atlas en alta definición, si trae esa animación.
-      const fine = item.hd && this.mode !== 'low' && this.camera.zoom * this.quality > image.scale ? detail(item.hd, false, this.camera.zoom * this.quality * this.sizeOf(entity)) : null;
+      const need = this.camera.zoom * this.quality * this.sizeOf(entity);
+      const fine = item.hd && (this.mode !== 'low' || item.size) && need > image.scale ? detail(item.hd, false, need) : null;
       if (fine && state < fine.meta.states.length) {
         const better = frameOf(fine, state, this.elapsed(entity, now));
         if (better.frame) { picked = better; image = fine; }
@@ -542,7 +546,8 @@ export class Engine {
     return 1;
   }
 
-  sizeOf({ item, scale }) { return ((item.giant ??= GIANT.test(item.groups || '')) ? this.giants : 1) * (scale || 1); }
+  // `size` es el tamaño propio de los héroes gigantes: Cuyo, John y Pedro.
+  sizeOf({ item, scale }) { return ((item.giant ??= Boolean(item.size) || GIANT.test(item.groups || '')) ? this.giants : 1) * (item.size || 1) * (scale || 1); }
 
   drawPlaceholder(g, entity) {
     const { item } = entity;
@@ -715,6 +720,7 @@ export class Engine {
       const dy = point.y - (entity.sy + 5 - height / 2);
       const distance = Math.hypot(dx, dy * 0.7);
       if (Math.abs(dx) >= width / 2 + slack || Math.abs(dy) >= height / 2 + 5 + slack) continue;
+      if (entity.item.size && !this.touches(entity, point)) continue; // Entre las piernas de un gigante se puede pulsar lo de detrás.
       if (distance < bestDistance) { best = entity; bestDistance = distance; }
       if (armed && entity.side === 1 && distance < foeDistance) { foe = entity; foeDistance = distance; }
     }
@@ -726,6 +732,15 @@ export class Engine {
     const tile = toTile(point.x, point.y);
     return this.visible.find(entity => !entity.unit && !entity.dead && tile.x <= entity.x && tile.x > entity.x - entity.width
       && tile.y <= entity.y && tile.y > entity.y - entity.height) || null;
+  }
+
+  touches(entity, point) {
+    const place = this.placement(entity);
+    if (!place) return true;
+    const px = (point.x - entity.sx) * place.mirror - place.x;
+    const py = point.y - entity.sy - place.y;
+    return px >= 0 && py >= 0 && px < place.w && py < place.h
+      && place.image.opaque(place.frame[0] + px / place.w * place.frame[2], place.frame[1] + py / place.h * place.frame[3]);
   }
 
   // Edificios que se tocan en ese punto, del de delante al del fondo.

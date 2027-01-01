@@ -89,5 +89,5 @@ def save(folder, sheet, scale, states, quality):
 if __name__ == '__main__':
     poses = Image.open(ART / 'john_poses.webp').convert('RGBA')
     save(OUTPUT, poses, 1.12, STATES, 86)
-    save(HD, poses, 2.2, STATES[:15], 82)
+    save(HD, poses, 3.85, STATES, 80)  # En el juego se ve 3,5 veces más grande (COLOSSAL en html5_api.py).
     Image.open(ART / 'john_retrato.webp').convert('RGB').resize((240, 240), Image.LANCZOS).save(ROOT / 'assets/html5/thumbs/john_narvaez.jpg', quality=88)
