@@ -10,7 +10,7 @@ import { BIG, Entity, TILE_X, TILE_Y, toTile, toWorld } from './world.js';
 
 export const LAND = [['terreno', '#76c138'], ['terrenodesierto', '#f4cf6a'], ['terrenohielo', '#eef9fc'], ['terrenomar2', '#1dc2f3'],
   ['terrenomineral', '#983f18'], ['terrenoselva', '#3e8f09'], ['terrenonubes', '#ecf2f9']];
-const GREEN = '#35d86a';
+const GOLD = '#ffd84a';
 const RED = '#ff3b2e';
 // Los aros de 2011 (PeanaMC): amarillo lo tuyo, rojo el enemigo y plateado lo demás.
 const RINGS = { own: ['#fedf00', '#e4a800'], foe: ['#fe2900', '#bb0f00'], other: ['#f2f2f2', '#b5b5b5'] };
@@ -694,12 +694,12 @@ export class Engine {
     if (this.ghostEntity?.item !== item) this.ghostEntity = new Entity([0, 0, 0, 0], item);
     Object.assign(this.ghostEntity, { x, y, sx: point.x, sy: point.y, mirror: 1 });
     this.ghostEntity.row = [item.id, x, y, orientation, 0, 0, [], {}];
-    if (ok && this.ghostEntity.unit) this.drawEntity(g, this.ghostEntity, this.now);
-    else this.drawMark(g, this.ghostEntity, this.now, ok ? GREEN : RED);
+    if (ok) this.drawEntity(g, this.ghostEntity, this.now);
+    else this.drawMark(g, this.ghostEntity, this.now, RED);
   }
 
-  // Rojo, lo que se va a quitar; verde, el edificio elegido para moverlo o usarlo.
-  toneOf(entity) { return this.emit('doomed', entity) ? RED : GREEN; }
+  // Rojo, lo que se va a quitar; dorado, el borde del edificio elegido, que conserva sus colores.
+  toneOf(entity) { return this.emit('doomed', entity) ? RED : GOLD; }
 
   // Se dibujan otra vez por encima de todo: lo elegido se distingue aunque esté entre cien torres iguales.
   // Los personajes no se tiñen (en 2011 tampoco), salvo el que se va a quitar.
@@ -712,12 +712,12 @@ export class Engine {
     for (const entity of this.visible) if (marked.has(entity)) this.drawMark(g, entity, now, this.toneOf(entity));
   }
 
-  // Contorno y tinte con la silueta exacta del dibujo.
+  // Contorno con la silueta exacta del dibujo. Solo el rojo tiñe además el dibujo entero.
   drawMark(g, entity, now, color) {
     const place = this.placement(entity, now);
     if (!place) return;
     const { base, quality } = this;
-    const edge = Math.max(2, 4 * quality);
+    const edge = color === RED ? Math.max(2, 4 * quality) : Math.max(1.5, 2.5 * quality);
     const slack = edge * 2 + place.w * 0.12 * base.a; // Las piezas de un dragón salen algo del recorte.
     const left = entity.sx + (place.mirror < 0 ? -place.x - place.w : place.x);
     const x = Math.floor(Math.max(-slack, left * base.a + base.e - slack));
@@ -749,9 +749,11 @@ export class Engine {
     g.setTransform(1, 0, 0, 1, 0, 0);
     for (let step = 0; step < 8; step += 1) g.drawImage(tint.canvas, 0, 0, w, h, x + Math.cos(step * Math.PI / 4) * edge, y + Math.sin(step * Math.PI / 4) * edge, w, h);
     g.drawImage(shape.canvas, 0, 0, w, h, x, y, w, h);
-    g.globalAlpha = 0.42 + Math.sin(this.now * 5) * 0.1;
-    g.drawImage(tint.canvas, 0, 0, w, h, x, y, w, h);
-    g.globalAlpha = 1;
+    if (color === RED) {
+      g.globalAlpha = 0.42 + Math.sin(this.now * 5) * 0.1;
+      g.drawImage(tint.canvas, 0, 0, w, h, x, y, w, h);
+      g.globalAlpha = 1;
+    }
     g.setTransform(base);
   }
 

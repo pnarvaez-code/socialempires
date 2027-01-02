@@ -436,7 +436,7 @@ const flows = {
 
     const houses = await t.count(1);
     const trees = await t.state(() => { const { app, eco } = window.socialEmpires; return app.home.world.entities.filter(entity => eco.state.config.trees.includes(entity.id)).length; });
-    // El edificio elegido se ve verde y lo que se va a quitar, rojo: se mide en los píxeles del mapa, no en el código.
+    // El edificio elegido conserva sus colores y lo que se va a quitar se ve rojo: se mide en los píxeles del mapa, no en el código.
     // `part`: qué trozo del dibujo se mira, en fracciones de su ancho y su alto.
     const tint = (wanted = 26, part = [0, 0, 1, 1]) => t.state(async ([id, [left, top, wide, tall]]) => {
       const { engine } = window.socialEmpires;
@@ -455,15 +455,16 @@ const flows = {
     await t.state(() => { const { engine } = window.socialEmpires; const hall = engine.world.entities.find(other => other.id === 26); engine.select([]); engine.center(hall.x, hall.y); });
     await page.mouse.move(5, 400);
     await page.waitForTimeout(600);
-    const plain = await tint();
+    const heart = [0.3, 0.45, 0.4, 0.3];
+    const plain = await tint(26, heart);
     await t.state(() => { const { engine } = window.socialEmpires; engine.select([engine.world.entities.find(other => other.id === 26)]); });
     await page.waitForTimeout(400);
-    const green = await tint();
+    const chosen = await tint(26, heart);
     await t.state(() => { const { app, engine } = window.socialEmpires; app.home.removing(true); engine.select([engine.world.entities.find(other => other.id === 26)]); });
     await page.waitForTimeout(400);
-    const red = await tint();
+    const red = await tint(26, heart);
     await t.state(() => { const { app, engine } = window.socialEmpires; app.home.removing(false); engine.select([]); });
-    check(green[1] - green[0] > plain[1] - plain[0] + 15 && red[0] - red[1] > plain[0] - plain[1] + 15, `el edificio elegido resalta en verde y lo que se va a quitar en rojo (${[plain, green, red].map(pair => pair.map(Math.round).join('/')).join(' · ')})`);
+    check(Math.abs(chosen[0] - plain[0]) < 6 && Math.abs(chosen[1] - plain[1]) < 6 && red[0] - red[1] > plain[0] - plain[1] + 15, `el edificio elegido conserva sus colores y lo que se va a quitar sale en rojo (${[plain, chosen, red].map(pair => pair.map(Math.round).join('/')).join(' · ')})`);
     // Un personaje elegido conserva sus colores: solo lleva el aro amarillo de 2011 en el suelo.
     const troop = await t.state(() => {
       const { engine } = window.socialEmpires;
