@@ -1124,6 +1124,9 @@ const flows = {
       await page.locator('[data-tool="shop"]').click();
       await page.locator('#sheet-close').click();
     };
+    // Cuando las tropas vencen a los trolls de casa llega otra patrulla, con dibujos nuevos: que llegue antes de medir.
+    await t.state(() => { const { home } = window.socialEmpires.app; home.world.entities.filter(entity => entity.side === 1).forEach(troll => home.simulation.kill(troll)); });
+    await page.waitForTimeout(1500);
     await trip(true);
     await trip(true);
     const before = await measure();
@@ -1547,6 +1550,14 @@ const flows = {
     check(true, 'en móvil se construye tocando la tienda y «Colocar»');
     await page.locator('#place-cancel').tap();
     await t.click({ id: 26 });
+    // Con el dedo, el clic llega un poco después de levantarlo: el botón tiene que seguir ahí aunque entretanto llegue una respuesta.
+    check(await t.state(async () => {
+      const button = document.querySelector('[data-action="train"]');
+      for (const name of ['pointerdown', 'pointerup']) button.dispatchEvent(new PointerEvent(name, { bubbles: true, pointerType: 'touch' }));
+      await new Promise(resolve => setTimeout(resolve, 30));
+      await window.socialEmpires.app.home.act('settle');
+      return button.isConnected;
+    }), 'un toque no se pierde aunque la ficha se redibuje antes del clic');
     await page.locator('[data-action="train"]').tap();
     await t.until(() => window.socialEmpires.engine.world.entities.find(entity => entity.id === 26).row[7].queue?.length === 1);
     await t.shot('14-movil-panel');

@@ -22,12 +22,16 @@ const PIECES = { move: 'move', orient: 'flip', store: 'store', sell: 'remove', u
 // Si la ficha se redibuja entre pulsar y soltar, el botón pulsado ya no existe y el clic se pierde: se espera a soltar.
 let held = false;
 let waiting = null;
-function release() {
+let timer = 0;
+function release(delay) {
   if (!held) return;
-  setTimeout(() => { held = false; const scene = waiting; waiting = null; if (scene && app.scene === scene) renderPanel(scene); }, 0);
+  clearTimeout(timer);
+  timer = setTimeout(() => { held = false; const scene = waiting; waiting = null; if (scene && app.scene === scene) renderPanel(scene); }, delay);
 }
-addEventListener('pointerdown', event => { held = Boolean(event.target.closest?.('#panel button')); }, true);
-for (const name of ['pointerup', 'pointercancel', 'blur']) addEventListener(name, release);
+addEventListener('pointerdown', event => { clearTimeout(timer); held = Boolean(event.target.closest?.('#panel button')) || (held && Boolean(waiting)); }, true);
+addEventListener('pointerup', () => release(400)); // Con el dedo, el clic llega un poco después de levantarlo.
+addEventListener('click', () => release(0));
+for (const name of ['pointercancel', 'blur']) addEventListener(name, () => release(0));
 
 export function renderPanel(scene) {
   if (held) { waiting = scene; return; }
