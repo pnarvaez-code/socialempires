@@ -567,6 +567,7 @@ const flows = {
     const t = await Tester.open(browser, 'maquinas');
     const { page } = t;
     await t.register();
+    await page.locator('#online').waitFor(); // Recargar con esa consulta a medias la corta, y WebKit lo cuenta como error.
     execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user]);
     await page.reload();
     await t.playing();
@@ -973,9 +974,10 @@ const flows = {
   async memoria(browser) {
     const t = await Tester.open(browser, 'memoria');
     const { page } = t;
+    // La prueba de Ultra carga dibujos más finos en un momento que depende de la máquina, y en una lenta no llega a hacerse:
+    // aquí se entra con ella ya hecha. De comprobarla se encarga `fluidez`.
+    await page.addInitScript(() => localStorage.setItem('social-empires-ultra', `no ${Date.now()}`));
     await t.register();
-    // La prueba de Ultra carga dibujos más finos una sola vez: se empieza a contar cuando ha terminado.
-    await t.until(() => localStorage.getItem('social-empires-ultra'));
     const cdp = browserName === 'firefox' || browserName === 'webkit' ? null : await t.context.newCDPSession(page);
     const measure = async () => {
       if (cdp) { await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.collectGarbage'); }
