@@ -16,6 +16,7 @@ const KEYS = [['B', 'Construir'], ['E', 'Elegir ejército'], ['R', 'Elegir con r
 const THEMES = { auto: 'Automático', light: 'De día', dark: 'De noche' };
 const PACE_NAMES = { original: 'Original', fast: 'Rápida', max: 'Muy rápida' };
 const DRAGONS = { small: 'Reducido', original: 'Original', large: 'Grande' };
+const PEOPLE = { large: 'Grande', original: 'Original de 2011' };
 const QUALITIES = { auto: 'Automática', ultra: 'Ultra', high: 'Alta', medium: 'Media', low: 'Baja' };
 const LANGUAGES = { es: 'Español', en: 'English' };
 const NETWORKS = { discord: ['Discord', '#5865f2'], facebook: ['Facebook', '#0866ff'], instagram: ['Instagram', '#d6296b'], whatsapp: ['WhatsApp', '#128c4a'], tiktok: ['TikTok', '#111111'] };
@@ -50,6 +51,8 @@ const volume = () => page('Volumen', h('label', { class: 'slider' }, h('span', {
 const theme = () => page('Luz del mapa', [h('p', {}, 'Elige si tu imperio se ve de día o de noche cuando el ciclo de día y noche está apagado.'), choices('theme', THEMES, device.theme, value => setDevice('theme', value))]);
 const dragons = () => page('Tamaño de dragones y dioses', [h('p', {}, 'Cambia solo cómo se ven en tu pantalla. Su fuerza es la misma.'),
   choices('dragons', DRAGONS, device.dragons, value => setDevice('dragons', value))]);
+const people = () => page('Tamaño de los personajes', [h('p', {}, 'Los soldados, monstruos y colosos se ven más grandes para acompañar a los dragones. Su fuerza es la misma.'),
+  choices('people', PEOPLE, device.people, value => setDevice('people', value))]);
 const pace = () => page('Velocidad de los personajes', [h('p', {}, 'Lo rápido que caminan y corren tus aldeanos, tropas y dragones.'),
   choices('pace', PACE_NAMES, device.pace, value => setDevice('pace', value))]);
 const quality = () => page('Calidad gráfica', [h('p', {}, 'Bájala si el juego va lento o tu móvil se calienta.'),
@@ -180,6 +183,7 @@ function openMenu(returning = false) {
         row('open-volume', 'sliders-horizontal', '#a8622a', 'Volumen', `${account.volume} %`, volume),
         row('open-quality', 'gem', '#2f7fd6', 'Calidad gráfica', qualityNow(), quality),
         row('open-pace', 'zap', '#1d8a6a', 'Velocidad de los personajes', PACE_NAMES[device.pace], pace),
+        row('open-people', 'users', '#7a5a2a', 'Tamaño de los personajes', PEOPLE[device.people], people),
         row('open-dragons', 'flame', '#c4511d', 'Tamaño de dragones y dioses', DRAGONS[device.dragons], dragons),
         row('open-theme', 'sun-moon', '#5b6b2f', 'Luz del mapa', THEMES[device.theme], theme),
         row('open-language', 'languages', '#1d7d5a', 'Idioma', LANGUAGES[language], languages),

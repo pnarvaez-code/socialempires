@@ -192,7 +192,7 @@ El servidor solo admite la dirección de `PAGES_ORIGIN` (por defecto `https://pn
 
 ## Personajes en alta definición
 
-`assets/html5/hd` contiene una segunda versión, más nítida, de los personajes pequeños (reposo y marcha). El cliente la carga después de la normal, solo si el zoom la aprovecha y dentro de un límite de memoria (240 MB en escritorio, 56 MB en pantallas táctiles). La genera `tools/build_html5_hd.py`.
+`assets/html5/hd` contiene una segunda versión, más nítida, de los personajes pequeños (reposo y marcha y, cuando cabe, ataque, caída y trabajo). El cliente la carga después de la normal, solo si el zoom la aprovecha y dentro de un límite de memoria (240 MB en escritorio, 56 MB en pantallas táctiles). La genera `tools/build_html5_hd.py`.
 
 `assets/html5/puppets` guarda los personajes grandes (dragones, dioses, monstruos) y los edificios como **marionetas**: las piezas sueltas del SWF original, hasta al doble de su tamaño, y las posiciones de cada una en cada fotograma. El navegador las compone al dibujar, como hacía Flash, así que un dragón de 900 píxeles se ve nítido con un solo archivo de unos cientos de KB. Las genera `tools/build_html5_puppets.py` y las dibuja `static/js/engine/puppet.js`. Las máscaras de Flash se aplican al convertir (`Movie.clipped`), así que las piezas ya salen recortadas.
 
@@ -251,3 +251,10 @@ La guía está en [`oci/README.md`](../oci/README.md).
 - **Sonidos.** `tools/build_html5_sounds.py` extrae los sonidos originales de combate y sintetiza los que nunca existieron. Cada personaje tiene en `effects.json` una mezcla propia (base, voz y tono); `tests/test_html5.py` comprueba que no se repite ninguna. Los reproduce `playMix` en `static/js/core/audio.js`, con límite de voces y volumen según la distancia.
 - **Mapa.** `tools/build_html5_maps.py` amplía los mapas de islas de 2011; `static/js/ui/isles.js` coloca encima los botones, cintas y estrellas.
 - **Señalar y arrastrar.** Una unidad se elige por cualquier píxel de su dibujo (`Engine.pick`) y se mueve arrastrándola; con el dedo solo se arrastra lo ya elegido.
+
+## Tamaños, resaltado y misiones
+
+- `config/unit_sizes.json` dice cuánto se agranda cada personaje para no quedar diminuto junto a los dragones. Lo genera `tools/build_unit_sizes.py` a partir de la altura real de cada dibujo. Solo cambia el dibujo: la vida, el ataque y el sitio que ocupa son los de siempre. En Opciones → «Tamaño de los personajes» se vuelve al original de 2011.
+- Lo elegido se dibuja en verde y lo que se va a quitar en rojo, por encima de lo que lo tape (`drawMarks` en `engine.js`).
+- El botón «Ir» de cada misión usa el mismo contador que el servidor (`go`, en `objective_row`) y lo resuelve `static/js/ui/guide.js`. La orden `objectives` cobra de una vez todas las cumplidas.
+- En las islas solo se espera para repetir una estrella ya ganada.

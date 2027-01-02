@@ -863,6 +863,19 @@ def cmd_kill(game, args):
     legends.search(game, legends.MOB)
 
 
+def cmd_objectives(game, args):
+    """Cobra de una vez todos los encargos cumplidos: un imperio veterano llega con decenas."""
+    ready = [row for row in objectives(game) if not row['done'] and row['progress'] >= row['goal']]
+    if not ready:
+        raise Rejected('not_ready', 'Todavía no has completado el objetivo.')
+    for key in ('completedMissions', 'rewardedMissions'):
+        game.private.setdefault(key, []).extend(row['id'] for row in ready)
+    gold = sum(row['reward'] for row in ready)
+    game.gain('g', gold)
+    game.gain_xp(sum(row['xp'] for row in ready))
+    game.events.append({'type': 'objectives', 'count': len(ready), 'amount': gold})
+
+
 def cmd_objective(game, args):
     wanted = integer(args, 'id')
     index = next((index for index, entry in enumerate(quests.OBJECTIVES) if entry[0] == wanted), None)
@@ -947,7 +960,7 @@ def count_for(game, counter):
 
 def objective_row(game, index):
     mission, title, hint, counter, goal = quests.OBJECTIVES[index]
-    return {'id': mission, 'title': title, 'hint': hint, 'goal': goal, 'step': index + 1,
+    return {'id': mission, 'title': title, 'hint': hint, 'goal': goal, 'step': index + 1, 'go': counter,
             'total': len(quests.OBJECTIVES), 'progress': min(goal, count_for(game, counter)),
             'reward': 50 + min(index, 26) * 25 + max(0, index - 26) * 10, 'xp': 5 + index * 3}
 
@@ -975,7 +988,7 @@ def objectives(game):
 SEA_FRAME = 5
 MAX_SQUAD = 100
 STARS = 3
-PAUSE = 300
+PAUSE = 300  # Para repetir una isla por el mismo oro; para la estrella siguiente no se espera.
 
 
 def isle_by_id(mission):
@@ -1147,7 +1160,7 @@ def start_skirmish(game, mission, squad, village=None, stars=1):
     last = game.state.setdefault('skirmishes', {}).get(mission) or {}
     # La estatua de Odín daba cuatro ataques al día en vez de tres.
     pause = PAUSE if village is None else 1350 if legends.owns(game, legends.ODIN) else 1800
-    wait = pause - (game.now - num(last.get('at')))
+    wait = pause - (game.now - num(last.get('at'))) if village is not None or stars <= best else 0
     if wait > 0:
         raise Rejected('not_ready', f'Podrás volver a esta batalla en {wait // 60 + 1} min.')
     enemies = [] if waves else foes(rows, friends, power)

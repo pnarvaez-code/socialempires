@@ -314,6 +314,33 @@ const flows = {
 
     const houses = await t.count(1);
     const trees = await t.state(() => { const { app, eco } = window.socialEmpires; return app.home.world.entities.filter(entity => eco.state.config.trees.includes(entity.id)).length; });
+    // Lo elegido se ve verde y lo que se va a quitar, rojo: se mide en los píxeles del mapa, no en el código.
+    const tint = () => t.state(async () => {
+      const { engine } = window.socialEmpires;
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const entity = engine.world.entities.find(other => other.id === 26);
+      const place = engine.placement(entity);
+      const { base, canvas } = engine;
+      const box = [(entity.sx + place.x) * base.a + base.e, (entity.sy + place.y) * base.d + base.f, place.w * base.a, place.h * base.d].map(Math.round);
+      const copy = Object.assign(document.createElement('canvas'), { width: box[2], height: box[3] }).getContext('2d', { willReadFrequently: true });
+      copy.drawImage(canvas, ...box, 0, 0, box[2], box[3]);
+      const { data } = copy.getImageData(0, 0, box[2], box[3]);
+      const sum = [0, 0];
+      for (let index = 0; index < data.length; index += 4) { sum[0] += data[index]; sum[1] += data[index + 1]; }
+      return sum.map(value => value / (data.length / 4));
+    });
+    await t.state(() => { const { engine } = window.socialEmpires; const hall = engine.world.entities.find(other => other.id === 26); engine.select([]); engine.center(hall.x, hall.y); });
+    await page.mouse.move(5, 400);
+    await page.waitForTimeout(600);
+    const plain = await tint();
+    await t.state(() => { const { engine } = window.socialEmpires; engine.select([engine.world.entities.find(other => other.id === 26)]); });
+    await page.waitForTimeout(400);
+    const green = await tint();
+    await t.state(() => { const { app, engine } = window.socialEmpires; app.home.removing(true); engine.select([engine.world.entities.find(other => other.id === 26)]); });
+    await page.waitForTimeout(400);
+    const red = await tint();
+    await t.state(() => { const { app, engine } = window.socialEmpires; app.home.removing(false); engine.select([]); });
+    check(green[1] - green[0] > plain[1] - plain[0] + 15 && red[0] - red[1] > plain[0] - plain[1] + 15, `lo elegido resalta en verde y lo que se va a quitar en rojo (${[plain, green, red].map(pair => pair.map(Math.round).join('/')).join(' · ')})`);
     await page.locator('#pointer').click();
     await page.locator('[data-tool="remove"]').click();
     const tree = await t.state(() => { const { app, eco } = window.socialEmpires; return app.home.world.entities.find(entity => eco.state.config.trees.includes(entity.id)).uid; });
@@ -955,23 +982,35 @@ const flows = {
       const metrics = cdp && (await cdp.send('Memory.getDOMCounters'));
       return { ...(await t.state(() => ({ dom: document.querySelectorAll('*').length, heap: performance.memory?.usedJSHeapSize, ...window.socialEmpires.memory() }))), listeners: metrics?.jsEventListeners };
     };
-    const trip = async () => {
+    // Los dibujos de cada mapa se adelantan poco a poco: la primera vez se espera a que estén todos.
+    const settled = () => t.state(async () => {
+      let last = -1;
+      for (let still = 0, turns = 0; still < 5 && turns < 60; turns += 1) {
+        const { sprites } = window.socialEmpires.memory();
+        still = sprites === last ? still + 1 : 0;
+        last = sprites;
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+    });
+    const trip = async first => {
       await page.locator('[data-tool="allies"]').click();
       await page.locator('#sheet [data-pid="1111"]').click();
       await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
+      if (first) await settled();
       await page.locator('#leave').click();
       await t.until(() => document.body.dataset.mode === 'home' && document.body.dataset.view === 'game');
+      if (first) await settled();
       await page.locator('[data-tool="shop"]').click();
       await page.locator('#sheet-close').click();
     };
-    await trip();
-    await trip();
+    await trip(true);
+    await trip(true);
     const before = await measure();
     for (let index = 0; index < 8; index += 1) await trip();
     await page.waitForTimeout(500);
     const after = await measure();
     check(after.dom <= before.dom + 5, `8 viajes más no acumulan nodos (${before.dom} → ${after.dom})`);
-    check(after.sprites === before.sprites && after.megabytes < 420, `ni atlas de imagen (${after.sprites}, ${after.megabytes} MB)`);
+    check(after.sprites === before.sprites && after.megabytes < 420, `ni atlas de imagen (${before.sprites} → ${after.sprites}, ${after.megabytes} MB)`);
     if (cdp) check(after.listeners <= before.listeners + 40, `ni manejadores (${before.listeners} → ${after.listeners})`);
     if (after.heap) check(after.heap < before.heap * 1.25 + 3e6, `ni memoria (${Math.round(before.heap / 1e6)} → ${Math.round(after.heap / 1e6)} MB)`);
     await t.context.close();
@@ -996,6 +1035,30 @@ const flows = {
     await page.locator('[data-errand="58"]').waitFor({ state: 'detached' });
     check((await page.locator('#missions-done').innerText()).startsWith('1 de '), 'una misión cumplida se cobra sin esperar a las anteriores');
     await page.locator('#more-missions').click();
+    // «Ir» tiene que llevar a alguna parte en todas: la tienda, el mapa de islas, un edificio propio o un aviso.
+    const lost = await t.state(async () => {
+      const { app, engine } = window.socialEmpires;
+      const { objectives } = await (await fetch('/api/html5/objectives')).json();
+      const bad = [];
+      for (const row of objectives.filter(entry => !entry.done)) {
+        engine.select([]);
+        document.getElementById('toasts')?.replaceChildren();
+        document.querySelector(`[data-go="${row.id}"]`)?.click();
+        for (let wait = 0; wait < 40; wait += 1) {
+          await new Promise(resolve => setTimeout(resolve, 25));
+          const { sheet } = document.body.dataset;
+          if (row.progress >= row.goal || (sheet && sheet !== 'missions') || engine.selection.size || document.getElementById('dialog').open || document.getElementById('toasts')?.children.length) break;
+          if (wait === 39) bad.push(row.title);
+        }
+        if (document.getElementById('dialog').open) document.getElementById('dialog').close();
+        await document.getElementById('sheet-close')?.click();
+        document.getElementById('all-goals').click();
+        for (let wait = 0; wait < 80 && !document.getElementById('more-missions'); wait += 1) await new Promise(resolve => setTimeout(resolve, 25));
+        document.getElementById('more-missions')?.click();
+      }
+      return [bad, objectives.length, app.scene.name];
+    });
+    check(!lost[0].length && lost[2] === 'home', `«Ir» lleva a cumplir cada una de las ${lost[1]} misiones${lost[0].length ? `: fallan ${lost[0].join(', ')}` : ''}`);
     check(await page.locator('.errand').count() > 150, 'se ven todas las misiones pendientes');
     await page.locator('#sheet-close').click();
 

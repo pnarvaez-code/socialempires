@@ -2,6 +2,7 @@
 import { app } from '../core/app.js';
 import * as api from '../net/api.js';
 import { problem } from '../scenes/common.js';
+import { goTo } from './guide.js';
 import { h, icon, openSheet, price, sheetOpen } from './dom.js';
 
 const PAGE = 30;
@@ -22,6 +23,7 @@ function draw(rows) {
   const more = open.length > PAGE ? h('button', { class: 'btn quiet', id: 'more-missions', onclick: () => { list.append(...open.slice(PAGE).map(errand)); more.remove(); } }, `Ver ${open.length - PAGE} más`) : null;
   openSheet('missions', 'Misiones del rey', [h('p', { class: 'hint' }, 'Puedes cumplirlas en el orden que quieras.'),
     h('div', { class: 'total' }, h('strong', { id: 'missions-done' }, `${done} de ${rows.length} cumplidas`), h('div', { class: 'meter' }, h('i', { style: `transform:scaleX(${done / rows.length})` }))),
+    ready.length > 1 ? h('div', { class: 'actions' }, h('button', { class: 'btn gold', id: 'claim-all', onclick: async event => { event.currentTarget.disabled = true; if (await app.home.act('objectives') && sheetOpen() === 'missions') await openMissions(); } }, icon('check'), `Cobrar todas (${ready.length})`)) : null,
     list, more ? h('div', { class: 'actions' }, more) : null]);
 }
 
@@ -35,5 +37,5 @@ function errand(row) {
     h('div', {}, h('strong', {}, row.title), h('span', { class: 'hint' }, row.hint),
       row.goal > 1 && !ready ? h('div', { class: 'meter' }, h('i', { style: `transform:scaleX(${row.progress / row.goal})` })) : null),
     h('div', { class: 'errand-side' }, row.goal > 1 && !ready ? h('small', {}, `${row.progress}/${row.goal}`) : null,
-      ready ? h('button', { class: 'btn gold small', onclick: claim }, icon('check'), 'Cobrar') : null, price('g', row.reward)));
+      ready ? h('button', { class: 'btn gold small', onclick: claim }, icon('check'), 'Cobrar') : h('button', { class: 'btn small', 'data-go': row.id, onclick: () => goTo(row) }, 'Ir'), price('g', row.reward)));
 }

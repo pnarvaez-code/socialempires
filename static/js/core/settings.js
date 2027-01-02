@@ -5,7 +5,7 @@ import { savePreferences } from '../net/api.js';
 const KEY = 'social-empires';
 // De serie el mapa es el de 2011: siempre de día y despejado. El clima, la noche y la nieve se encienden en
 // el menú; snow: null sigue el calendario (diciembre a Reyes).
-const defaults = { theme: 'light', particles: true, tutorial: {}, weather: false, dayNight: false, lights: true, snow: false, blood: true, dragons: 'original', pace: 'fast', quality: 'auto', language: 'es' };
+const defaults = { theme: 'light', particles: true, tutorial: {}, weather: false, dayNight: false, lights: true, snow: false, blood: true, dragons: 'original', people: 'large', pace: 'fast', quality: 'auto', language: 'es' };
 
 function read() {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...defaults }; }

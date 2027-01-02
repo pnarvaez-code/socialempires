@@ -10,13 +10,14 @@ import * as eco from '../game/economy.js';
 import * as api from '../net/api.js';
 import { asset } from '../net/site.js';
 import { stopAllies, watchAllies } from '../ui/allies.js';
-import { $, closeDialog, closeSheet, confirm, flyTo, h, openDialog, price, sheetOpen, toast } from '../ui/dom.js';
+import { $, closeDialog, closeSheet, confirm, dialogOpen, flyTo, h, openDialog, price, sheetOpen, toast } from '../ui/dom.js';
 import { openDaily } from '../ui/daily.js';
 import { drawCards, syncZoom } from '../ui/dock.js';
 import { drawMinimap, resetHud, updateHud, updateObjective } from '../ui/hud.js';
 import { found } from '../ui/legends.js';
 import { menuOf, NO_WORKERS } from '../ui/machines.js';
 import { refreshPanel, renderPanel } from '../ui/panel.js';
+import { goTo } from '../ui/guide.js';
 import { openMissions } from '../ui/missions.js';
 import { Shop } from '../ui/shop.js';
 import { advance, hideTutorial, offerTutorial, placeTutorial } from '../ui/tutorial.js';
@@ -110,7 +111,7 @@ export const home = {
     this.objective = data.objective;
     $('empire-name').textContent = data.name;
     updateHud();
-    updateObjective(data.objective, objective => this.act('objective', { id: objective.id }), openMissions);
+    updateObjective(data.objective, objective => this.act('objective', { id: objective.id }), openMissions, goTo);
     if (sheetOpen() === 'shop') app.shop.refresh();
   },
 
@@ -168,6 +169,10 @@ export const home = {
         const box = $('objective').getBoundingClientRect();
         flyTo('gold', { x: box.left + box.width / 2, y: box.top + box.height / 2 }, $('res-coins'), 8);
         toast(`Objetivo cumplido: ${event.title}. +${number(event.amount)} de oro.`, 'good');
+      } else if (event.type === 'objectives') {
+        sound('level');
+        flyTo('gold', { x: engine.width / 2, y: engine.height / 2 }, $('res-coins'), 12);
+        toast(`¡Misiones cobradas: ${event.count}! +${number(event.amount)} de oro.`, 'good');
       } else if (event.type === 'piece') found(event);
       else if (event.type === 'daily') {
         sound('level');
@@ -275,6 +280,7 @@ export const home = {
   },
   // Con la cruz roja, cada toque sobre un edificio propio ofrece quitarlo.
   erasing: false,
+  victim: null, // Lo que se está a punto de quitar, mientras se pregunta.
   removing(on) {
     if (this.erasing === on) return;
     this.erasing = on;
@@ -288,6 +294,7 @@ export const home = {
     if (config.townHalls.includes(entity.id)) { toast('El ayuntamiento no se puede quitar.', 'error'); return; }
     if (eco.isNode(entity) && !config.trees.includes(entity.id)) { toast('Las minas no se pueden quitar.', 'error'); return; }
     const refund = eco.isNode(entity) || entity.item.cost_type === 'c' ? 0 : Math.floor(entity.item.cost * config.sellRatio);
+    this.victim = entity;
     confirm(`Quitar ${entity.item.name}`, refund ? `Recibirás ${number(refund)} de ${RESOURCE[entity.item.cost_type].name}.` : 'No recibirás nada a cambio.', 'Quitar', () => this.sell(entity), { danger: true });
   },
 
@@ -610,6 +617,13 @@ const input = {
     app.boxTool(false);
   },
   ghost: tile => app.shop.aim(tile),
+  // Con la cruz roja, lo que se señala; después, lo que se pregunta si se quita.
+  victim: () => {
+    if (home.victim && !dialogOpen()) home.victim = null;
+    const { hover } = app.engine;
+    return home.victim || (home.erasing && hover?.side === 0 && !hover.unit ? hover : null);
+  },
+  doomed: entity => entity === home.victim || home.erasing || Boolean(document.querySelector('#panel .danger:hover, #dialog[open] #confirm.danger')),
   select: () => renderPanel(home),
   moved: () => advance('moved'),
   update: (seconds, now) => home.update(seconds, now),

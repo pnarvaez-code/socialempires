@@ -500,6 +500,9 @@ def test_skirmish_reward_is_validated_and_paid_once(player):
     assert player.post('/api/html5/skirmish-reward', body).json['error'] == 'not_found'
     assert len([row for row in player.save()['map']['items'] if row[0] in (512, 516)]) == 3
     assert battle(player, id=listing[0]['id'])[1].json['error'] == 'not_ready'
+    # Repetir lo ya ganado espera; la estrella siguiente, no.
+    assert battle(player, id=listing[0]['id'], stars=1)[1].json['error'] == 'not_ready'
+    assert battle(player, id=listing[0]['id'], stars=2)[1].status_code == 200
     assert battle(player, id='100000046')[1].json['error'] == 'level'
     assert battle(player, id='no-existe')[1].json['error'] == 'not_found'
 
@@ -613,6 +616,34 @@ def test_objectives_can_be_claimed_in_any_order(player):
     assert player.do('objective', id=108).status_code == 200
     rows = player.http.get('/api/html5/objectives').json['objectives']
     assert {row['id'] for row in rows if row['done']} == {82, 108}
+
+
+def test_all_finished_objectives_are_claimed_at_once_and_only_once(player):
+    assert player.do('objectives').json['error'] == 'not_ready'
+    player.edit(lambda save, town: save['privateState'].setdefault('html5', {}).update(skirmishes={'100000006': {'at': 1, 'stars': 2}}))
+    rows = player.http.get('/api/html5/objectives').json['objectives']
+    ready = [row for row in rows if row['progress'] >= row['goal']]
+    coins = player.save()['resources']['coins']
+    answer = player.do('objectives').json
+    assert len(ready) >= 2 and {'type': 'objectives', 'count': len(ready), 'amount': sum(row['reward'] for row in ready)} in answer['events']
+    assert answer['resources']['coins'] >= coins + sum(row['reward'] for row in ready)
+    assert player.do('objectives').json['error'] == 'not_ready'
+    done = {row['id'] for row in player.http.get('/api/html5/objectives').json['objectives'] if row['done']}
+    assert done == {row['id'] for row in ready}
+
+
+def test_hints_only_name_shelves_that_the_shop_has(player):
+    shelves = set(re.findall(r"\['\w+', '([^']+)'", open(os.path.join(os.path.dirname(server.__file__), 'static/js/ui/shop.js'), encoding='utf-8').read()))
+    hints = [row['hint'] for row in player.http.get('/api/html5/objectives').json['objectives']]
+    named = {name for hint in hints for name in re.findall(r'pestaña «([^»]+)»', hint)}
+    assert named and named <= shelves, named - shelves
+
+
+def test_small_characters_grow_within_limits(player):
+    catalog = {item['id']: item for item in player.http.get('/api/html5/catalog').json}
+    grown = [item for item in catalog.values() if item.get('grow')]
+    assert len(grown) > 400 and all(item['type'] == 'u' and 1 < item['grow'] <= 2.5 and not item.get('size') for item in grown)
+    assert catalog[2114]['grow'] > 1.5
 
 
 def test_visit_and_attack_other_empires(player):

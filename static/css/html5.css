@@ -228,6 +228,7 @@ input:not([type='checkbox'], [type='radio'], [type='range']):focus { outline: 3p
 #objective strong, #coach-card strong { font: 400 16px/1.15 var(--head); color: #2c7d4b; }
 #objective .meter { margin: 4px 2px 3px; }
 #objective .btn { margin-top: 4px; justify-self: center; }
+.quest-acts { display: flex; gap: 8px; justify-content: center; }
 
 /* ------------------------------------------- pergamino de abajo y herramientas */
 #dock { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--dock) + env(safe-area-inset-bottom)); padding: calc(var(--u) * 10) calc(var(--u) * 14 + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(var(--u) * 14 + env(safe-area-inset-left)); display: flex; justify-content: space-between; gap: calc(var(--u) * 8); }

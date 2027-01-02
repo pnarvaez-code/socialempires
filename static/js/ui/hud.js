@@ -49,7 +49,7 @@ export function updateHud() {
   $('xp-text').textContent = `${number(gained)}/${number(needed)}`;
 }
 
-export function updateObjective(objective, claim, all) {
+export function updateObjective(objective, claim, all, go) {
   const box = $('objective');
   box.hidden = !objective;
   $('goals').hidden = !objective;
@@ -62,7 +62,8 @@ export function updateObjective(objective, claim, all) {
     h('strong', {}, objective.title),
     objective.goal > 1 && !done ? h('div', { class: 'meter' }, h('i', { style: `transform:scaleX(${objective.progress / objective.goal})` })) : null,
     done ? h('button', { class: 'btn gold', id: 'claim', onclick: event => { event.currentTarget.disabled = true; claim(objective); } }, 'Cobrar', price('g', objective.reward))
-      : h('span', { class: 'hint' }, objective.hint)].filter(Boolean));
+      : h('span', { class: 'hint' }, objective.hint),
+    done ? null : h('div', { class: 'quest-acts' }, h('button', { class: 'btn small', id: 'goal-go', onclick: () => go(objective) }, 'Ir'), h('button', { class: 'btn small quiet', onclick: all }, 'Ver todas'))].filter(Boolean));
 }
 
 export function sceneBar(...children) {

@@ -233,7 +233,7 @@ function placeOf(target) {
 const placeCard = place => h('div', { class: 'place-card' }, place.art(), h('div', {}, h('small', {}, place.kind), h('strong', place.raw, place.name)));
 
 let lastIsle = null; // El mapa se vuelve a abrir donde se dejó.
-export async function openBattles() {
+export async function openBattles(target) {
   try {
     const { skirmishes } = await api.skirmishes();
     if (app.scene?.name !== 'home') return;
@@ -241,7 +241,9 @@ export async function openBattles() {
     const map = isleMap(skirmishes, eco.state.resources.level, eco.now(), openIsle);
     openSheet('battles', 'Batallas', [map.box, h('div', { class: 'isle-foot' }, h('div', {}, map.caption, h('small', { id: 'isles-won' }, `Islas ganadas: ${won} de ${skirmishes.length}`)), map.dots,
       h('button', { class: 'btn small', id: 'other-empires', title: 'Visita o ataca los imperios de otros jugadores', onclick: () => app.tool('allies') }, icon('users'), 'Otros imperios'))]);
-    map.start(lastIsle);
+    const wanted = typeof target === 'function' && skirmishes.find(target);
+    map.start(wanted ? wanted.id : lastIsle);
+    if (wanted) openIsle(wanted);
   } catch (error) { await problem(error); }
 }
 
@@ -254,8 +256,16 @@ function openIsle(entry) {
   const place = placeOf(entry);
   let stars = Math.min(top, entry.stars + 1);
   const prize = h('span', { class: 'prize' });
+  const go_ = h('button', { class: 'btn', 'data-mission': entry.id, disabled: locked, onclick: () => {
+    if (stars <= entry.stars && eco.now() < until) { toast(`Podrás volver en ${clock(until - eco.now())}.`); return; }
+    const many = entry.goal === 'all' ? stars : 1;
+    openSquad(entry.name, { id: entry.id, name: entry.name, group: entry.group, stars }, entry.enemies.map(([id, amount]) => [id, app.catalog.get(id).type === 'u' ? amount * many : amount]));
+  } });
   const choose = value => {
     stars = value;
+    // Solo se espera para repetir una estrella ya ganada; la siguiente se puede intentar al momento.
+    const rest = stars <= entry.stars ? until - eco.now() : 0;
+    go_.replaceChildren(...(locked ? [`Nivel ${entry.level}`] : [icon('swords'), rest > 0 ? `En ${clock(rest)}` : 'Atacar']));
     prize.replaceChildren(price('g', entry.gold[stars - 1]));
     choices.forEach((button, index) => { button.setAttribute('aria-pressed', String(index + 1 === stars)); button.classList.toggle('on', index < stars); });
   };
@@ -267,11 +277,7 @@ function openIsle(entry) {
     h('figure', { class: 'isle-hero' }, isleArt(entry.id), h('figcaption', {}, h('strong', {}, place.kind), h('span', {}, pageName(entry.id)))),
     h('p', { class: 'task' }, icon('target'), TASKS[entry.goal], entry.won ? h('span', { class: 'won' }, icon('check'), 'Ganada') : null),
     h('div', {}, h('h3', {}, 'Vas a encontrar'), h('ul', { class: 'foes' }, shown.map(([id, amount]) => h('li', {}, h('span', {}, thumb(app.catalog.get(id), 44), h('b', {}, `${amount}`)), h('small', {}, app.catalog.get(id).name))))),
-    h('div', { class: 'mission-foot' }, top === 1 ? null : h('span', { class: 'stars' }, choices), prize, h('button', { class: 'btn', 'data-mission': entry.id, disabled: locked, onclick: () => {
-      if (eco.now() < until) { toast(`Podrás volver en ${clock(until - eco.now())}.`); return; }
-      const many = entry.goal === 'all' ? stars : 1;
-      openSquad(entry.name, { id: entry.id, name: entry.name, group: entry.group, stars }, entry.enemies.map(([id, amount]) => [id, app.catalog.get(id).type === 'u' ? amount * many : amount]));
-    } }, locked ? null : icon('swords'), locked ? `Nivel ${entry.level}` : entry.wait ? `En ${clock(entry.wait)}` : 'Atacar')))]);
+    h('div', { class: 'mission-foot' }, top === 1 ? null : h('span', { class: 'stars' }, choices), prize, go_))]);
 }
 
 export function openSquad(name, target, enemies) {

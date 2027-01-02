@@ -100,7 +100,7 @@ class Puff {
 
   draw(g, now) {
     const image = sheet(this.name);
-    const t = (now - this.now) / 0.45;
+    const t = Math.max(0, now - this.now) / 0.45;
     if (!image || t >= 1) return;
     g.globalAlpha = 1 - t;
     drawBlast(g, image, this.x, this.y - t * 8, 0.7 + t * 0.9, 0);
@@ -134,7 +134,7 @@ export class Strike {
   done(now) { return now - this.now >= 0.24; }
 
   draw(g, now) {
-    const t = Math.min(1, (now - this.now) / 0.24);
+    const t = Math.max(0, Math.min(1, (now - this.now) / 0.24));
     g.save();
     g.translate(this.x, this.y);
     g.rotate(this.angle);

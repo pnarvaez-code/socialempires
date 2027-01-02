@@ -14,7 +14,7 @@ from flask import Blueprint, Response, g, redirect, render_template, request, se
 import database
 import html5_game as rules
 from accounts import authenticate, csrf_token, open_session, origin_allowed, valid_csrf
-from bundle import ASSETS_DIR, BASE_DIR
+from bundle import ASSETS_DIR, BASE_DIR, CONFIG_DIR
 from engine import timestamp_now
 from game_settings import localized_config, preferences_for
 from get_game_config import get_game_config
@@ -25,6 +25,8 @@ from web_delivery import compress_json_response
 html5_bp = Blueprint('html5', __name__)
 SPRITES = os.path.join(ASSETS_DIR, 'html5', 'sprites')
 PUPPETS = os.path.join(os.path.dirname(SPRITES), 'puppets')
+# Cuánto se agranda el resto para no quedar diminuto junto a los dragones (tools/build_unit_sizes.py).
+GROWTH = {int(key): value for key, value in json.load(open(os.path.join(CONFIG_DIR, 'unit_sizes.json'), encoding='utf-8')).items()}
 COLOSSAL = {9500: 3.5, 9501: 3.5, 9502: 3.5}  # Cuyo, John y Pedro, tan altos como los colosos originales.
 DETAILED = os.path.join(os.path.dirname(SPRITES), 'hd')
 PORTRAITS = os.path.join(os.path.dirname(SPRITES), 'thumbs')  # Sustituyen a la miniatura original.
@@ -257,6 +259,8 @@ def catalog_items(language='es'):
             entry['hd'] = versioned(DETAILED, image)
         if entry['id'] in COLOSSAL:
             entry['size'] = COLOSSAL[entry['id']]
+        elif entry['id'] in GROWTH:
+            entry['grow'] = GROWTH[entry['id']]
         result.append(entry)
     return result
 

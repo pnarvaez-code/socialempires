@@ -10,6 +10,7 @@ const BUDGET = (globalThis.matchMedia?.('(pointer: coarse)').matches ? 45 : 100)
 // Aparte, la versión en alta definición de los personajes que se ven de cerca. Se reparte entre todos los que
 // están en pantalla: con muchos dragones cada uno va más pequeño, pero ninguno se queda con el atlas diminuto.
 const DETAIL_BUDGET = (!globalThis.matchMedia?.('(pointer: coarse)').matches ? 90 : navigator.deviceMemory >= 6 ? 36 : 24) * MEGA;
+const OPENING = globalThis.matchMedia?.('(pointer: coarse)').matches ? 3 : 6;
 const SHARES = [0.25, 0.35, 0.5, 0.7, 1];
 
 // Reparte `budget` píxeles: cada atlas pide una reducción y se van bajando los que más ocupan hasta que caben.
@@ -192,11 +193,19 @@ let opening = 0;
 const waiting = [];
 const extras = [];
 
+// De los de detalle, primero lo que está en pantalla y se vería más borroso mientras tanto.
+function next() {
+  const worth = entry => (entry.ahead ? 0 : 1e9) + entry.used * 1e3 + Math.min(900, entry.gap || 0);
+  let best = 0;
+  for (let index = 1; index < extras.length; index += 1) if (worth(extras[index]) > worth(extras[best])) best = index;
+  return extras.splice(best, 1)[0];
+}
+
 function pump() {
   // Pocas descargas a la vez: lo que se ve en pantalla llega antes.
   // Los de detalle ocupan mucho al abrirse: de esos, solo unos cuantos.
-  while (loading < 8 && (waiting.length || (extras.length && opening < 4))) {
-    const sprite = waiting.shift() || extras.shift();
+  while (loading < 8 && (waiting.length || (extras.length && opening < OPENING))) {
+    const sprite = waiting.shift() || next();
     loading += 1;
     opening += sprite.detail ? 1 : 0;
     sprite.promise = sprite.load().finally(() => { loading -= 1; opening -= sprite.detail ? 1 : 0; sprite.resolve(sprite); pump(); });
@@ -217,7 +226,7 @@ export function sprite(url) {
 }
 
 // Versión en alta definición o marioneta; null mientras no esté lista o no quepa en memoria.
-export function detail(url, puppet = false, need = 1) {
+export function detail(url, puppet = false, need = 1, gap = 0) {
   if (puppet && !supported) return null;
   let entry = sprites.get(url);
   if (!entry) {
@@ -234,7 +243,27 @@ export function detail(url, puppet = false, need = 1) {
   }
   entry.used = clock;
   entry.need = need;
+  entry.gap = gap;
+  entry.ahead = false;
   return entry.ready ? entry : null;
+}
+
+// Trae por adelantado, en pequeño, el detalle de lo que aún no se ve: al alejar el mapa o moverlo ya está.
+// Uno cada vez, sin estorbar a lo que se está viendo y solo mientras sobra memoria.
+const foreseen = new Set(); // Una sola vez: si luego hace falta el sitio, no se vuelve a traer hasta que se vea.
+export function foresee(items, need) {
+  if (loading || waiting.length || extras.length || detailed > DETAIL_BUDGET * 0.6) return;
+  for (const { sprite: base, puppet, hd } of items) {
+    if (!base || sprites.get(base)?.failed) continue;
+    if (!sprites.has(base)) { sprite(base); return; }
+    const url = puppet || hd;
+    if (!url || sprites.has(url) || foreseen.has(url)) continue;
+    foreseen.add(url);
+    detail(url, Boolean(puppet), puppet ? need : 1); // Los pequeños ocupan poco: se traen ya a buen tamaño.
+    const entry = sprites.get(url);
+    if (entry) entry.ahead = true;
+    return;
+  }
 }
 
 // Ajusta el detalle de lo que se está viendo a la memoria que hay.

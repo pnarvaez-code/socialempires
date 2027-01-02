@@ -1,6 +1,6 @@
 // Motor: bucle, dibujo en Canvas 2D y selección. No sabe de reglas ni de red.
 import { tr } from '../core/i18n.js';
-import { ANIM, art, detail, frameOf, picture, settling, sprite, tick, unitState } from './assets.js';
+import { ANIM, art, detail, frameOf, picture, foresee, settling, sprite, tick, unitState } from './assets.js';
 import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { Particles } from './particles.js';
@@ -10,6 +10,9 @@ import { BIG, Entity, TILE_X, TILE_Y, toTile, toWorld } from './world.js';
 
 export const LAND = [['terreno', '#76c138'], ['terrenodesierto', '#f4cf6a'], ['terrenohielo', '#eef9fc'], ['terrenomar2', '#1dc2f3'],
   ['terrenomineral', '#983f18'], ['terrenoselva', '#3e8f09'], ['terrenonubes', '#ecf2f9']];
+const GREEN = '#35d86a';
+const RED = '#ff3b2e';
+const MARKED = 8;
 const SEA = '#1d6f93';
 const ICE = 2;
 // Dragones adultos, dioses y titanes: su tamaño en pantalla se puede elegir.
@@ -20,6 +23,7 @@ const BAKE_TIME = 4; // Milisegundos por fotograma para montar poses: en equipos
 const BAKES = 4; // Poses que se montan como mucho en cada fotograma.
 // Puntos del lienzo por punto de pantalla. Ultra dibuja al doble aunque la pantalla no lo pida y el navegador lo reduce.
 const COARSE = Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches);
+const THRIFTY = COARSE || Boolean(globalThis.navigator?.connection?.saveData); // No gasta datos por adelantado.
 const PIXELS = COARSE ? 5e6 : 8.4e6; // Hasta 4K; un iPhone no admite lienzos mucho mayores.
 const FONT = '"Eras Bold", "Arial Rounded", system-ui, sans-serif';
 
@@ -83,6 +87,7 @@ export class Engine {
     this.sky = new Sky();
     this.lights = true;
     this.giants = 1;
+    this.grown = true; // Personajes agrandados para no quedar diminutos junto a los dragones.
     this.stride = 1;
     this.saving = false; // Con poses guardadas en vez de montarlas en cada fotograma.
     this.mode = 'auto';
@@ -200,7 +205,8 @@ export class Engine {
         // Primero la nitidez extra, luego las poses guardadas y al final la resolución.
         if (this.extra) this.leaveUltra();
         else if (!this.saving && canBake) this.saving = true;
-        else if (this.quality > 0.75) { this.fallen += 1; this.resize(); }
+        // Por debajo de la nitidez de la pantalla todo se ve borroso: solo si de verdad va a saltos.
+        else if (this.quality > 1.3 || (this.quality > 0.75 && this.stats.fps < 28)) { this.fallen += 1; this.resize(); }
       }
     }
     const seconds = Math.min(elapsed / 1000, 0.1);
@@ -213,6 +219,7 @@ export class Engine {
     this.night += (this.sky.update(seconds) - this.night) * Math.min(1, seconds * 3);
     this.draw(seconds);
     tick(this.now);
+    if (!THRIFTY && this.stats.frame % 6 === 0) foresee(new Set(this.world.entities.filter(entity => entity.item.sprite && !entity.dead).map(entity => entity.item)), this.camera.minZoom * this.quality);
     this.stats.frame += 1;
   }
 
@@ -293,12 +300,13 @@ export class Engine {
       this.due = ages.length > turns ? ages[turns - 1] : now;
     }
     for (const entity of visible) {
-      if (selection.has(entity)) this.drawFootprint(g, entity, entity.side === 1 ? '#ff6a4d' : '#ffffff', 1);
+      if (selection.has(entity)) this.drawFootprint(g, entity, entity.side === 1 ? RED : entity.side === 0 ? this.toneOf(entity) : '#ffffff', 1);
       else if (entity === this.hover) this.drawFootprint(g, entity, entity.side === 1 ? '#ff6a4d' : '#ffffff', 0.7);
     }
     for (const entity of visible) if (entity !== this.ghost?.moving) this.drawEntity(g, entity, now);
     this.sky.drawClouds(g, this.view, now);
     if (this.night > 0.01 || this.sky.warm > 0.01 || this.snowy) this.drawNight(g, matrix);
+    this.drawMarks(g, now);
     if (this.ghost) this.drawGhost(g);
     for (const effect of world.effects) effect.draw(g, now);
     this.particles.draw(g, seconds);
@@ -430,8 +438,9 @@ export class Engine {
       picked = frameOf(image, state, this.elapsed(entity, now), entity.anim !== ANIM.DIE);
       // De cerca se usa el atlas en alta definición, si trae esa animación.
       const need = this.camera.zoom * this.quality * this.sizeOf(entity);
-      const fine = item.hd && (this.mode !== 'low' || item.size) && need > image.scale ? detail(item.hd, false, need) : null;
-      if (fine && state < fine.meta.states.length) {
+      const fine = item.hd && (this.mode !== 'low' || item.size || item.grow) && need > image.scale ? detail(item.hd, false, need, need / image.scale) : null;
+      // Recién traído puede estar reducido: entonces el normal se ve mejor.
+      if (fine && fine.scale * fine.share > image.scale && state < fine.meta.states.length) {
         const better = frameOf(fine, state, this.elapsed(entity, now));
         if (better.frame) { picked = better; image = fine; }
       }
@@ -452,10 +461,11 @@ export class Engine {
     const { item } = entity;
     if (!item.puppet) return null;
     const image = sprite(item.sprite);
-    if (!image.ready || this.camera.zoom * this.quality <= image.scale * 0.8) return null;
     const need = this.camera.zoom * this.quality * (entity.unit ? this.sizeOf(entity) : 1);
-    const puppet = detail(item.puppet, true, need);
-    if (!puppet) return null;
+    if (!image.ready || need <= image.scale * 0.8) return null;
+    const puppet = detail(item.puppet, true, need, need / image.scale);
+    // Lo traído por adelantado llega en pequeño: hasta que crezca, el atlas se ve mejor.
+    if (!puppet || (!THRIFTY && puppet.meta.detail * puppet.share < Math.min(need, image.scale))) return null;
     const thrifty = this.saving || (this.crowded && canBake);
     const pick = thrifty ? calmList : listOf;
     let list;
@@ -488,7 +498,8 @@ export class Engine {
     }
     // Mientras no haya pose guardada se monta al momento: el atlas pequeño se vería pixelado.
     this.pieces += amount;
-    return this.pieces > PIECES * (canBake ? 1 : 2) ? null : { puppet, list, box };
+    // Por encima del tope el fotograma siguiente ya usa poses; un fotograma lento es mejor que una mancha.
+    return this.pieces > PIECES * 2 ? null : { puppet, list, box };
   }
 
   drawEntity(g, entity, now) {
@@ -517,7 +528,7 @@ export class Engine {
     const place = this.placement(entity, now);
     if (!place) { this.drawPlaceholder(g, entity); return; }
     const { image, frame } = place;
-    const [source, share] = image.view(this.camera.zoom * this.quality / image.scale);
+    const [source, share] = image.view(this.camera.zoom * this.quality * (entity.unit ? this.sizeOf(entity) : 1) / image.scale);
     const cut = [frame[0] * share, frame[1] * share, frame[2] * share, frame[3] * share];
     // Rebote al construir o al recibir una orden, desde la base del sprite.
     const grow = this.bounce(entity, now);
@@ -587,7 +598,11 @@ export class Engine {
   }
 
   // `size` es el tamaño propio de los héroes gigantes: Cuyo, John y Pedro.
-  sizeOf({ item, scale }) { return ((item.giant ??= Boolean(item.size) || GIANT.test(item.groups || '')) ? this.giants : 1) * (item.size || 1) * (scale || 1); }
+  growOf({ item }) { return (this.grown && item.grow) || 1; }
+  sizeOf(entity) {
+    const { item, scale } = entity;
+    return ((item.giant ??= Boolean(item.size) || GIANT.test(item.groups || '')) ? this.giants : 1) * (item.size || 1) * this.growOf(entity) * (scale || 1);
+  }
 
   drawPlaceholder(g, entity) {
     const { item } = entity;
@@ -689,9 +704,63 @@ export class Engine {
     if (this.ghostEntity?.item !== item) this.ghostEntity = new Entity([0, 0, 0, 0], item);
     Object.assign(this.ghostEntity, { x, y, sx: point.x, sy: point.y, mirror: 1 });
     this.ghostEntity.row = [item.id, x, y, orientation, 0, 0, [], {}];
-    g.globalAlpha = 0.85;
-    this.drawEntity(g, this.ghostEntity, this.now);
+    this.drawMark(g, this.ghostEntity, this.now, ok ? GREEN : RED);
+  }
+
+  // Rojo, lo que se va a quitar; verde, lo elegido para moverlo o usarlo.
+  toneOf(entity) { return this.emit('doomed', entity) ? RED : GREEN; }
+
+  // Se dibujan otra vez por encima de todo: lo elegido se distingue aunque esté entre cien torres iguales.
+  drawMarks(g, now) {
+    if (this.ghost) return;
+    const marked = new Set([...this.selection].filter(entity => entity.side === 0 && !entity.dead));
+    if (marked.size > MARKED) marked.clear(); // A un ejército entero le basta el aro del suelo.
+    const victim = this.emit('victim');
+    if (victim) marked.add(victim);
+    for (const entity of this.visible) if (marked.has(entity)) this.drawMark(g, entity, now, this.toneOf(entity));
+  }
+
+  // Contorno y tinte con la silueta exacta del dibujo.
+  drawMark(g, entity, now, color) {
+    const place = this.placement(entity, now);
+    if (!place) return;
+    const { base, quality } = this;
+    const edge = Math.max(2, 4 * quality);
+    const slack = edge * 2 + place.w * 0.12 * base.a; // Las piezas de un dragón salen algo del recorte.
+    const left = entity.sx + (place.mirror < 0 ? -place.x - place.w : place.x);
+    const x = Math.floor(Math.max(-slack, left * base.a + base.e - slack));
+    const y = Math.floor(Math.max(-slack, (entity.sy + place.y) * base.d + base.f - slack));
+    const w = Math.ceil(Math.min(this.canvas.width + slack, (left + place.w) * base.a + base.e + slack)) - x;
+    const h = Math.ceil(Math.min(this.canvas.height + slack, (entity.sy + place.y + place.h) * base.d + base.f + slack)) - y;
+    if (w <= 0 || h <= 0) return;
+    const [shape, tint] = this.layers ??= [0, 1].map(() => document.createElement('canvas').getContext('2d'));
+    for (const layer of [shape, tint]) {
+      if (layer.canvas.width < w || layer.canvas.height < h) {
+        layer.canvas.width = Math.max(layer.canvas.width, w);
+        layer.canvas.height = Math.max(layer.canvas.height, h);
+      }
+      layer.setTransform(1, 0, 0, 1, 0, 0);
+      layer.globalCompositeOperation = 'source-over';
+      layer.clearRect(0, 0, w, h);
+    }
+    const { veil } = entity;
+    entity.veil = undefined;
+    this.base = { ...base, e: base.e - x, f: base.f - y };
+    shape.setTransform(this.base);
+    this.drawEntity(shape, entity, now);
+    this.base = base;
+    entity.veil = veil;
+    tint.drawImage(shape.canvas, 0, 0, w, h, 0, 0, w, h);
+    tint.globalCompositeOperation = 'source-in';
+    tint.fillStyle = color;
+    tint.fillRect(0, 0, w, h);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    for (let step = 0; step < 8; step += 1) g.drawImage(tint.canvas, 0, 0, w, h, x + Math.cos(step * Math.PI / 4) * edge, y + Math.sin(step * Math.PI / 4) * edge, w, h);
+    g.drawImage(shape.canvas, 0, 0, w, h, x, y, w, h);
+    g.globalAlpha = 0.42 + Math.sin(this.now * 5) * 0.1;
+    g.drawImage(tint.canvas, 0, 0, w, h, x, y, w, h);
     g.globalAlpha = 1;
+    g.setTransform(base);
   }
 
   // Cuadrícula alrededor del edificio que se está colocando.
@@ -756,15 +825,16 @@ export class Engine {
     for (const entity of this.visible) {
       if (!entity.unit || entity.dead) continue;
       const [width, height] = this.bodyOf(entity);
+      const great = height / this.growOf(entity) >= GREAT;
       const dx = point.x - entity.sx;
       const dy = point.y - (entity.sy + 5 - height / 2);
       // Entre gigantes gana el que está dibujado delante; los pequeños, el más cercano y siempre antes que un gigante.
-      let distance = height < GREAT ? Math.hypot(dx, dy * 0.7) : 1e6 - entity.sy;
+      let distance = great ? 1e6 - entity.sy : Math.hypot(dx, dy * 0.7);
       // Vale cualquier parte dibujada: las alas y la cabeza de un dragón también. Entre las piernas de un gigante se pulsa lo de detrás.
       const core = Math.abs(dx) < width / 2 + slack && Math.abs(dy) < height / 2 + 5 + slack;
-      if (!(core && (height < GREAT || !this.placement(entity))) && !this.touches(entity, point, touch ? slack : height < GREAT ? 0 : 12 / this.camera.zoom)) continue;
+      if (!(core && (!great || !this.placement(entity))) && !this.touches(entity, point, touch ? slack : great ? 12 / this.camera.zoom : 0)) continue;
       // El margen de un gigante no le quita el clic al que está justo bajo el puntero.
-      if (height >= GREAT && !this.touches(entity, point)) distance += 1e6;
+      if (great && !this.touches(entity, point)) distance += 1e6;
       if (distance < bestDistance) { best = entity; bestDistance = distance; }
       if (armed && entity.side === 1 && distance < foeDistance) { foe = entity; foeDistance = distance; }
     }

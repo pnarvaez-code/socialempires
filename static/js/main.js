@@ -34,6 +34,7 @@ const applySettings = () => {
   // Sin ciclo, el mapa acompaña al tema: de noche si los paneles son oscuros.
   Object.assign(sky, { weather: device.weather, cycle: device.dayNight, snow: snowing(), fixedNight: isDark() ? 1 : 0, still: calm.matches });
   engine.lights = device.lights;
+  engine.grown = device.people !== 'original';
   engine.giants = GIANT_SIZE[device.dragons] || 1;
   motion.pace = PACES[device.pace] || PACES.fast;
   engine.stride = motion.pace ** 0.7;

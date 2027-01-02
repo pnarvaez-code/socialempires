@@ -82,9 +82,11 @@ export class Shop {
   // «Build» se abre en la página de lo último que se compró.
   enter() {
     const item = this.products.find(({ id }) => id === this.last);
-    if (!item) { this.open(); return; }
-    const [category] = place(item);
-    this.open({ category, sub: 0, text: '', focus: item.id });
+    if (item) this.reveal(item); else this.open();
+  }
+  // Abre la tienda en la página de un artículo.
+  reveal(item) {
+    this.open({ category: place(item)[0], sub: 0, text: '', focus: item.id });
   }
   remember(item) {
     this.last = item.id;
