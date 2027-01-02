@@ -1220,6 +1220,42 @@ const flows = {
       check(now.megabytes < 340, `sin pasarse de memoria (${now.megabytes} MB)`);
       await t.shot(`20-ejercito-${zoom}`);
     }
+    // Con la memoria así de llena se desembarca en una isla: su suelo tiene que verse entero a cualquier distancia.
+    await t.state(() => window.socialEmpires.app.tool('battles'));
+    const dunes = '100000022';
+    await page.locator(`[data-isle="${dunes}"]`).waitFor({ state: 'attached' });
+    await t.state(id => document.querySelector(`[data-isle="${id}"]`).click(), dunes);
+    await page.locator(`[data-mission="${dunes}"]`).tap();
+    await page.locator('#start-battle').tap();
+    await t.until(() => document.body.dataset.mode === 'battle' && document.body.dataset.view === 'game');
+    for (const zoom of [0, 0.3, 0.45, 0.8]) {
+      await t.state(value => { const { camera } = window.socialEmpires.engine; camera.zoomTo(Math.max(value, camera.minZoom)); }, zoom);
+      await page.waitForTimeout(1200);
+      const [land, sea] = await t.state(async () => {
+        const { engine } = window.socialEmpires;
+        const { world, canvas, quality } = engine;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const copy = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height }).getContext('2d', { willReadFrequently: true });
+        copy.drawImage(canvas, 0, 0);
+        const { data } = copy.getImageData(0, 0, canvas.width, canvas.height);
+        const count = [0, 0];
+        // Puntos del interior de cada loseta de tierra (la 5 es mar): ninguno debe salir del color del agua.
+        world.tiles.forEach((tile, index) => {
+          for (let spot = 0; tile !== 5 && spot < 64; spot += 1) {
+            const x = (index % world.columns) * 20 + 3 + (spot % 8) * 2;
+            const y = Math.floor(index / world.columns) * 20 + 3 + Math.floor(spot / 8) * 2;
+            const at = engine.toScreen(54 * (x - y), 27 * (x + y));
+            if (at.x < 0 || at.y < 0 || at.x >= engine.width || at.y >= engine.height) continue;
+            const offset = (Math.floor(at.y * quality) * canvas.width + Math.floor(at.x * quality)) * 4;
+            count[0] += 1;
+            if ([29, 111, 147].every((tone, channel) => Math.abs(data[offset + channel] - tone) < 8)) count[1] += 1;
+          }
+        });
+        return count;
+      });
+      check(land > 20 && sea === 0, `a zoom ${zoom || 'mínimo'}, el suelo de la isla se ve entero (${sea} huecos en ${land} puntos)`);
+    }
+    await t.shot('20-isla-con-ejercito');
     await t.context.close();
   },
 

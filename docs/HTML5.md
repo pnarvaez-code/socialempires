@@ -252,6 +252,13 @@ La guía está en [`oci/README.md`](../oci/README.md).
 - **Mapa.** `tools/build_html5_maps.py` amplía los mapas de islas de 2011; `static/js/ui/isles.js` coloca encima los botones, cintas y estrellas.
 - **Señalar y arrastrar.** Una unidad se elige por cualquier píxel de su dibujo (`Engine.pick`) y se mueve arrastrándola; con el dedo solo se arrastra lo ya elegido.
 
+## Suelo de los mapas
+
+- Con la memoria llena solo se encoge el detalle de los personajes (`load` en `assets.js`). El suelo, los edificios y los árboles se cargan siempre enteros: el motor recorta cada pieza contando con su tamaño original.
+- Cada loseta se dibuja centrada en su parcela y monta un poco sobre la vecina (`drawLand`). Las de costa traían el punto de anclaje corrido y dejaban rendijas.
+- `clean_edge`, en `tools/build_html5_sprites.py`, quita la raya de arena que varias losetas originales llevan en el borde.
+- La prueba `ejercito` llena la memoria de dragones, desembarca en una isla y mira a cuatro distancias que no asome el mar entre la tierra.
+
 ## Tamaños, resaltado y misiones
 
 - `config/unit_sizes.json` dice cuánto se agranda cada personaje para no quedar diminuto junto a los dragones. Lo genera `tools/build_unit_sizes.py` a partir de la altura real de cada dibujo. Solo cambia el dibujo: la vida, el ataque y el sitio que ocupa son los de siempre. En Opciones → «Tamaño de los personajes» se vuelve al original de 2011.

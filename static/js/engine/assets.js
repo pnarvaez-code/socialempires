@@ -69,7 +69,8 @@ class Sprite {
         this.meta = meta;
         this.full = image.width * image.height;
         this.share = this.detail ? this.shareFor(this.need) : 1;
-        while (this.share > SHARES[0] && detailed - DETAIL_GUESS + this.full * this.share ** 2 > DETAIL_BUDGET) this.share = SHARES[SHARES.indexOf(this.share) - 1];
+        // Solo cede sitio el detalle. El atlas normal (suelo, edificios, árboles) se dibuja siempre como si estuviera entero.
+        while (this.detail && this.share > SHARES[0] && detailed - DETAIL_GUESS + this.full * this.share ** 2 > DETAIL_BUDGET) this.share = SHARES[SHARES.indexOf(this.share) - 1];
         this.image = await shrink(image, this.share);
         this.scale = meta.scale || 1;
         this.pixels = this.image.width * this.image.height;

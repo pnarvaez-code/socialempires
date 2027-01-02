@@ -16,7 +16,7 @@ import { toTile, toWorld, World } from '../../static/js/engine/world.js';
 import { Battle, comrades, Simulation } from '../../static/js/game/combat.js';
 import { castSpell, spellLevel } from '../../static/js/game/spells.js';
 import * as eco from '../../static/js/game/economy.js';
-import { allot } from '../../static/js/engine/assets.js';
+import { allot, detail, sprite } from '../../static/js/engine/assets.js';
 import { drawPuppet, listOf } from '../../static/js/engine/puppet.js';
 
 const base = { life: 100, attack: 0, attack_range: 0, defense: 0, velocity: 20, groups: [], width: 1, height: 1, collect: 0, collect_type: 'g', activation: 0, unit_capacity: 0, race: 'h', category_id: 1 };
@@ -33,6 +33,26 @@ const catalog = new Map([
 const world = (items, extra = {}) => new World({ items, columns: 5, expansions: [13], catalog, sideOf: row => (row[0] === 900 ? 1 : 0), ...extra });
 const row = (id, x, y) => [id, x, y, 0, 0, 0, [], {}];
 const run = (simulation, seconds) => { for (let time = 0; time < seconds; time += 0.05) simulation.update(0.05, simulation.now + 0.05); };
+
+describe('memoria de los dibujos', () => {
+  // Solo los atlas de detalle se encogen para caber. El suelo de una isla, encogido, se recortaba fuera del dibujo y se veía el mar.
+  it('con la memoria llena de dragones, el suelo se carga entero', async () => {
+    const keep = Object.fromEntries(['fetch', 'createImageBitmap', 'document'].map(name => [name, globalThis[name]]));
+    const sizes = { terrenodesierto: [2563, 3847] };
+    const bitmap = (width, height) => ({ width, height, close() {} });
+    globalThis.fetch = async url => ({ ok: true, json: async () => ({ scale: 1, states: [], frames: [] }), blob: async () => bitmap(...(sizes[/([^/]+)\.webp/.exec(url)?.[1]] || [2896, 2896])) });
+    globalThis.createImageBitmap = async source => bitmap(source.width, source.height);
+    globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage() {} }) }) };
+    try {
+      const dragons = Array.from({ length: 16 }, (_, index) => `/hd/dragon${index}`);
+      for (let turn = 0; turn < 200 && !dragons.every(url => detail(url)); turn += 1) await new Promise(resolve => setTimeout(resolve, 1));
+      assert.ok(dragons.some(url => detail(url).share < 1), 'los dragones no llenan la memoria: la prueba no mide nada');
+      const land = await sprite('/sprites/terrenodesierto').done;
+      const [image, share] = land.view(1);
+      assert.deepEqual([image.width, image.height, share], [2563, 3847, 1]);
+    } finally { Object.assign(globalThis, keep); }
+  });
+});
 
 describe('formato', () => {
   it('cifras y tiempos', () => {

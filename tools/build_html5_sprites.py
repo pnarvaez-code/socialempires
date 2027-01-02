@@ -44,6 +44,7 @@ OWN_ART = {'cuyo', 'john_narvaez', 'pedro_narvaez', 'estatuaCr7', 'estatuaMessi'
 BUDGET = 2_000_000     # píxeles por atlas: limita la descarga y la memoria de Chrome
 RARE_BUDGET = 500_000   # variantes que casi nunca se ven: pesan menos en el repositorio
 LAND_BUDGET = 9_000_000  # losetas de terreno de 2160x1080
+LAND_EDGE = 5          # píxeles del borde de una loseta que se repintan
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)  # a, b, c, d, tx, ty (Flash)
 
 
@@ -480,12 +481,13 @@ def convert(name, shapes):
         scale *= 0.9
     atlas = Image.new('RGBA', (width, height))
     for index, image in enumerate(packed):
-        atlas.paste(image, places[index])
+        atlas.paste(clean_edge(image) if budget == LAND_BUDGET else image, places[index])
         frames[index][:4] = [*places[index], image.width, image.height]
         if shrink < 1:
             frames[index][4:] = [round(value / shrink, 1) for value in frames[index][4:]]
     scale *= shrink
-    atlas.save(OUTPUT / f'{name}.webp', quality=78, alpha_quality=85, method=4)
+    # El suelo llena la pantalla: una textura fina como la arena necesita más calidad para no quedar lavada.
+    atlas.save(OUTPUT / f'{name}.webp', quality=88 if budget == LAND_BUDGET else 78, alpha_quality=85, method=6 if budget == LAND_BUDGET else 4)
     meta = {'fps': movie.fps, 'frames': frames, 'states': states}
     if scale < 1:
         meta['scale'] = round(scale, 5)
@@ -502,6 +504,33 @@ def common_sprites():
               or item['category_id'] == '6' or 900 <= int(item['id']) < 1000}
     chosen |= {items[item]['trains'] for item in list(chosen)}
     return {items[item]['img_name'] for item in chosen if item in items} | {'cuyo', '50035_cr7_hero'}
+
+
+def clean_edge(tile):
+    """Repinta el borde de una loseta con el reflejo de lo que hay dentro.
+
+    Varias losetas de costa traen de 2011 una raya de arena en el borde, que cruzaba el agua en cada unión.
+    """
+    pixels = np.array(tile)
+    columns = pixels.swapaxes(0, 1)
+    tall = []
+    for index, column in enumerate(columns):
+        solid = np.nonzero(column[:, 3] > 128)[0]
+        if len(solid) < LAND_EDGE * 4:
+            continue
+        tall.append(index)
+        for depth in range(LAND_EDGE):
+            column[solid[0] + depth, :3] = column[solid[0] + 2 * LAND_EDGE - depth, :3]
+            column[solid[-1] - depth, :3] = column[solid[-1] - 2 * LAND_EDGE + depth, :3]
+        column[:solid[0], :3] = column[solid[0], :3]
+        column[solid[-1] + 1:, :3] = column[solid[-1], :3]
+    # Las puntas del rombo son demasiado bajas para eso: reflejan las columnas ya limpias de al lado.
+    first, last = tall[0], tall[-1]
+    for index in range(first):
+        columns[index, :, :3] = columns[min(last, 2 * first - index), :, :3]
+    for index in range(last + 1, len(columns)):
+        columns[index, :, :3] = columns[max(first, 2 * last - index), :, :3]
+    return Image.fromarray(pixels)
 
 
 def job(arguments):

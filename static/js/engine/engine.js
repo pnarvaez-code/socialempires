@@ -339,7 +339,8 @@ export class Engine {
     const { world, view } = this;
     const [name, color] = LAND[this.landOf(world)] || LAND[0];
     const land = sprite(`/assets/html5/sprites/${name}`);
-    if (world.tiles) this.sealSeams(g);
+    // Cada loseta monta un poco sobre la vecina. De lejos ese poco ha de ser mayor en el mapa para tapar la junta.
+    const lap = 3 / (land.scale || 1) + 2 / (this.camera.zoom * this.quality);
     for (let row = 0; row < world.columns; row += 1) {
       for (let column = 0; column < world.columns; column += 1) {
         const point = toWorld(column * BIG + BIG - 1, row * BIG + BIG - 1);
@@ -353,48 +354,15 @@ export class Engine {
           continue;
         }
         const [picture, share] = land.view(this.camera.zoom * this.quality / land.scale);
-        const { box, frame } = frameOf(land, world.tiles ? world.tiles[number - 1] - 1 : mine ? 2 : 0, 0);
+        const { frame } = frameOf(land, world.tiles ? world.tiles[number - 1] - 1 : mine ? 2 : 0, 0);
         if (!frame) continue;
-        // Un píxel de solape: evita rendijas entre losetas al hacer zoom.
+        // Centrada en su parcela: el punto de anclaje original de las losetas de costa está corrido y dejaba rendijas.
+        const wide = frame[2] / land.scale + lap * 2;
+        const tall = frame[3] / land.scale + lap;
         g.drawImage(picture, frame[0] * share, frame[1] * share, frame[2] * share, frame[3] * share,
-          point.x - box[0] / 2 + frame[4] - 1, point.y - box[1] + frame[5] - 1, frame[2] / land.scale + 2, frame[3] / land.scale + 2);
+          point.x - wide / 2, point.y - TILE_Y * BIG - tall / 2, wide, tall);
       }
     }
-  }
-
-  // Tierra bajo las uniones entre losetas: si no, el mar asoma como una línea azul.
-  sealSeams(g) {
-    const { world } = this;
-    if (!world.seams) {
-      const { tiles, columns } = world;
-      const isLand = (column, row) => column >= 0 && row >= 0 && column < columns && row < columns && tiles[row * columns + column] !== 5;
-      const seams = new Path2D();
-      const line = (x1, y1, x2, y2) => {
-        const from = toWorld(x1 - 1, y1 - 1);
-        const to = toWorld(x2 - 1, y2 - 1);
-        seams.moveTo(from.x, from.y);
-        seams.lineTo(to.x, to.y);
-      };
-      for (let row = 0; row < columns; row += 1) {
-        for (let column = 0; column < columns; column += 1) {
-          if (!isLand(column, row)) continue;
-          const x = column * BIG;
-          const y = row * BIG;
-          // Junto a la costa la línea se queda corta para no pintar arena sobre el agua.
-          const inset = (land, other) => (land && other ? 0 : 1.5);
-          if (isLand(column + 1, row)) {
-            line(x + BIG, y + inset(isLand(column, row - 1), isLand(column + 1, row - 1)), x + BIG, y + BIG - inset(isLand(column, row + 1), isLand(column + 1, row + 1)));
-          }
-          if (isLand(column, row + 1)) {
-            line(x + inset(isLand(column - 1, row), isLand(column - 1, row + 1)), y + BIG, x + BIG - inset(isLand(column + 1, row), isLand(column + 1, row + 1)), y + BIG);
-          }
-        }
-      }
-      world.seams = seams;
-    }
-    [, g.strokeStyle] = LAND[this.landOf(world)] || LAND[0];
-    g.lineWidth = 28;
-    g.stroke(world.seams);
   }
 
   diamond(g, x, y, w, h) {
