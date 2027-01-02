@@ -86,7 +86,7 @@ export class Simulation {
     entity.resume = null;
   }
 
-  go(entity, goal, reach = 0) {
+  go(entity, goal, reach = goal.reach || 0) {
     // Lo que vuela va en línea recta, por encima de todo.
     entity.path = entity.item.flying ? [{ x: goal.x, y: goal.y }] : this.world.path(entity, goal, reach);
     entity.goal = goal;
@@ -137,7 +137,7 @@ export class Simulation {
   work(unit, target, kind) {
     this.stop(unit);
     unit.order = { kind, target, since: 0 };
-    this.go(unit, this.approach(unit, target));
+    this.go(unit, unit.item.flying ? this.approach(unit, target) : { x: target.x, y: target.y, width: target.width, height: target.height, reach: 1.5 });
   }
 
   // Casilla libre pegada a la huella más cercana a la unidad.
@@ -206,7 +206,7 @@ export class Simulation {
     let best = null;
     let bestScore = Infinity;
     for (const other of fighters) {
-      if (other.side === entity.side || other.dead) continue;
+      if (other.side === entity.side || other.dead || other.spared > this.now) continue;
       // En casa los trolls solo persiguen tropas; los edificios no sufren daños.
       if (!other.unit && (!this.battle || (!canFight(other) && !other.keep))) continue;
       const distance = entity.distanceTo(other);
@@ -427,8 +427,13 @@ export class Simulation {
     entity.left = 12;
   }
 
+  // Al levantarse, el aldeano vuelve al trabajo que tenía. Como no sabe defenderse, tiene un respiro para alejarse:
+  // si no, el mismo troll lo tumbaría otra vez al instante, sin fin.
   revive(entity) {
+    const { order } = entity;
     Object.assign(entity, { recovers: false, dead: false, hp: entity.maxHp * 0.5, anim: ANIM.IDLE, target: null, order: null, resume: null, path: null });
+    if (isWorker(entity)) entity.spared = this.now + 5;
+    if (order?.kind === 'harvest' || order?.kind === 'enter') this.work(entity, order.target, order.kind);
   }
 
   // Curación lenta de las tropas en reposo dentro del imperio.

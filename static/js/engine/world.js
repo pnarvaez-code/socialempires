@@ -145,8 +145,10 @@ export class World {
   }
 
   // A* en 8 direcciones. Si no se llega, lleva a la casilla más cercana posible.
+  // Con ancho y alto, la meta es toda la huella: vale cualquier lado al que se pueda llegar.
   path(from, goal, reach = 0) {
     const { size, solid } = this;
+    const { width = 1, height = 1 } = goal;
     const sx = Math.round(from.x);
     const sy = Math.round(from.y);
     const gx = Math.round(goal.x);
@@ -189,8 +191,8 @@ export class World {
       return top[1];
     };
     const guess = (x, y) => {
-      const dx = Math.abs(x - gx);
-      const dy = Math.abs(y - gy);
+      const dx = Math.max(gx - width + 1 - x, 0, x - gx);
+      const dy = Math.max(gy - height + 1 - y, 0, y - gy);
       return Math.max(dx, dy) + 0.414 * Math.min(dx, dy);
     };
     const start = sy * size + sx;

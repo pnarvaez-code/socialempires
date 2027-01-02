@@ -243,6 +243,42 @@ describe('unidades y combate', () => {
     assert.deepEqual([unit.dead, map.entities.length], [false, 1]);
     assert.ok(unit.hp >= unit.maxHp * 0.5);
   });
+  it('un aldeano tumbado retoma su trabajo al levantarse', () => {
+    const map = world([row(500, 45, 45), row(19, 55, 45)]);
+    const [worker, tree] = map.entities;
+    let harvests = 0;
+    const simulation = new Simulation(map, { killed: entity => simulation.knockOut(entity), harvest: () => { harvests += 1; } });
+    simulation.work(worker, tree, 'harvest');
+    run(simulation, 1);
+    simulation.kill(worker);
+    run(simulation, 11);
+    assert.equal(harvests, 0);
+    run(simulation, 14);
+    assert.deepEqual([worker.dead, harvests], [false, 1]);
+  });
+  it('un aldeano rodea el recurso si el lado más cercano está encerrado', () => {
+    // La casilla (47, 45), pegada al árbol, es la más cercana en línea recta, pero otros árboles la cierran: solo se llega por detrás.
+    const map = world([row(500, 44, 45), row(19, 48, 45), row(19, 47, 44), row(19, 47, 46), row(19, 46, 45), row(19, 48, 44), row(19, 48, 46)]);
+    const [worker, tree] = map.entities;
+    let harvests = 0;
+    let lost = 0;
+    const simulation = new Simulation(map, { harvest: () => { harvests += 1; }, unreachable: () => { lost += 1; } });
+    simulation.work(worker, tree, 'harvest');
+    run(simulation, 12);
+    assert.deepEqual([harvests, lost], [1, 0]);
+  });
+  it('un aldeano recién levantado tiene un respiro ante el enemigo que lo tumbó', () => {
+    const map = world([row(500, 45, 45), row(509, 46, 45)]);
+    const [worker, troll] = map.entities;
+    troll.side = 1;
+    let falls = 0;
+    const simulation = new Simulation(map, { killed: entity => { falls += 1; simulation.knockOut(entity); } });
+    simulation.kill(worker);
+    for (let time = 0; time < 16; time += 0.05) simulation.update(0.05, time);
+    assert.deepEqual([worker.dead, falls], [false, 1]);
+    for (let time = 16; time < 40; time += 0.05) simulation.update(0.05, time);
+    assert.ok(falls > 1, 'el respiro se acaba');
+  });
   it('talar da golpes visibles y pide la cosecha una sola vez', () => {
     const map = world([row(500, 45, 45), row(19, 48, 45)]);
     let harvests = 0;

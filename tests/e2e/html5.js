@@ -36,7 +36,8 @@ class Tester {
       const { app, engine, eco } = window.socialEmpires;
       const text = id => document.getElementById(id)?.innerText.replace(/\s+/g, ' ').slice(0, 160);
       return JSON.stringify({ view: document.body.dataset.view, mode: document.body.dataset.mode, panel: text('panel'), toasts: text('toasts'), dialog: text('dialog'), chosen: [...engine.selection].map(entity => entity.row),
-        busy: app.home?.settling, now: eco.now(), frame: engine.stats.frame, queues: engine.world?.entities.filter(entity => entity.row[7]?.queue?.length).map(entity => entity.row), resources: eco.state?.resources });
+        busy: app.home?.settling, now: eco.now(), frame: engine.stats.frame, queues: engine.world?.entities.filter(entity => entity.row[7]?.queue?.length).map(entity => entity.row), resources: eco.state?.resources,
+        workers: engine.world?.entities.filter(entity => entity.id === 500).map(({ x, y, hp, dead, order, path }) => ({ x: Math.round(x), y: Math.round(y), hp, dead, order: order?.kind, target: order?.target && [order.target.id, order.target.x, order.target.y], steps: path?.length })) });
     }).catch(error => error.message)]);
     return [...this.notes, state].map(line => `       ${this.label}: ${line}`).join('\n');
   }
