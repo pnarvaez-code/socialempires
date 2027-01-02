@@ -60,7 +60,13 @@ export function setupDock(travel) {
   const { camera } = app.engine;
   $('cards-prev').addEventListener('click', () => { page -= 1; drawCards(); });
   $('cards-next').addEventListener('click', () => { page += 1; drawCards(); });
-  new ResizeObserver(() => drawCards()).observe($('cards'));
+  // Solo importa el ancho, y se redibuja en el fotograma siguiente: cambiar tamaños aquí mismo hace saltar un aviso en Safari.
+  let width = -1;
+  new ResizeObserver(([{ contentRect }]) => {
+    if (contentRect.width === width) return;
+    width = contentRect.width;
+    requestAnimationFrame(() => drawCards());
+  }).observe($('cards'));
   for (const button of document.querySelectorAll('[data-hanger]')) button.addEventListener('click', () => hanger(button.dataset.hanger));
   document.addEventListener('pointerdown', event => { if (!event.target.closest('.hang')) closeHangers(); }, true);
   $('zoom-in').addEventListener('click', () => camera.zoomBy(1.3));
