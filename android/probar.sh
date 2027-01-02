@@ -8,11 +8,14 @@ image='system-images;android-34;google_apis;x86_64'
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
 sudo chmod 666 /dev/kvm
 { yes || true; } 2> /dev/null | "$sdk/sdkmanager" --install "$image" emulator platform-tools > /dev/null
+export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"  # avdmanager y el emulador no siempre miran en la misma carpeta.
+mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$sdk/avdmanager" create avd -n prueba -k "$image" -d pixel_6 --force > /dev/null
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 "$ANDROID_HOME/emulator/emulator" -avd prueba -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+trap 'echo "Se detuvo en la línea $LINENO"; tail -40 "$RUNNER_TEMP/emulator.log"' ERR
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
-timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
 
 seen() {  # Espera a que la aplicación escriba algo en el registro.
   for _ in $(seq 60); do

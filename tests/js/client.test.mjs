@@ -18,6 +18,7 @@ import { castSpell, spellLevel } from '../../static/js/game/spells.js';
 import * as eco from '../../static/js/game/economy.js';
 import { allot, detail, sprite } from '../../static/js/engine/assets.js';
 import { drawPuppet, listOf } from '../../static/js/engine/puppet.js';
+import * as puppet from '../../static/js/engine/puppet.js';
 
 const base = { life: 100, attack: 0, attack_range: 0, defense: 0, velocity: 20, groups: [], width: 1, height: 1, collect: 0, collect_type: 'g', activation: 0, unit_capacity: 0, race: 'h', category_id: 1 };
 const catalog = new Map([
@@ -598,5 +599,30 @@ describe('islas', () => {
     assert.deepEqual([common, boss].map(foe => foe.item.velocity), [20, 2]);
     for (const foe of [common, boss]) { foe.hp = 1000; battle.simulation.damage(foe, archer); }
     assert.deepEqual([common, boss].map(foe => foe.target === archer), [true, false]);
+  });
+});
+
+describe('marionetas fluidas', () => {
+  // Una pieza que avanza 10 píxeles, otra lista con una pieza distinta y un salto de lado a lado.
+  const rows = [[0, 256, 4096, 0, 0, 4096, 0, 0], [0, 128, 4096, 0, 0, 4096, 80, 0], [1, 256, 4096, 0, 0, 4096, 0, 0], [0, 256, -4096, 0, 0, 4096, 0, 0]];
+  const meta = { fps: 10, parts: [[0, 0, 4, 4, 0, 0, 4, 4], [4, 0, 4, 4, 0, 0, 4, 4]], states: [[0, 1], [0, 2], [0, 3], [0]], starts: new Uint32Array([0, 1, 2, 3, 4]),
+    table: Int16Array.from({ length: 32 }, (_, index) => rows[index % 4][index >> 2]), poses: 4, order: new Uint16Array([0, 1, 2, 3]), own: 2 };
+  const pen = () => ({ seen: [], setTransform(...values) { if (values.length > 1) this.seen.push(values); }, drawImage() { this.alpha = this.globalAlpha; } });
+  const paint = (list, glide) => { const g = pen(); puppet.drawPuppet(g, {}, meta, list, { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, 0, 0, 1, 1, 1, 1, glide); return [g.seen[0], g.alpha]; };
+
+  it('entre dos dibujos se ve el camino', () => {
+    const glide = puppet.between(meta, 0, 0.05);
+    assert.equal(glide.next, 1);
+    assert.ok(Math.abs(glide.mix - 0.5) < 1e-9);
+    const [[a, , , , x], alpha] = paint(0, glide);
+    assert.equal(a, 1);
+    assert.ok(Math.abs(x - 5) < 1e-6 && Math.abs(alpha - 0.75) < 1e-6);
+    assert.equal(paint(0, null)[0][4], 0);
+  });
+  it('no inventa nada si cambia de piezas, se da la vuelta o ya ha terminado', () => {
+    assert.equal(puppet.between(meta, 1, 0.05), null);
+    assert.equal(paint(0, puppet.between(meta, 2, 0.05))[0][0], 1);
+    assert.equal(puppet.between(meta, 3, 0.05), null);
+    assert.equal(puppet.between(meta, 0, 0.15, true), null);
   });
 });

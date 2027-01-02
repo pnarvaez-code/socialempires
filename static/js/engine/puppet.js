@@ -29,25 +29,60 @@ export function listOf(meta, state, seconds, tick = null, once = false) {
   return frames[once ? Math.min(index, frames.length - 1) : index % frames.length];
 }
 
+// A 60 imágenes por segundo sobran huecos entre los 24 o 30 dibujos originales: cuánto falta para el siguiente y cuál es.
+// Solo enlaza dos dibujos hechos con las mismas piezas; si cambia alguna, se ve el original tal cual.
+export function between(meta, state, seconds, once = false) {
+  const frames = meta.states[state];
+  const at = Math.max(0, seconds * meta.fps);
+  const index = Math.floor(at);
+  if (!frames || frames.length < 2 || (once && index >= frames.length - 1)) return null;
+  const [list, next] = [frames[index % frames.length], frames[(index + 1) % frames.length]];
+  return list !== next && akin(meta, list, next) ? { next, mix: at - index } : null;
+}
+
+function akin(meta, list, next) {
+  const key = list * 65536 + next;
+  const links = meta.links ??= new Map();
+  let same = links.get(key);
+  if (same === undefined) {
+    const { starts, order, table } = meta;
+    const amount = starts[list + 1] - starts[list];
+    same = amount === starts[next + 1] - starts[next];
+    for (let step = 0; same && step < amount; step += 1) same = table[order[starts[list] + step]] === table[order[starts[next] + step]];
+    links.set(key, same);
+  }
+  return same;
+}
+
+// Un salto grande o una pieza que se da la vuelta no es un movimiento: es un cambio de dibujo.
+const LEAP = 60 * STEP;
+const SWING = 0.7 * TURN;
+const slides = (table, poses, from, to) => Math.abs(table[to + poses * 6] - table[from + poses * 6]) < LEAP && Math.abs(table[to + poses * 7] - table[from + poses * 7]) < LEAP
+  && [2, 3, 4, 5].every(column => Math.abs(table[to + poses * column] - table[from + poses * column]) < SWING);
+
 export const pieces = (meta, list) => meta.starts[list + 1] - meta.starts[list];
 
 // `base` es la transformación ya aplicada al lienzo; sx, sy y x, y colocan la figura sobre ella.
-export function drawPuppet(g, image, meta, list, base, x, y, sx, sy, fade = 1, share = 1) {
+export function drawPuppet(g, image, meta, list, base, x, y, sx, sy, fade = 1, share = 1, glide = null) {
   const { parts, starts, table, poses, order, own, strip } = meta;
   const zoomX = base.a * sx;
   const zoomY = base.d * sy;
   const left = base.a * x + base.e;
   const top = base.d * y + base.f;
+  const follow = glide ? starts[glide.next] - starts[list] : 0;
   let shown = -1;
   for (let index = starts[list]; index < starts[list + 1]; index += 1) {
     const pose = order[index];
-    const alpha = table[pose + poses];
+    const to = glide ? order[index + follow] : pose;
+    const mix = to !== pose && slides(table, poses, pose, to) ? glide.mix : 0;
+    const value = column => { const from = table[pose + poses * column]; return mix ? from + (table[to + poses * column] - from) * mix : from; };
+    const alpha = value(1);
     const extra = table[pose] >= own;
     if (extra && !strip) continue;
     const [u, v, w, h, px, py, pw, ph] = parts[table[pose]];
     if (alpha !== shown) { g.globalAlpha = fade * alpha / FULL; shown = alpha; }
-    g.setTransform(zoomX * table[pose + poses * 2] / TURN, zoomY * table[pose + poses * 3] / TURN, zoomX * table[pose + poses * 4] / TURN, zoomY * table[pose + poses * 5] / TURN,
-      left + zoomX * table[pose + poses * 6] / STEP, top + zoomY * table[pose + poses * 7] / STEP);
+    g.setTransform(zoomX * value(2) / TURN, zoomY * value(3) / TURN, zoomX * value(4) / TURN, zoomY * value(5) / TURN,
+      left + zoomX * value(6) / STEP, top + zoomY * value(7) / STEP);
     if (extra) g.drawImage(strip, u, v, w, h, px, py, pw, ph);
     else g.drawImage(image, u * share, v * share, w * share, h * share, px, py, pw, ph);
   }

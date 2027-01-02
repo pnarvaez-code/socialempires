@@ -319,7 +319,7 @@ def spanish(name):
 
 
 # Personajes distintos que en el juego original se llamaban igual (español, inglés).
-TWINS = {9510: ('Templo de Cuyo', 'Temple of Cuyo'), 9511: ('Templo de John Narváez', 'Temple of John Narváez'),
+TWINS = {9510: ('Templo de Cuyo', 'Temple of Cuyo'), 9511: ('Templo de John Narváez', 'Temple of John Narváez'), 9512: ('Templo de Pedro Narváez', 'Temple of Pedro Narváez'),
          501: ('Aldeana I', 'Villager Woman I'), 520: ('Escorpión de asedio', 'Siege Scorpion'), 538: ('Gran gólem de piedra', 'Great Stone Golem'),
          559: ('Esqueleto vikingo', 'Viking Skeleton'), 601: ('Troll jinete de rinoceronte', 'Troll Rhino Rider'),
          687: ('Jinete de rinoceronte infernal', 'Infernal Rhino Rider'), 759: ('Valquiria alada', 'Winged Valkyrie'),

@@ -22,10 +22,10 @@ with sqlite3.connect(os.environ['LOCAL_DATABASE_PATH'], timeout=20) as conn:
                                     collections={'1': [0, 1, 1, 1, 1, 1]}, stepNumber=9)
     elif sys.argv[2:] == ['templos']:
         # Los templos de Cuyo y John, con una ofrenda por entregar en cada uno.
-        town['items'] = [row for row in town['items'] if row[0] == 26] + [[9510, 58, 46, 0, 0, 0, [], {}], [9511, 66, 46, 0, 0, 0, [], {}]]
-        town['items'] += [[2346, 56, 60, 0, 0, 0, [], {}], [660, 60, 60, 0, 0, 0, [], {}]]
+        town['items'] = [row for row in town['items'] if row[0] == 26] + [[9510, 58, 46, 0, 0, 0, [], {}], [9511, 66, 46, 0, 0, 0, [], {}], [9512, 58, 54, 0, 0, 0, [], {}]]
+        town['items'] += [[2346, 56, 60, 0, 0, 0, [], {}], [660, 60, 60, 0, 0, 0, [], {}], [2036, 64, 60, 0, 0, 0, [], {}]]
         town.update(level=60, expansions=list(range(1, 26)), increasedPopulation=300)
-        save['privateState'].update(templeStep9510=list(range(11)), templeStep9511=list(range(11)))
+        save['privateState'].update(templeStep9510=list(range(11)), templeStep9511=list(range(11)), templeStep9512=list(range(11)))
     elif sys.argv[2:3] == ['ejercito']:
         town['items'] = [row for row in town['items'] if row[0] == 26]
         town['items'] += [[int(unit), 40 + 4 * (index % 8), 64 + 4 * (index // 8), 0, 0, 0, [], {}] for index, unit in enumerate(sys.argv[3].split(','))]

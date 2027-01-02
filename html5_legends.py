@@ -196,7 +196,7 @@ def offered(game, home, unit_id, amount=1):
     game.events.append({'type': 'sacrifice', 'amount': gold, 'x': home[1], 'y': home[2]})
 
 
-# --------------------------------------------------------------- templos: dragón supremo, Cuyo y John
+# --------------------------------------------------------------- templos: dragón supremo, Cuyo, John y Pedro
 
 TEMPLE_WAIT, TEMPLE_SKIP = 48 * 3600, 5
 RICHES = (('g', 100000), ('s', 100000), ('w', 100000), ('f', 100000), ('m', 50), ('c', 50))
@@ -207,6 +207,8 @@ TEMPLES = {
     9510: (9500, (*RICHES, ('u', 878), ('u', 735), ('u', 791), ('u', 2345), ('u', 2344), ('u', 2346))),
     # John, a los felinos y a los campeones.
     9511: (9501, (*RICHES, ('u', 629), ('u', 2035), ('u', 2059), ('u', 2125), ('u', 742), ('u', 660))),
+    # Pedro, el Ingeniero Imperial: a un ingeniero, sus máquinas y los paladines que equipó.
+    9512: (9502, (*RICHES, ('u', 570), ('u', 702), ('u', 796), ('u', 655), ('u', 2020), ('u', 2036))),
 }
 
 

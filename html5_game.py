@@ -785,7 +785,7 @@ MACHINES = {WEATHER_MACHINE, TIME_MACHINE}
 SKINS = (0, 1, 2, 4, 5, 6)  # Pradera, desierto, nieve, montaña, jungla y nubes.
 # Relojes del cliente Flash que también adelanta un viaje en el tiempo.
 OLD_CLOCKS = ('timestampLastBonus', 'kompuLastTimeStamp', 'timeStampTakeCare', 'timeStampTakeCareMonster', 'riderTimeStamp', 'timeStampTemple',
-              'timeStampTemple9510', 'timeStampTemple9511',
+              'timeStampTemple9510', 'timeStampTemple9511', 'timeStampTemple9512',
               'timeStampHeavySiegePeriod', 'timeStampHeavySiegeAttack', 'timeStampDartsReset', 'timeStampDartsNewFree', 'lastEnemySpawn')
 
 

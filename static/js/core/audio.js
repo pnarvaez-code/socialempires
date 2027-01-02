@@ -53,12 +53,13 @@ export function sound(name) {
 }
 
 // Sonidos de ataque. Cada personaje trae su mezcla en effects.json: [[sonido, tono, volumen, retraso], …].
-const VOICES = 14; // Sonidos a la vez; en una gran batalla los demás se callan.
+const VOICES = globalThis.matchMedia?.('(pointer: coarse)').matches ? 14 : 22; // Sonidos a la vez; en una gran batalla los demás se callan.
 const clips = new Map();
 const lately = new Map();
 let stage = null;
 let playing = 0;
-let lastAttack = 0;
+const last = { attack: 0, hit: 0, voice: 0 };
+const PAUSE = { attack: 45, hit: 55, voice: 240 }; // Milisegundos entre dos sonidos de la misma clase.
 
 function clip(name) {
   let entry = clips.get(name);
@@ -74,21 +75,42 @@ function clip(name) {
   return entry.buffer;
 }
 
-// `who` es el número del personaje; `near`, de 0 a 1, lo cerca que está de lo que se ve; `side`, de -1 a 1, izquierda o derecha.
-export function playMix(who, layers, near = 1, side = 0) {
+// Eco corto de campo abierto, para que los golpes no suenen pegados al oído. En móviles se ahorra.
+function openAir(into) {
+  if (globalThis.matchMedia?.('(pointer: coarse)').matches || !context.createConvolver) return;
+  const length = Math.round(context.sampleRate * 0.9);
+  const echo = context.createBuffer(2, length, context.sampleRate);
+  for (let side = 0; side < 2; side += 1) {
+    const wave = echo.getChannelData(side);
+    let soft = 0;
+    for (let index = 0; index < length; index += 1) {
+      soft += ((Math.random() * 2 - 1) - soft) * (0.5 - 0.38 * index / length); // Lo agudo se apaga antes.
+      wave[index] = soft * (1 - index / length) ** 3.2;
+    }
+  }
+  const space = context.createConvolver();
+  const wet = context.createGain();
+  space.buffer = echo;
+  wet.gain.value = 0.22;
+  into.connect(space).connect(wet).connect(context.destination);
+}
+
+// `kind` separa ataques, impactos y voces, para que unos no tapen a otros. `who` es el número del personaje; `near`, de 0 a 1, lo cerca que está de lo que se ve; `side`, de -1 a 1, izquierda o derecha.
+export function playMix(who, layers, near = 1, side = 0, kind = 'attack') {
   if (!layers || !account.effects || !account.volume || document.hidden || context?.state !== 'running' || !Number.isFinite(context.currentTime)) return false;
   const buffers = layers.map(([name]) => clip(name));
   const time = performance.now();
-  if (near < 0.05 || playing >= VOICES || time - lastAttack < 45 || time - (lately.get(who) ?? -1e6) < 160) return false;
+  if (near < 0.05 || playing >= VOICES || time - last[kind] < PAUSE[kind] || time - (lately.get(kind + who) ?? -1e6) < 160) return false;
   if (!buffers[0]) return false;
-  lastAttack = time;
-  lately.set(who, time);
+  last[kind] = time;
+  lately.set(kind + who, time);
   if (!stage) {
     // Un compresor junta muchos golpes sin saturar.
     stage = context.createDynamicsCompressor();
     stage.threshold.value = -20;
     stage.ratio.value = 6;
     stage.connect(context.destination);
+    openAir(stage);
   }
   const master = context.createGain();
   master.gain.value = 0.34 * near * (account.volume / 100) * (0.9 + Math.random() * 0.2);

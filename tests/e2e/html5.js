@@ -47,7 +47,7 @@ class Tester {
     const page = await context.newPage();
     page.setDefaultTimeout(25000);
     page.on('console', message => { if (['error', 'warning'].includes(message.type())) problems.push(`${label} consola: ${message.text()}`); });
-    page.on('pageerror', error => problems.push(`${label} excepción: ${error.stack}`));
+    page.on('pageerror', error => problems.push(`${label} excepción: ${error.name}: ${error.message}\n${error.stack}`));
     page.on('response', response => { if (response.status() >= 400) problems.push(`${label} HTTP ${response.status()} ${response.url()}`); });
     page.on('request', request => { if (/ruffle|\.swf/i.test(request.url())) problems.push(`${label} pide Flash: ${request.url()}`); });
     const tester = new Tester(context, page, label);
@@ -900,7 +900,7 @@ const flows = {
     const { page } = t;
     await t.register();
     await page.locator('[data-tool="shop"]').click();
-    for (const id of [9510, 9511]) {
+    for (const id of [9510, 9511, 9512]) {
       await (await t.find(id)).waitFor();
       check(true, `el templo ${id} está en la tienda`);
     }
@@ -909,7 +909,7 @@ const flows = {
     execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'templos']);
     await t.reload();
     await t.playing();
-    for (const [home, hero, name] of [[9510, 9500, 'Cuyo'], [9511, 9501, 'John']]) {
+    for (const [home, hero, name] of [[9510, 9500, 'Cuyo'], [9511, 9501, 'John'], [9512, 9502, 'Pedro']]) {
       await t.state(wanted => {
         const { engine } = window.socialEmpires;
         const place = engine.world.entities.find(entity => entity.id === wanted);
@@ -931,7 +931,7 @@ const flows = {
     }
     await t.reload();
     await t.playing();
-    check(await t.state(() => [9500, 9501].every(id => window.socialEmpires.engine.world.entities.filter(entity => entity.id === id).length === 1)), 'Cuyo y John siguen ahí al volver a entrar');
+    check(await t.state(() => [9500, 9501, 9502].every(id => window.socialEmpires.engine.world.entities.filter(entity => entity.id === id).length === 1)), 'Cuyo, John y Pedro siguen ahí al volver a entrar');
     await t.context.close();
   },
 

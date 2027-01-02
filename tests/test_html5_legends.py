@@ -182,8 +182,8 @@ def test_temple_refuses_what_the_player_does_not_have(player):
     assert private(player).get('templeStep', []) == []
 
 
-@pytest.mark.parametrize('home, hero', [(9510, 9500), (9511, 9501)])
-def test_cuyo_and_john_are_summoned_like_the_supreme_dragon(player, home, hero):
+@pytest.mark.parametrize('home, hero', [(9510, 9500), (9511, 9501), (9512, 9502)])
+def test_cuyo_john_and_pedro_are_summoned_like_the_supreme_dragon(player, home, hero):
     unit, steps = legends.TEMPLES[home]
     offered = [what for kind, what in steps if kind == 'u']
     assert unit == hero and len(steps) == 12 and steps[:6] == legends.TEMPLES[1394][1][:6]
@@ -211,7 +211,7 @@ def test_cuyo_and_john_are_summoned_like_the_supreme_dragon(player, home, hero):
 
 def test_there_are_no_other_temples(player):
     prepare(player, 1394)
-    for wrong in (9512, 26, 'x', None):
+    for wrong in (9513, 26, 'x', None):
         assert player.do('temple_offer', temple=wrong, step=0).status_code in REFUSED
 
 

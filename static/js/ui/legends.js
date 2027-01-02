@@ -130,13 +130,14 @@ export function altar() {
       h('button', { class: 'btn small', 'data-offer': id, onclick: () => offer(id, count) }, 'Sacrificar', price('g', ransom(item(id))))))) : empty('No tienes unidades en el mapa.')]);
 }
 
-// --------------------------------------------------------------- templos: dragón supremo, Cuyo y John
+// --------------------------------------------------------------- templos: dragón supremo, Cuyo, John y Pedro
 
 const SUPREME = 1394;
 const TEMPLES = {
   [SUPREME]: { ask: 'El dragón se queda en el templo para siempre.', call: 'Invocar al dragón supremo', done: '¡El dragón supremo ha despertado!' },
   9510: { ask: 'Se queda en el templo para siempre.', call: 'Invocar a Cuyo', done: '¡Cuyo ha acudido a tu llamada!' },
   9511: { ask: 'Se queda en el templo para siempre.', call: 'Invocar a John Narváez', done: '¡John Narváez ha acudido a tu llamada!' },
+  9512: { ask: 'Se queda en el templo para siempre.', call: 'Invocar a Pedro Narváez', done: '¡Pedro Narváez ha acudido a tu llamada!' },
 };
 
 export const temple = () => shrine(SUPREME);

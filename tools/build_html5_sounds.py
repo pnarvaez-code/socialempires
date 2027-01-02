@@ -16,7 +16,7 @@ from analyze_swf import _decompress_swf
 from build_html5_sprites import ROOT, read_rect, tags
 
 OUT = ROOT / 'assets/html5/sfx'
-RATE = 32000
+RATE = 44100
 LONGEST = 1.8   # Segundos.
 LOUDNESS = 0.32  # Potencia del tramo más fuerte de cada sonido.
 ORIGINAL = {
@@ -223,6 +223,20 @@ def voices():
     }
 
 
+def impacts():
+    """Lo que suena en quien recibe el golpe, según de qué esté hecho, y las máquinas al moverse."""
+    t = span
+    dust = lambda seconds, low, high, decay: band(noise(t(seconds)), low, high) * hit(t(seconds), 0.001, decay)
+    return {
+        'hit-flesh': mix((thump(0.18, 190, 62, 0.04), 1, 0), (dust(0.1, 350, 2600, 0.018), 0.75, 0), (dust(0.14, 1200, 5200, 0.03), 0.22, 0.012)),
+        'hit-armor': mix((metal(0.42, 870, [1, 1.43, 2.21, 3.07, 4.4, 5.9], 0.1), 0.75, 0), (dust(0.05, 2500, 11000, 0.008), 0.7, 0), (thump(0.2, 240, 80, 0.045), 0.7, 0)),
+        'hit-hide': mix((thump(0.34, 120, 40, 0.09), 1, 0), (dust(0.2, 120, 1300, 0.045), 0.7, 0), (dust(0.12, 900, 4200, 0.02), 0.2, 0.01)),
+        'hit-wood': mix((thump(0.16, 420, 190, 0.03), 0.9, 0), (dust(0.07, 700, 5000, 0.012), 0.8, 0), (debris(0.45, 16, 350, 1500, 0.03), 0.65, 0.02)),
+        'hit-stone': mix((thump(0.3, 150, 52, 0.07), 0.9, 0), (dust(0.16, 400, 4500, 0.03), 0.9, 0), (debris(0.6, 30, 600, 3400, 0.03), 0.6, 0.02)),
+        'gears': mix(*[(metal(0.09, f, [1, 1.9, 3.3], 0.016), 0.8, index * 0.075) for index, f in enumerate([520, 690, 560, 730])], (dust(0.34, 180, 1100, 0.14), 0.45, 0)),
+    }
+
+
 def room(x):
     """Un poco de sala."""
     tail = span(0.16)
@@ -240,12 +254,12 @@ def encode(name, wave):
         wave = np.frombuffer(ffmpeg(wave, '-f', 'mp3', '-i', '-', '-f', 's16le', '-ac', '1', '-ar', str(RATE), '-'), '<i2') / 32768
     heard = np.flatnonzero(np.abs(wave) > np.abs(wave).max() * 0.02)
     wave = wave[heard[0]:heard[-1] + 1][:int(LONGEST * RATE)].copy()
-    power = np.sqrt(np.convolve(wave ** 2, np.ones(1600) / 1600, 'same').max())
+    power = np.sqrt(np.convolve(wave ** 2, np.ones(RATE // 20) / (RATE // 20), 'same').max())
     wave = np.tanh(wave * LOUDNESS / power)
-    fade = min(len(wave) // 3, int(0.25 * RATE) if heard[-1] >= LONGEST * RATE else 900)
+    fade = min(len(wave) // 3, int(0.25 * RATE) if heard[-1] >= LONGEST * RATE else RATE // 36)
     wave[-fade:] *= np.linspace(1, 0, fade)
     path = OUT / f'{name}.mp3'
-    ffmpeg((wave * 0.9 * 32767).astype('<i2').tobytes(), '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-b:a', '48k', '-map_metadata', '-1', str(path))
+    ffmpeg((wave * 0.9 * 32767).astype('<i2').tobytes(), '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-b:a', '80k', '-map_metadata', '-1', str(path))
     return path.stat().st_size
 
 
@@ -270,7 +284,7 @@ def originals():
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     jobs = list(originals())
-    for bank in (blades, shots, powers, voices):
+    for bank in (blades, shots, powers, voices, impacts):
         jobs += [(name, room(wave)) for name, wave in bank().items()]
     names = [job[0] for job in jobs]
     assert len(names) == len(set(names))

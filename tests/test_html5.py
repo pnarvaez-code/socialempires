@@ -769,7 +769,10 @@ def test_detailed_characters_match_the_normal_ones(client):
         assert os.path.isfile('.' + path + '.webp')
         assert fine['scale'] > rough.get('scale', 1) and fine['fps'] == rough['fps'], path
         for new, old in zip(fine['states'], rough['states']):  # Misma animación y mismo sitio.
-            assert new.get('s') == old.get('s') and new['b'] == old['b'], path
+            assert new['b'] == old['b'], path
+            # Con dibujos intermedios hay el doble, a la mitad de tiempo cada uno: dura lo mismo.
+            assert len(new['f']) * new.get('s', 1) == len(old['f']) * old.get('s', 1) or len(set(new['f'])) == 1, path
+            assert fine.get('mids') is not None or new.get('s') == old.get('s'), path
             if new['f'][0] >= 0 and old['f'][0] >= 0:
                 a, b = fine['frames'][new['f'][0]], rough['frames'][old['f'][0]]
                 tall = (a[3] / fine['scale'], b[3] / rough.get('scale', 1))
@@ -883,6 +886,32 @@ def test_every_fighter_has_its_own_attack(client):
             assert os.path.isfile(os.path.join(root, 'sfx', f'{name}.mp3')) and 0.4 < rate < 2 and 0 < gain <= 1, name
         mixes.add(json.dumps(style['s']))
     assert len(mixes) == len({item['id'] for item in fighters})
+
+
+def test_every_named_sound_exists():
+    """Los impactos, las voces y los ruidos de máquina que pide el cliente están en el banco."""
+    root = os.path.dirname(server.__file__)
+    with open(os.path.join(root, 'static/js/scenes/common.js'), encoding='utf-8') as file:
+        wanted = set(re.findall(r"'((?:hit|die)-[a-z]+|gears|shout-high|grunt)'", file.read()))
+    assert len(wanted) >= 11
+    for name in wanted:
+        assert os.path.getsize(os.path.join(root, 'assets/html5/sfx', f'{name}.mp3')) > 1500, name
+
+
+def test_choppy_characters_have_drawings_in_between():
+    """Los que se dibujaron a unos 7 por segundo llevan intermedios y siguen cabiendo en un móvil."""
+    folder = os.path.join(os.path.dirname(server.__file__), 'assets/html5/hd')
+    smooth = 0
+    for name in (name for name in os.listdir(folder) if name.endswith('.json')):
+        with open(os.path.join(folder, name), encoding='utf-8') as file:
+            meta = json.load(file)
+        if not meta.get('mids'):
+            continue
+        smooth += 1
+        assert all(0 <= x and 0 <= y and w > 0 and h > 0 for x, y, w, h, *_ in meta['frames']), name
+        assert max(x + w for x, _, w, *_ in meta['frames']) * max(y + h for _, y, _, h, *_ in meta['frames']) < 16_000_000, name
+        assert all(-1 <= index < len(meta['frames']) for state in meta['states'] for index in state['f']), name
+    assert smooth > 60
 
 
 def test_english_catalog(client):
@@ -1158,3 +1187,12 @@ def test_the_game_can_be_installed_as_an_application(client):
     for icon in data['icons']:
         body = client.get(urljoin(where, icon['src'])).data
         assert body[:8] == b'\x89PNG\r\n\x1a\n' and icon['sizes'] == '{}x{}'.format(*struct.unpack('>II', body[16:24]))
+
+
+def test_ci_runs_every_browser_flow():
+    root = os.path.dirname(server.__file__)
+    with open(os.path.join(root, 'tests/e2e/html5.js'), encoding='utf-8') as file:
+        flows = re.findall(r'^  async ([a-z]+)\(browser', file.read(), re.M)
+    with open(os.path.join(root, '.github/workflows/html5.yml'), encoding='utf-8') as file:
+        played = [name for batch in re.findall(r'^ +play ([a-z,]+) ', file.read(), re.M) for name in batch.split(',')]
+    assert sorted(played) == sorted(flows) and len(flows) >= 20

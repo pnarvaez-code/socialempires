@@ -76,7 +76,7 @@ const MENUS = new Map([
   [1284, ['Abrir almacén', 'archive', () => { app.engine.select([]); app.shop.open({ category: 'storage', sub: 0, text: '' }); }]],
   [486, ['Abrir cementerio', 'skull', legends.graveyard]], [239, ['Revivir héroes', 'heart', legends.heroGrave]], [150, ['Contratar héroes', 'crown', legends.heroAltar]],
   [225, ['Sacrificar unidades', 'flame', legends.altar]], [1394, ['Entrar en el templo', 'gem', legends.temple]],
-  ...[9510, 9511].map(id => [id, ['Entrar en el templo', 'gem', () => legends.shrine(id)]]),
+  ...[9510, 9511, 9512].map(id => [id, ['Entrar en el templo', 'gem', () => legends.shrine(id)]]),
   [1233, ['Criar dragones', 'egg', legends.dragonNest]], [1255, ['Criar monstruos', 'egg', legends.monsterNest]],
   [1345, ['Formar jinetes', 'graduation-cap', legends.riderAcademy]], [1346, ['Montar dragones', 'feather', legends.dragonRiding]],
   [1529, ['Mezclar almas', 'blend', legends.soulMixer]], [416, ['Aprender hechizos', 'wand-sparkles', legends.wizardry]], [218, ['Ver colecciones', 'puzzle', () => legends.collections()]],

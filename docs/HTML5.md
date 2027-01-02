@@ -175,7 +175,7 @@ Reglas en `html5_legends.py`, ventanas en `static/js/ui/legends.js`. Los datos s
 | Tumba (239) y altar de los héroes (150) | Reviven héroes con oro y los contratan con cash |
 | Altar de sacrificios (225) | Cambia unidades por una vigésima parte de su precio en oro |
 | Templo del dragón supremo (1394) | Doce ofrendas, 48 horas entre una y otra; al final sale el Bahamut supremo |
-| Templos de Cuyo (9510) y de John (9511) | Igual que el del dragón supremo, con sus propias ofrendas; dibujados con `tools/build_hero_temples.py` |
+| Templos de Cuyo (9510), de John (9511) y de Pedro (9512) | Igual que el del dragón supremo, con sus propias ofrendas; `tools/build_hero_temples.py` los anima a partir de `tools/art/templo_*.webp`: el personaje de la cima, las llamas, las gemas y los destellos |
 | Nidos de dragones (1233) y de monstruos (1255) | Diez cuidados por cría, uno cada 6 horas |
 | Academia de jinetes (1345) y doma (1346) | Forman jinetes y los unen a su dragón |
 | Mezclador de almas (1529) | Convierte dos unidades en otra: una silueta entre humo anuncia el resultado y con cash se cambia por otra cada vez más fuerte (`mix_souls`, `mix_boost`, `mix`) |
@@ -215,6 +215,8 @@ Si en pantalla hay más personajes distintos de los que caben en memoria, `asset
 
 - En memoria se guardan enteras, a la mitad o a la cuarta parte según el zoom, con un límite de 90 millones de píxeles (24 en pantallas táctiles).
 - Si el equipo va justo, cada pose se monta una vez, se guarda y se repite a 10 por segundo; solo después se baja la resolución.
+- Los originales iban a 24 o 30 dibujos por segundo; entre uno y otro, `between` y `drawPuppet` mueven cada pieza poco a poco, así que se ven a los 60 de la pantalla. Solo enlaza dibujos hechos con las mismas piezas.
+- Unos sesenta personajes de `hd` se dibujaron en 2011 a 7 por segundo. `tools/build_tweens.py` les añade los dibujos intermedios (`mids` en su JSON) con la red RIFE, y deja el original cuando el intermedio saldría borroso o incompleto.
 - Si faltan o el navegador no sabe descomprimirlas, se usa el atlas normal. La caída al morir siempre sale del atlas.
 
 ## Tienda
@@ -261,7 +263,7 @@ La guía está en [`oci/README.md`](../oci/README.md).
 ## Ataques, sonidos y mapa de batallas
 
 - **Efectos.** `assets/fx/*.swf` (arte original) se convierte en láminas WebP con `tools/build_html5_fx.py`, que también aplica los resplandores y cambios de color que Flash hacía al vuelo. `config/original_attacks.json` recoge qué proyectil o rayo llevaba cada personaje en el cliente original; `tools/build_attack_effects.py` lo junta todo en `assets/html5/fx/effects.json` y asigna por elemento un efecto original a quien no salía en ese cliente (los dragones más recientes). Los dibuja `static/js/game/attacks.js`.
-- **Sonidos.** `tools/build_html5_sounds.py` extrae los sonidos originales de combate y sintetiza los que nunca existieron. Cada personaje tiene en `effects.json` una mezcla propia (base, voz y tono); `tests/test_html5.py` comprueba que no se repite ninguna. Los reproduce `playMix` en `static/js/core/audio.js`, con límite de voces y volumen según la distancia.
+- **Sonidos.** `tools/build_html5_sounds.py` extrae los sonidos originales de combate y sintetiza los que nunca existieron. Cada personaje tiene en `effects.json` una mezcla propia (base, voz y tono); `tests/test_html5.py` comprueba que no se repite ninguna. Los reproduce `playMix` en `static/js/core/audio.js`, con límite de voces y volumen según la distancia, y con un eco corto en equipos de escritorio. Al llegar el golpe suena el material de quien lo recibe (`materialOf` en `static/js/scenes/common.js`: carne, armadura, piel, madera o piedra), y cada personaje responde con su voz al elegirlo y al darle una orden (`greet`).
 - **Mapa.** `tools/build_html5_maps.py` amplía los mapas de islas de 2011; `static/js/ui/isles.js` coloca encima los botones, cintas y estrellas.
 - **Señalar y arrastrar.** Una unidad se elige por cualquier píxel de su dibujo (`Engine.pick`) y se mueve arrastrándola; con el dedo solo se arrastra lo ya elegido.
 

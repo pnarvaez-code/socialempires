@@ -52,6 +52,7 @@ export function chooseUnit(hit, tap) {
   const set = tap.shift ? new Set(engine.selection) : new Set();
   if (tap.shift && set.has(hit)) set.delete(hit); else set.add(hit);
   engine.select(set);
+  if (set.has(hit)) greet(hit);
   touched = hit;
 }
 export function chooseNear(at) {
@@ -74,6 +75,7 @@ export const aimAt = hit => (hit.side === 1 && armed() ? 'attack' : null);
 export function orderAttack(hit, units, simulation) {
   if (hit?.side !== 1 || !units.some(canFight)) return false;
   simulation.attack(units.filter(canFight), hit);
+  greet(units.find(canFight), true);
   ping(hit);
   return true;
 }
@@ -81,6 +83,7 @@ export function orderMove(tile, units, simulation) {
   if (!units.length) return false;
   if (app.engine.world.inside(tile.x, tile.y)) {
     simulation.move(units, tile.x, tile.y);
+    if (units[0].side === 0) greet(units[0], true);
     ping({ x: tile.x, y: tile.y });
   }
   return true;
@@ -92,14 +95,14 @@ export function grab(at, touch) {
   const { engine } = app;
   const hit = engine.pick(at.x, at.y, touch);
   if (!hit?.unit || hit.side !== 0 || hit.dead || (touch && !engine.selection.has(hit))) return false;
-  if (!engine.selection.has(hit)) { engine.select([hit]); sound('tap'); }
+  if (!engine.selection.has(hit)) { engine.select([hit]); greet(hit); }
   return true;
 }
 
 // Suena más bajo cuanto más lejos de la pantalla ocurre, y a la izquierda o a la derecha según dónde.
-function heard(entity, layers) {
+function heard(entity, layers, kind) {
   const { engine } = app;
-  if (!engine.view) return; // Aún no se ha dibujado nada.
+  if (!engine.view) return false; // Aún no se ha dibujado nada.
   const { left, right, top, bottom } = engine.view;
   const at = middle(entity);
   const wide = (right - left) / 2;
@@ -107,7 +110,7 @@ function heard(entity, layers) {
   const dx = (at.x - (left + right) / 2) / wide;
   const dy = (at.y - (top + bottom) / 2) / tall;
   const away = Math.max(Math.abs(dx), Math.abs(dy));
-  playMix(entity.item.id, layers, away <= 1 ? 1 : Math.max(0, 1 - (away - 1) * 1.2) * 0.6, dx * 0.6);
+  return playMix(entity.item.id, layers, away <= 1 ? 1 : Math.max(0, 1 - (away - 1) * 1.2) * 0.6, dx * 0.6, kind);
 }
 
 // Al caer: los cuatro lamentos originales y, para las fieras, su propia voz más grave.
@@ -119,12 +122,40 @@ export function cry(entity) {
   heard(entity, [voice ? [LAST[voice[0]] ?? voice[0], LAST[voice[0]] ? voice[1] : voice[1] * 0.72, 0.8, 0] : ['die-machine', 1, 0.8, 0]]);
 }
 
+// La voz de cada uno, la misma que suelta al atacar: más viva al elegirlo y más corta al cumplir una orden.
+const tone = item => 0.94 + (item.id * 37 % 17) / 100;
+function voiceOf(item) {
+  const voice = styleOf(item.id)?.s?.[1];
+  if (voice) return [voice[0], voice[1]];
+  if (item.groups.includes('siege') || styleOf(item.id)) return ['gears', tone(item)];
+  return [/aldeana|mujer|bruja|amazon/i.test(item.sprite) ? 'shout-high' : 'grunt', tone(item)];
+}
+export function greet(entity, order = false) {
+  if (!entity?.unit || entity.dead) return;
+  const [name, rate] = voiceOf(entity.item);
+  const speak = () => heard(entity, [[name, rate * (order ? 1.16 : 1.05), order ? 0.34 : 0.5, 0]], 'voice');
+  if (!speak()) setTimeout(speak, 260); // La primera vez el sonido todavía se está descargando.
+}
+
+// De qué está hecho quien recibe el golpe.
+const BEASTS = new Set(['roar', 'roar-deep', 'roar-small', 'growl', 'bellow', 'groar', 'groar-big', 'trumpet']);
+const PLATED = new Set(['sword', 'sword2', 'double', 'double2', 'clang', 'greatsword', 'mace', 'axe']);
+export function materialOf({ unit, item }) {
+  if (!unit) return item.attack > 0 || item.life >= 1500 ? 'hit-stone' : 'hit-wood';
+  const [weapon, voice] = styleOf(item.id)?.s ?? [];
+  if (item.groups.includes('siege')) return 'hit-wood';
+  if (voice && BEASTS.has(voice[0])) return 'hit-hide';
+  return weapon && PLATED.has(weapon[0]) ? 'hit-armor' : 'hit-flesh';
+}
+
 export const effects = {
   sound,
   plain: () => !particlesOn(),
   tall: entity => app.engine.bodyOf(entity)[1],
   attack(entity) { heard(entity, styleOf(entity.item.id)?.s); },
   hurt(target, source) {
+    const size = target.unit ? Math.max(0.72, Math.min(1.25, 90 / Math.max(50, app.engine.bodyOf(target)[1]))) : 1; // Lo grande suena más grave.
+    heard(target, [[materialOf(target), size, 0.5, source.item.attack_range > 1 ? 0 : 0.09]], 'hit');
     const at = middle(target);
     app.engine.particles.burst(!target.unit ? 'dust' : device.blood ? 'blood' : 'spark', at.x, at.y, source.item.attack_range > 1 ? 3 : 4, 8);
   },

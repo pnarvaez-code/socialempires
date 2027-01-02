@@ -4,7 +4,7 @@ import { ANIM, art, detail, frameOf, picture, foresee, settling, sprite, tick, u
 import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { Particles } from './particles.js';
-import { baked, calmList, canBake, drawPuppet, listOf, pieces } from './puppet.js';
+import { baked, between, calmList, canBake, drawPuppet, listOf, pieces } from './puppet.js';
 import { Sky } from './sky.js';
 import { BIG, Entity, TILE_X, TILE_Y, toTile, toWorld } from './world.js';
 
@@ -455,15 +455,20 @@ export class Engine {
     const pick = thrifty ? calmList : listOf;
     let list;
     let box;
+    let glide = null;
     let falling = false;
     if (entity.unit) {
       falling = entity.anim === ANIM.DIE;
       if (falling) puppet.openFall();
-      list = pick(puppet.meta, unitState(image, entity.anim, entity.direction), this.elapsed(entity, now), null, falling);
+      const state = unitState(image, entity.anim, entity.direction);
+      const spent = this.elapsed(entity, now);
+      list = pick(puppet.meta, state, spent, null, falling);
+      if (!thrifty) glide = between(puppet.meta, state, spent, falling);
     } else {
       const state = Math.min(entity.row[3] || 0, image.meta.states.length - 1);
       const still = staticFrame(image, state, entity, this.landOf(this.world));
       list = pick(puppet.meta, state, now + entity.uid * 0.37, still ? still.index * (image.meta.states[state].s || 1) : null);
+      if (!thrifty && !still) glide = between(puppet.meta, state, now + entity.uid * 0.37);
       box = image.meta.states[state].b;
     }
     if (list < 0) return null;
@@ -484,14 +489,14 @@ export class Engine {
     // Mientras no haya pose guardada se monta al momento: el atlas pequeño se vería pixelado.
     this.pieces += amount;
     // Por encima del tope el fotograma siguiente ya usa poses; un fotograma lento es mejor que una mancha.
-    return this.pieces > PIECES * 2 ? null : { puppet, list, box };
+    return this.pieces > PIECES * 2 ? null : { puppet, list, box, glide };
   }
 
   drawEntity(g, entity, now) {
     const opacity = Math.max(0, entity.fade ?? 1) * (entity.veil ?? 1);
     const drawn = this.puppetOf(entity, now);
     if (drawn) {
-      const { puppet, list, box, shot } = drawn;
+      const { puppet, list, box, shot, glide } = drawn;
       const grow = this.bounce(entity, now);
       const size = entity.unit ? this.sizeOf(entity) : 1;
       const wide = (entity.unit ? entity.mirror : 1) * size * (2 - grow);
@@ -507,7 +512,7 @@ export class Engine {
         g.globalAlpha = 1;
         return;
       }
-      drawPuppet(g, puppet.image, puppet.meta, list, this.base, entity.sx + x * wide, entity.sy + y * tall, wide, tall, fade, puppet.share);
+      drawPuppet(g, puppet.image, puppet.meta, list, this.base, entity.sx + x * wide, entity.sy + y * tall, wide, tall, fade, puppet.share, glide);
       return;
     }
     const place = this.placement(entity, now);
