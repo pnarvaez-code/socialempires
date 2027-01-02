@@ -447,6 +447,8 @@ def cmd_place_stored(game, args):
     item_id, x, y = integer(args, 'id'), integer(args, 'x'), integer(args, 'y')
     if not game.stored().get(str(item_id)):
         raise Rejected('not_found', 'No tienes ese elemento en el almacén.')
+    if item_id == legends.HEART:  # No es un edificio: se entrega en el templo.
+        raise Rejected('not_allowed', 'El Corazón de Bahamut es la última ofrenda del templo del dragón supremo. Guárdalo en el almacén hasta entonces.')
     check_space(game.town, item_id, x, y)
     game.change_stored(item_id, -1)
     game.add([item_id, x, y, 0, game.now, 0, [], {}])
@@ -1067,6 +1069,11 @@ def is_hall(item_id):
     return num(item_id) in TOWN_HALLS or subcat(item_id) == 135
 
 
+def goal_of(rows):
+    """Otro imperio cae en cuanto cae su ayuntamiento; si no tiene, hay que derrotar a todos."""
+    return 'hall' if any(is_hall(row[0]) for row in rows) else 'all'
+
+
 def is_neutral(item_id):
     return str(get_item_from_id(item_id).get('race')) == 'n'
 
@@ -1209,6 +1216,7 @@ def start_skirmish(game, mission, squad, village=None, stars=1):
             waves = waves_of(isle, random)
     else:
         rows, columns = village_items(village['town']), grid_columns(village['town'])
+        goal = goal_of(rows)
         name, terrain, tiles, mission = village['name'], 1000 + num(village['town'].get('skin')), None, 'v:' + village['id']
         gold = min(1500, 200 + 60 * num(village['town'].get('level'), 1))
     if not isinstance(squad, list) or not 0 < len(squad) <= MAX_SQUAD:
@@ -1264,9 +1272,11 @@ def finish_skirmish(game, args):
         if unit not in remaining:
             raise Rejected('invalid_argument', 'El resultado de la batalla no es válido.')
         remaining.remove(unit)
-    wanted = [item_id for item_id in enemies if battle.get('goal') != 'hall' or is_hall(item_id)]
-    # Gana quien acaba con todos, aunque su último kamikaze caiga en la misma explosión.
-    won = all(num(kills.get(item_id)) == num(enemies[item_id]) for item_id in wanted)
+    # Gana quien derriba el ayuntamiento o acaba con todos, aunque su último kamikaze caiga en la misma explosión.
+    if battle.get('goal') == 'hall':
+        won = any(is_hall(item_id) and amount for item_id, amount in kills.items())
+    else:
+        won = all(num(kills.get(item_id)) == num(amount) for item_id, amount in enemies.items())
     survival = battle.get('goal') == 'relic'
     if survival and args.get('held') is True and game.now - num(battle['at']) >= quests.HOLD:
         won = True

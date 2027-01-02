@@ -26,7 +26,7 @@ const visit = {
     engine.show(this.world, anchorOf(this.world), defaultZoom());
     this.data = data;
     sceneBar(h('span', { class: 'place' }, asAvatar(faceOf(data), data.name), h('span', {}, h('small', {}, 'Estás visitando'), h('strong', { 'data-raw': true }, data.name))), h('span', { class: 'stat' }, `Nivel ${data.level}`),
-      data.enemies.length ? h('button', { class: 'btn small danger', id: 'attack-village', onclick: () => openSquad(`Atacar a ${data.name}`, { village: data.pid, name: data.name }, data.enemies) }, icon('swords'), 'Atacar', price('g', data.gold)) : null,
+      data.enemies.length ? h('button', { class: 'btn small danger', id: 'attack-village', onclick: () => openSquad(`Atacar a ${data.name}`, { village: data.pid, name: data.name, goal: data.goal }, data.enemies) }, icon('swords'), 'Atacar', price('g', data.gold)) : null,
       h('button', { class: 'btn small', id: 'leave', onclick: () => go('home', { center: true }, { text: 'Volviendo a casa…' }) }, icon('arrow-left'), 'Volver'));
   },
   ready() { landfall(asAvatar(faceOf(this.data), this.data.name), 'Estás visitando el imperio de', this.data.name, `Nivel ${this.data.level}`, true); },

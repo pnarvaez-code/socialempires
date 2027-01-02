@@ -547,7 +547,23 @@ const flows = {
     await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
     check(await t.state(() => window.socialEmpires.engine.world.entities.length) > 300, 'visitar a un vecino dibuja su imperio completo');
     await t.shot('11-vecino');
-    await page.locator('#leave').click();
+
+    // Atacar otro imperio: en cuanto cae su ayuntamiento es victoria, aunque quede en pie todo lo demás.
+    await page.locator('#attack-village').click();
+    check((await page.locator('#dialog .task').innerText()).includes('Destruye el ayuntamiento'), 'antes de atacar a un vecino se explica cómo se gana');
+    await page.locator('#start-battle').click();
+    await t.until(() => document.body.dataset.mode === 'battle' && document.body.dataset.view === 'game');
+    await page.locator('#landfall').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+    await t.state(() => { const { battle } = window.socialEmpires.app.scene; battle.hall.hp = 60; battle.squad.forEach(unit => { unit.hp = unit.maxHp = 1e6; unit.x = battle.hall.x + 3; unit.y = battle.hall.y + 3; }); });
+    await page.locator('#battle-left').click();
+    await page.waitForTimeout(1200);
+    const [hallX, hallY] = await t.state(() => { const { engine, app } = window.socialEmpires; const { hall } = app.scene.battle; engine.select(app.scene.battle.squad); const at = engine.toScreen(54 * (hall.x - hall.y), 27 * (hall.x + hall.y - 4)); return [at.x, at.y]; });
+    await page.mouse.click(hallX, hallY);
+    await page.locator('#dialog.victory').waitFor({ timeout: 60000 });
+    const standing = await t.state(() => window.socialEmpires.app.scene.battle.enemies.filter(entity => !entity.dead).length);
+    check(standing > 0 && (await page.locator('#dialog').innerText()).includes('El ayuntamiento enemigo ha caído'), `al destruir el ayuntamiento del vecino se gana, con ${standing} enemigos aún en pie`);
+    await t.shot('12-ayuntamiento');
+    await page.locator('#battle-home').click();
     await t.until(() => document.body.dataset.mode === 'home' && document.body.dataset.view === 'game');
     await t.context.close();
   },

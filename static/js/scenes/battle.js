@@ -120,6 +120,7 @@ const scene = {
     if (this.timer < 0.25) return;
     this.timer = 0;
     if (this.battle.relic) { const life = document.getElementById('relic-life'); if (life) life.lastChild.data = this.relicLife(); }
+    if (this.battle.setup.goal === 'hall') { const life = document.getElementById('battle-left'); if (life) life.lastChild.data = this.hallLife(); }
     refreshPanel();
     drawMinimap();
     const idle = [...this.hunters].filter(unit => !unit.dead && !unit.target && !unit.order && !unit.path);
@@ -183,9 +184,20 @@ const scene = {
     return hold ? `${life} · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : life;
   },
 
+  hallLife() {
+    const { hall } = this.battle;
+    return `Ayuntamiento enemigo ${hall ? Math.ceil((hall.hp / hall.maxHp) * 100) : 0} %`;
+  },
+  showHall() {
+    const { hall } = this.battle;
+    if (!hall) return;
+    this.follow = false;
+    app.engine.camera.fly(hall.x - (hall.width - 1) / 2, hall.y - (hall.height - 1) / 2);
+  },
+
   bar() {
     const { battle } = this;
-    sceneBar(h('span', { class: 'place', id: 'battle-place' }, this.place.art(), h('span', {}, h('small', {}, this.place.kind), h('strong', this.place.raw, this.place.name))), battle.setup.goal === 'hall' ? stat('target', 'Ayuntamiento enemigo', 'battle-left') : stat('target', battle.left === 1 ? '1 enemigo' : `${battle.left} enemigos`, 'battle-left'),
+    sceneBar(h('span', { class: 'place', id: 'battle-place' }, this.place.art(), h('span', {}, h('small', {}, this.place.kind), h('strong', this.place.raw, this.place.name))), battle.setup.goal === 'hall' ? h('button', { class: 'stat', id: 'battle-left', title: 'Ver el ayuntamiento enemigo', onclick: () => this.showHall() }, icon('target'), this.hallLife()) : stat('target', battle.left === 1 ? '1 enemigo' : `${battle.left} enemigos`, 'battle-left'),
       battle.relic ? stat('shield', this.relicLife(), 'relic-life') : null, stat('users', `${battle.alive.length} tropas`),
       h('button', { class: 'btn small', id: 'attack-all', onclick: () => { app.engine.select(this.army()); this.autoAttack(this.army()); } }, icon('swords'), 'Atacar todos'),
       h('button', { class: 'btn small quiet', id: 'retreat', onclick: () => confirm('Retirarse', 'Conservas las tropas vivas, pero no cobras el oro.', 'Retirarse', () => { battle.finished = true; this.end(false); }, { danger: true }) }, icon('flag'), 'Retirada'));
@@ -194,6 +206,7 @@ const scene = {
   async end(won) {
     if (this.closing || app.scene !== this) return;
     this.closing = true;
+    this.simulation.over = true; // Mientras se guarda el resultado ya no cae nadie.
     document.getElementById('spells')?.remove();
     try {
       // El servidor no acepta victorias relámpago: un ejército imparable espera aquí, no en un error.
@@ -322,7 +335,7 @@ export function openSquad(name, target, enemies) {
       h('span', { class: 'stepper' }, h('button', { 'aria-label': `Quitar ${list[0].item.name}`, onclick: () => change(-1) }, icon('minus')), label, h('button', { 'aria-label': `Añadir ${list[0].item.name}`, onclick: () => change(1) }, icon('plus'))));
   });
   update();
-  openDialog(name, [placeCard(place), h('h3', {}, 'Elige tus tropas'), h('ul', { class: 'people' }, rows), odds, h('div', { class: 'actions' }, total, go_)]);
+  openDialog(name, [placeCard(place), target.goal ? h('p', { class: 'task' }, icon('target'), TASKS[target.goal]) : null, h('h3', {}, 'Elige tus tropas'), h('ul', { class: 'people' }, rows), odds, h('div', { class: 'actions' }, total, go_)]);
 }
 
 async function start(target, place, units, button) {

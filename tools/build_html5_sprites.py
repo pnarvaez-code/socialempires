@@ -41,6 +41,9 @@ MAX_LOOP = 40          # fotogramas por animación
 MAX_ATLAS = 4096
 # Dibujos con su propia herramienta (build_cuyo.py, build_john.py) y las estatuas ampliadas a 3x3: del SWF saldrían pequeñas.
 OWN_ART = {'cuyo', 'john_narvaez', 'pedro_narvaez', 'estatuaCr7', 'estatuaMessi'}
+# Dibujos que el SWF trae lejos de su punto de apoyo: cuánto hay que correrlos para que caigan sobre su huella.
+SHIFT = {'1457_vulcano': (0, -626), '3056_chained_atlas': (-357, -41), '1254_eggphoenix': (-82, -178), '1282_eggbluephoenix': (-90, -268)}
+STILL = {'1282_eggbluephoenix'}  # El original los paraba en su primer fotograma: el resto es el huevo ya roto.
 BUDGET = 2_000_000     # píxeles por atlas: limita la descarga y la memoria de Chrome
 RARE_BUDGET = 500_000   # variantes que casi nunca se ven: pesan menos en el repositorio
 LAND_BUDGET = 9_000_000  # losetas de terreno de 2160x1080
@@ -199,6 +202,9 @@ class Movie:
         if root is None:
             raise ValueError('sin sprite raíz')
         self.root = root
+        if path.stem in SHIFT:
+            move = (1.0, 0.0, 0.0, 1.0, *map(float, SHIFT[path.stem]))
+            self.sprites[root] = [{level: (entry[0], multiply(move, entry[1]), *entry[2:]) for level, entry in display.items()} for display in self.sprites[root]]
 
     def parts(self, display, tick):
         out = []
@@ -420,7 +426,7 @@ def convert(name, shapes):
     images, frames, seen, states = [], [], {}, []
     skip, shrink = (1, 1.0) if name in common_sprites() else estimate(movie)
     for display in movie.sprites[movie.root]:
-        loop = max((movie.length(entry[0]) for entry in display.values()), default=1)
+        loop = 1 if name in STILL else max((movie.length(entry[0]) for entry in display.values()), default=1)
         indexes, box = [], [0, 0]
         long = min(loop, MAX_LOOP) >= 8
         for tick in range(0, min(loop, MAX_LOOP), skip if long else 1):

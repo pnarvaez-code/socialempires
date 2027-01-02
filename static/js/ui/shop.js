@@ -248,6 +248,11 @@ export class Shop {
 
   start(item, mode, entity = null) {
     const { engine } = app;
+    // El Corazón de Bahamut no es un edificio: no se coloca, se entrega en el templo.
+    if (mode === 'stored' && state.config.legends?.temple.some(([kind, what]) => kind === 'i' && what === item.id)) {
+      toast('El Corazón de Bahamut es la última ofrenda del templo del dragón supremo. Guárdalo en el almacén hasta entonces.');
+      return;
+    }
     closeSheet();
     engine.select([]);
     const from = entity || engine.tileAt(engine.width / 2, engine.height / 2);

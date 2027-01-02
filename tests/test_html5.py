@@ -682,6 +682,32 @@ def test_visit_and_attack_other_empires(player):
     assert player.http.get('/api/html5/village/no-existe').status_code == 404
 
 
+def test_another_empire_falls_with_its_town_hall(player):
+    rival = Player().register('rival')
+    def fortress(save, town):
+        rich(save, town)
+        town['items'] += [[29, 60 + 2 * index, 60, 0, 0, 0, [], {}] for index in range(5)] + [[412, 70, 70, 0, 0, 0, [], {}]]
+    rival_id = rival.edit(fortress)
+    assert player.http.get('/api/html5/village/' + rival_id).json['goal'] == 'hall'
+
+    def attack(kills):
+        player.edit(lambda save, town: save['privateState'].get('html5', {}).pop('skirmishes', None))
+        result = battle(player, village=rival_id)[1].json['result']
+        assert result['goal'] == 'hall' and {row[0] for row in result['enemies']} >= {26, 29, 412}
+        age_battle(player)
+        return player.post('/api/html5/skirmish-reward', {'token': result['token'], 'kills': kills, 'lost': []}).json['result']
+
+    towers = attack({'29': 5})
+    assert towers['won'] is False and towers['gold'] == 0
+    for hall in ('26', '412'):  # Con uno basta, aunque tenga varios.
+        prize = attack({hall: 1})
+        assert prize['won'] is True and prize['gold'] > 0
+    # Sin ayuntamiento hay que derrotar a todos.
+    rival.edit(lambda save, town: town.update(items=[row for row in town['items'] if row[0] not in (26, 412)]))
+    assert player.http.get('/api/html5/village/' + rival_id).json['goal'] == 'all'
+    assert battle(player, village=rival_id)[1].json['error'] == 'not_ready'
+
+
 def test_admin_cannot_play(client):
     boss = Player(client).register('jefa')
     with database.connection() as conn:

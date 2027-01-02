@@ -176,6 +176,7 @@ export class Simulation {
     for (const entity of [...world.entities]) {
       if (entity.dead) { this.decay(entity, seconds); continue; }
       if (entity.side === 2 || entity.frozen) continue;
+      if (this.over && entity.side === 1) { entity.target = null; entity.path = null; } // La batalla ya se ha decidido.
       if (entity.cooldown > 0) entity.cooldown -= seconds;
       if (scanning && !entity.target && canFight(entity) && !isWorker(entity) && !KAMIKAZES.has(entity.id) && (!entity.order || entity.order.kind === 'idle')) this.acquire(entity, fighters);
       if (entity.unit) this.updateUnit(entity, seconds, now);
@@ -247,7 +248,9 @@ export class Simulation {
         entity.repath -= seconds;
         if (entity.repath <= 0 || !entity.path) {
           entity.repath = 0.8 + Math.random() * 0.5;
-          this.go(entity, target.unit ? { x: Math.round(target.x), y: Math.round(target.y) } : this.approach(entity, target), Math.max(0, reachOf(entity) - 1.2));
+          // En diagonal, la casilla de al lado del edificio queda más cerca que el edificio: si se para sin llegar, se acerca un poco más.
+          const reach = Math.max(0, reachOf(entity) - 1.2 - 2 * (entity.stuck || 0));
+          this.go(entity, target.unit ? { x: Math.round(target.x), y: Math.round(target.y) } : this.approach(entity, target), reach);
           if (!entity.path?.length) { entity.stuck = (entity.stuck || 0) + 1; if (entity.stuck > 4) { entity.target = null; entity.order = null; entity.stuck = 0; } }
           else entity.stuck = 0;
         }
@@ -379,7 +382,7 @@ export class Simulation {
   }
 
   damage(target, source, power = source.item.attack) {
-    if (target.dead) return;
+    if (target.dead || this.over) return;
     const critical = Math.random() < 0.08;
     const base = power * (source.big || 1) * (0.85 + Math.random() * 0.3) * (critical ? 1.6 : 1);
     const shelter = (target.shield || 1) * (this.domes.length && this.covered(target, SHELTER) ? 0.5 : 1);
@@ -394,7 +397,7 @@ export class Simulation {
 
   // Quita vida y devuelve si ha sido el golpe final.
   strike(target, amount) {
-    if (target.dead) return true;
+    if (target.dead || this.over) return target.dead;
     target.hp -= amount;
     target.hurtAt = this.now;
     if (target.hp <= 0) this.kill(target);
@@ -527,7 +530,13 @@ export class Battle {
   // Lo que falta para ganar: en los imperios basta con el ayuntamiento, como en el original.
   get left() {
     const standing = this.enemies.filter(entity => !entity.dead);
-    return (this.setup.goal === 'hall' ? standing.filter(isHall) : standing).length + this.waves.reduce((sum, [, troops]) => sum + troops.length, 0);
+    if (this.setup.goal === 'hall') return this.enemies.some(entity => entity.dead && isHall(entity)) ? 0 : 1;
+    return standing.length + this.waves.reduce((sum, [, troops]) => sum + troops.length, 0);
+  }
+
+  // El ayuntamiento que hay que derribar: el más dañado, si hubiera varios.
+  get hall() {
+    return this.enemies.filter(entity => !entity.dead && isHall(entity)).sort((one, other) => one.hp / one.maxHp - other.hp / other.maxHp)[0];
   }
 
   // Oleadas de la supervivencia: llegan por tiempo o en cuanto no queda nadie, y van a por la reliquia.
@@ -537,6 +546,7 @@ export class Battle {
     if (this.hold && this.time >= this.hold) {
       this.finished = true;
       this.held = true;
+      this.simulation.over = true;
       this.onEnd?.(true);
       return;
     }
@@ -570,6 +580,7 @@ export class Battle {
     const lost = this.relic ? this.relic.dead : !this.alive.length;
     if (!this.finished && (!this.left || lost)) {
       this.finished = true;
+      this.simulation.over = true;
       this.onEnd?.(!lost);
     }
   }

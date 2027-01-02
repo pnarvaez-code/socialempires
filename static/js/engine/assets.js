@@ -360,6 +360,7 @@ export function facing(dx, dy) {
 }
 
 export function unitState(entry, animation, direction) {
+  if (entry.meta.states.length < 5) return 0; // Un huevo no mira a ningún lado: su segunda pose es ya roto.
   const index = animation * 5 + direction - 1;
   // Algunas unidades no traen cosecha o reparación: usan ataque o reposo.
   if (index < entry.meta.states.length) return index;

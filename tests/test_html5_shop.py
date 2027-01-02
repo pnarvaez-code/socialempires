@@ -1,9 +1,12 @@
 """Tienda completa: personajes sueltos, torres, precios y paquetes de oferta."""
+import json
+import os
 import random
 from collections import Counter
 
 import pytest
 
+import html5_api as api
 import html5_game as rules
 import html5_shop as shop
 from get_game_config import get_game_config, get_item_from_id
@@ -12,6 +15,7 @@ from test_html5 import client, player, rich, rows  # noqa: F401  (accesorios de 
 from test_html5_legends import REFUSED, ok, prepare
 
 ITEMS = get_game_config()['items']
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOWERS = (199, 214, 243, 270, 376, 384, 395, 413, 426, 447, 474, 1219, 1238, 1251, 1258, 1318, 1426, 1443, 1501)
 
 
@@ -296,3 +300,21 @@ def test_a_trained_voodoo_healer_fights_for_the_player(player):
     assert (healer, 42, 56) in troops and (healer, 96, 72) not in troops and (525, 96, 72) in troops
     assert get_item_from_id(lounge)['trains'] == str(healer) and not rules.is_enemy(healer)
     ok(player.do('store', id=healer, x=42, y=56))
+
+def test_every_building_is_drawn_on_its_own_ground():
+    """Un volcán de 250 000 de piedra se dibujaba 600 píxeles más abajo de donde se construía y parecía invisible."""
+    away = []
+    for item in api.catalog_items('es'):
+        if item['type'] != 'b' or not item['sprite'] or not (shop.for_sale(get_item_from_id(item['id'])) or item['id'] in (3056,)):
+            continue
+        with open(os.path.join(ROOT, item['sprite'].split('?')[0].lstrip('/') + '.json'), encoding='utf-8') as file:
+            drawing = json.load(file)
+        scale, half = drawing.get('scale', 1), 27 * (item['width'] + item['height'])
+        for state in drawing['states'][:max(1, item['max_frame'])]:
+            frames = [drawing['frames'][frame] for frame in state['f'] if frame >= 0]
+            left = min(frame[4] for frame in frames) - state['b'][0] / 2
+            right = max(frame[4] + frame[2] / scale for frame in frames) - state['b'][0] / 2
+            bottom = max(frame[5] + frame[3] / scale for frame in frames) - state['b'][1]
+            if not -75 <= bottom <= 60 or abs(left + right) / 2 > half * .6 + 30:
+                away.append((item['id'], item['name'], round((left + right) / 2), round(bottom)))
+    assert away == []

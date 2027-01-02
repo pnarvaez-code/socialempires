@@ -72,6 +72,12 @@ def compose(name, state):
     return canvas.crop(filled) if filled else None
 
 
+def still(name):
+    """Primer fotograma del atlas, para los dibujos sin marioneta."""
+    x, y, width, height = json.loads((OUTPUT / f'{name}.json').read_text())['frames'][0][:4]
+    return Image.open(OUTPUT / f'{name}.webp').convert('RGBA').crop((x, y, x + width, y + height))
+
+
 def fit(image):
     image = image.convert('RGBa')
     image.thumbnail((SIDE - 8, SIDE - 8), Image.LANCZOS)
@@ -112,6 +118,8 @@ def main():
         image = None
         if (kinds[name] == 'b' and name not in PORTRAIT or old is None) and (PUPPETS / f'{name}.bin').exists():
             image = compose(name, 0 if kinds[name] == 'b' else FRONT)
+        elif old is None:
+            image = still(name)
         if image is not None:
             ready = fit(image)
         elif old is not None and max(old.size) < SIDE:

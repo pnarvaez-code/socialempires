@@ -306,6 +306,9 @@ def test_collections_are_filled_claimed_and_bought(player):
 def test_the_heart_is_not_duplicated(player):
     prepare(player, collections={'23': [0, 2, 2, 2, 2, 2]})
     assert ok(player.do('collection_claim', collection=23))['stored']['1410'] == 1
+    # El corazón no es un edificio: colocado en el mapa, el templo ya no lo encontraría.
+    answer = player.do('place_stored', id=1410, x=46, y=46)
+    assert answer.status_code in REFUSED and 'templo' in answer.get_json()['message'] and player.save()['privateState']['gifts'][1410] == 1
     assert player.do('collection_claim', collection=23).status_code in REFUSED
 
 

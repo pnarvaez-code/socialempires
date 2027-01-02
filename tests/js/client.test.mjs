@@ -441,6 +441,21 @@ describe('islas', () => {
     assert.deepEqual(battle.result().kills, { 139: 1 });
   });
 
+  it('al caer el ayuntamiento la batalla queda decidida: ya no muere nadie mientras sale el cartel', () => {
+    const battle = isle({ goal: 'hall', items: [row(139, 44, 44), row(139, 60, 60), row(900, 41, 41)], enemies: [[139, 44, 44], [139, 60, 60], [900, 41, 41]] });
+    let ends = 0;
+    battle.onEnd = () => { ends += 1; };
+    const [hall, other] = battle.enemies.filter(entity => entity.id === 139);
+    hall.hp = 1;
+    assert.equal(battle.hall, hall);
+    battle.simulation.kill(hall);
+    const [soldier] = battle.squad;
+    battle.simulation.damage(soldier, battle.enemies.at(-1), 1e6);
+    battle.simulation.strike(other, 1e6);
+    for (let time = 0; time < 5; time += 0.05) battle.simulation.update(0.05, battle.simulation.now + 0.05);
+    assert.deepEqual([ends, battle.left, battle.alive.length, other.dead, battle.result().lost], [1, 0, 2, false, []]);
+  });
+
   it('el kamikaze espera una orden, estalla una sola vez y daña todo lo que tiene alrededor', () => {
     catalog.set(575, { ...base, id: 575, type: 'u', subcat_functional: 89, life: 200, attack: 500, attack_range: 1, attack_interval: 5 });
     catalog.set(901, { ...base, id: 901, type: 'b', width: 3, height: 3, race: 't', life: 6000, attack: 1 });
@@ -457,6 +472,27 @@ describe('islas', () => {
     assert.deepEqual([bomber.dead, soldier.dead, near.dead, far.hp, battle.finished], [true, false, true, 60, false]);
     assert.ok(tower.hp < 6000 - 2 * 500 && !tower.dead, `el edificio recibe el golpe por cada casilla alcanzada: le quedan ${tower.hp}`);
     assert.deepEqual(battle.result(), { token: 't', kills: { 900: 1 }, lost: [[575, 1, 1]] });
+  });
+
+  it('las tropas de largo alcance disparan a un edificio desde cualquier ángulo: ninguna se queda parada a un paso de llegar', () => {
+    const still = [];
+    for (const range of [6, 8, 12, 18]) {
+      const shooters = new Map([...catalog, [516, { ...catalog.get(516), attack_range: range }]]);
+      for (const tower of [19, 40]) {
+        for (let angle = 0; angle < 360; angle += 15) {
+          for (const extra of [0.4, 0.9, 1.4]) { // Distancias justo por encima de su alcance, también entre casilla y casilla.
+            const map = new World({ items: [row(tower, 52, 52), row(516, 40, 40)], columns: 5, expansions: null, catalog: shooters, sideOf: entry => (entry[0] === tower ? 1 : 0) });
+            const simulation = new Simulation(map); simulation.battle = true;
+            const [foe, archer] = [tower, 516].map(id => map.entities.find(entity => entity.id === id));
+            archer.x = 52 + Math.cos(angle * Math.PI / 180) * (range + extra); archer.y = 52 + Math.sin(angle * Math.PI / 180) * (range + extra);
+            simulation.attack([archer], foe);
+            run(simulation, 9);
+            if (foe.hp === foe.maxHp) still.push([range, tower, angle, extra, archer.distanceTo(foe).toFixed(2)].join(' '));
+          }
+        }
+      }
+    }
+    assert.deepEqual(still, []);
   });
 
   it('si el último kamikaze se lleva al último enemigo, se gana', () => {

@@ -442,11 +442,12 @@ def village(pid):
     if found is None:
         return failure('not_found', 'Ese imperio no existe.', 404)
     town = found['town']
-    enemies = Counter(row[0] for row in rules.foes(rules.village_items(town)))
+    items = rules.village_items(town)
+    enemies = Counter(row[0] for row in rules.foes(items))
     # Solo lo visible en el mapa: nada de recursos ni estado privado.
     return reply({'pid': pid, 'name': found['name'], 'level': town['level'], 'timestamp': timestamp_now(),
-                  'map': {'items': rules.village_items(town), 'expansions': town['expansions'], 'skin': rules.num(town.get('skin'))},
-                  'enemies': enemies.most_common(), 'gold': min(1500, 200 + 60 * town['level'])})
+                  'map': {'items': items, 'expansions': town['expansions'], 'skin': rules.num(town.get('skin'))},
+                  'enemies': enemies.most_common(), 'goal': rules.goal_of(items), 'gold': min(1500, 200 + 60 * town['level'])})
 
 
 @html5_bp.get('/api/html5/skirmishes')
