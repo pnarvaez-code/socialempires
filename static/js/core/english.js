@@ -375,6 +375,7 @@ export const WORDS = {
   'Este elemento no se puede comprar.': 'This item cannot be bought.',
   'No tienes suficiente {}: necesitas {}.': 'You do not have enough {0}: you need {1}.',
   'Este elemento no está a la venta.': 'This item is not for sale.',
+  'Este héroe solo acude a la llamada de su templo.': 'This hero only answers the call of their temple.',
   'No tienes ese elemento en el almacén.': 'You do not have that item in storage.',
   'Los recursos del terreno no se pueden mover.': 'Land resources cannot be moved.',
   'Esa casilla está fuera del mapa.': 'That tile is off the map.',

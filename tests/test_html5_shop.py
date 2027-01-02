@@ -29,7 +29,7 @@ def test_every_drawn_character_is_for_sale_once_except_enemies():
     sold = [item for item in units if shop.for_sale(item)]
     pictures = [item['img_name'] for item in sold]
     assert len(pictures) == len(set(pictures)) >= 650
-    assert {item['img_name'] for item in units} - set(pictures) == {'657_dragonbigred'}
+    assert {item['img_name'] for item in units} - set(pictures) == {'657_dragonbigred', 'cuyo', 'john_narvaez', 'pedro_narvaez'}  # Un jefe repetido y los héroes de los templos.
 
 
 @pytest.mark.parametrize('language', ['es', 'en'])
@@ -280,8 +280,7 @@ def test_flash_masks_cut_what_they_cover():
 # Nombres propios y palabras que se escriben igual en los dos idiomas.
 SAME_IN_BOTH = {'Chichen Itza', 'Machu Picchu', 'Petra', 'Taj Mahal', 'Copa del Mundo', 'Panda', 'Geisha', 'Maneki Neko', 'Stonehenge', 'Angkor', 'Cleopatra', 'Yeti',
                 'Kraken', 'Thor', 'Mishy', 'Kamikaze', 'Tornado', 'Ent', 'Balrog', 'T-Rex', 'King Kong', 'Frankenstein', 'Godzilla', 'Medusa', 'Hermes', 'Hades', 'Aquiles',
-                'Ulises', 'Ares', 'Ramses II', 'Mini Anubis', 'Social Wars', 'Bandera de Paraguay', 'Estatua CR7', 'Estatua Messi', 'Cristiano Ronaldo', 'Cuyo',
-                'John Narváez', 'Pedro Narváez'}
+                'Ulises', 'Ares', 'Ramses II', 'Mini Anubis', 'Social Wars', 'Bandera de Paraguay', 'Estatua CR7', 'Estatua Messi', 'Cristiano Ronaldo'}
 
 
 def test_everything_for_sale_has_a_spanish_name():

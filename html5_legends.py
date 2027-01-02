@@ -211,6 +211,8 @@ TEMPLES = {
     9512: (9502, (*RICHES, ('u', 570), ('u', 702), ('u', 796), ('u', 655), ('u', 2020), ('u', 2036))),
 }
 
+HEROES = {hero for home, (hero, _) in TEMPLES.items() if home != TEMPLE}  # Ni se venden ni salen de la mezcladora de almas.
+
 
 def temple_of(args):
     home = integer(args, 'temple') if 'temple' in args else TEMPLE
@@ -420,7 +422,7 @@ def soul(unit_id):
 def souls():
     """Unidades con dibujo que pueden salir de una mezcla, de menor a mayor poder."""
     return sorted((soul(item['id']), num(item['id'])) for item in get_game_config()['items']
-                  if item['type'] == 'u' and not is_enemy(item['id']) and num(item.get('breeding_order')) > 0 and num(item.get('life')) > 0
+                  if item['type'] == 'u' and not is_enemy(item['id']) and num(item['id']) not in HEROES and num(item.get('breeding_order')) > 0 and num(item.get('life')) > 0
                   and os.path.isfile(os.path.join(ASSETS_DIR, 'html5', 'sprites', item['img_name'] + '.json')))
 
 

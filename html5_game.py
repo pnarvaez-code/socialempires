@@ -422,6 +422,8 @@ class Game:
 def cmd_buy(game, args):
     item_id, x, y = integer(args, 'id'), integer(args, 'x'), integer(args, 'y')
     item = get_item_from_id(item_id)
+    if item_id in shop.TEMPLE_ONLY:
+        raise Rejected('not_available', 'Este héroe solo acude a la llamada de su templo.')
     if not shop.for_sale(item):
         raise Rejected('not_available', 'Este elemento no está a la venta.')
     if item_id in MACHINES and any(row[0] == item_id for row in game.town['items']):

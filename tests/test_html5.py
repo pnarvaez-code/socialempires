@@ -460,7 +460,7 @@ def test_every_store_item_can_be_bought(player):
     """Ningún elemento de la tienda debe romper el servidor por datos incompletos."""
     game_save = {'playerInfo': {'cash': 0}, 'privateState': {}, 'maps': []}
     for item in get_game_config()['items']:
-        if str(item.get('in_store')) != '1' or int(item['id']) in rules.shop.copies():
+        if str(item.get('in_store')) != '1' or int(item['id']) in rules.shop.copies() | rules.shop.TEMPLE_ONLY:
             continue
         town = {'items': [[26, 52, 52]], 'expansions': [13], 'coins': 10 ** 7, 'wood': 10 ** 7, 'stone': 10 ** 7, 'food': 10 ** 7, 'xp': 0, 'level': 99, 'increasedPopulation': 50}
         game = rules.Game({**game_save, 'playerInfo': {'cash': 10 ** 6}, 'privateState': {}, 'maps': [town]}, 0, now=1000)
@@ -1104,12 +1104,24 @@ def test_own_heroes_have_every_animation_and_their_portrait(client, number, name
 
 
 @pytest.mark.parametrize('number, card', [(9501, ('John Narváez', 195, 1650)), (9502, ('Pedro Narváez', 240, 2600))])
-def test_own_heroes_are_sold_with_the_strength_of_their_card(player, number, card):
+def test_own_heroes_keep_the_strength_of_their_card_and_are_not_sold(player, number, card):
     hero = next(item for item in player.http.get('/api/html5/catalog').json if item['id'] == number)
-    assert (hero['name'], hero['attack'], hero['life'], hero['in_store']) == (*card, 1)
+    assert (hero['name'], hero['attack'], hero['life'], hero['in_store']) == (*card, 0)
     player.edit(lambda save, town: town.update(coins=10000))
-    assert player.do('buy', id=number, x=58, y=58).status_code == 200
+    refused = player.do('buy', id=number, x=58, y=58)
+    assert refused.status_code == 409 and 'templo' in refused.json['message']
+    assert player.save()['resources']['coins'] == 10000
+    # Quien ya lo tenía lo conserva.
+    player.edit(lambda save, town: town['items'].append([number, 58, 58, 0, 0, 0, [], {}]))
     assert any(row[0] == number for row in player.save()['map']['items'])
+
+
+def test_heroes_with_a_temple_come_only_from_it():
+    assert rules.shop.TEMPLE_ONLY == rules.legends.HEROES == {9500, 9501, 9502}
+    assert not rules.legends.HEROES & {number for _, number in rules.legends.souls()}
+    assert not any(str(hero) in str(pack['items']) for pack in rules.shop.packs().values() for hero in rules.legends.HEROES)
+    config = get_game_config()
+    assert not rules.legends.HEROES & {int(hero) for hero in config['globals']['DAILY_BONUS_CONFIG_HEROES']}
 
 
 def test_daily_bonus_follows_the_original_calendar(player):
