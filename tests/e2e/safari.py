@@ -121,6 +121,8 @@ try:
     click('[data-tool="allies"]')
     click('#sheet [data-pid="1111"]')
     playing('visit')
+    until('!se.memory().busy')  # La fluidez se mide con los dibujos ya cargados, no mientras llegan.
+    time.sleep(1)
     speed = driver.execute_async_script(FPS)
     check(speed >= options.fps, f'imperio vecino con {js("return se.engine.world.entities.length")} elementos: {speed} FPS')
     shot('safari-4-vecino')

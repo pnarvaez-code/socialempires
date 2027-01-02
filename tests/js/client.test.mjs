@@ -223,6 +223,15 @@ describe('unidades y combate', () => {
     assert.deepEqual(killed, [900]);
     assert.equal(map.entities.length, 1, 'el caído desaparece del mapa');
   });
+  it('un árbol junto a un troll ni pega ni cae', () => {
+    const wood = { ...base, id: 19, type: 'b', category_id: 4, width: 1, height: 1, race: 'h', attack: 2, attack_range: 1, attack_interval: 35, life: 50 };
+    const troll = { ...base, id: 525, type: 'u', race: 't', attack: 60, attack_range: 1, attack_interval: 10, life: 100 };
+    const map = new World({ items: [row(19, 40, 40), row(525, 41, 40)], columns: 5, catalog: new Map([[19, wood], [525, troll]]), sideOf: line => (line[0] === 525 ? 1 : 0) });
+    const simulation = new Simulation(map);
+    for (let time = 0; time < 20; time += 0.05) simulation.update(0.05, time);
+    assert.deepEqual(map.entities.map(entity => [entity.id, entity.dead, entity.hp]), [[19, false, 50], [525, false, 100]]);
+  });
+
   it('en casa una unidad caída se levanta con media vida', () => {
     const map = world([row(509, 45, 45)]);
     const [unit] = map.entities;

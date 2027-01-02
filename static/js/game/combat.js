@@ -9,7 +9,8 @@ const LOGIC_FPS = 30; // attack_interval del juego original va en fotogramas a 3
 const AGGRO = 10; // AGGRO_RANGE del original.
 
 export const isWorker = entity => entity.unit && entity.item.subcat_functional === 71;
-export const canFight = entity => entity.item.attack > 0 && entity.item.attack_range > 0;
+// Los árboles traen ataque en los datos originales: sin esto pegaban a los trolls de al lado y ellos los derribaban.
+export const canFight = entity => entity.item.attack > 0 && entity.item.attack_range > 0 && entity.item.category_id !== 4;
 export const isSoldier = entity => entity.unit && canFight(entity) && !isWorker(entity);
 
 // Doble clic del juego original: elige hasta 20 unidades del mismo oficio a 10 casillas o menos.
@@ -296,7 +297,8 @@ export class Simulation {
     const cell = world.solid[next.y * world.size + next.x];
     if (cell === 2 && (entity.side === 0 || this.siege) && !entity.item.flying) {
       // Una muralla enemiga cierra el paso: se derriba y se sigue.
-      const wall = world.entities.find(other => !other.unit && !other.dead && next.x <= other.x && next.x > other.x - other.width
+      // Puede compartir casilla con un árbol, que no se toca.
+      const wall = world.entities.find(other => !other.unit && !other.dead && other.side !== entity.side && other.breakable && next.x <= other.x && next.x > other.x - other.width
         && next.y <= other.y && next.y > other.y - other.height);
       if (wall && canFight(entity)) {
         entity.resume = entity.target || entity.goal;
