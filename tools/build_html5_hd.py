@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Versión en alta definición de los personajes: assets/html5/hd.
 
-El cliente la usa al acercarse, encima de la normal. Solo contiene reposo y marcha (los diez
-primeros estados), que es lo que se ve casi siempre; al atacar o caer se usa el atlas normal.
+El cliente la usa al acercarse, encima de la normal. Contiene reposo y marcha (los diez
+primeros estados) y, si caben sin perder nitidez, también ataque, caída y trabajo.
 Los que el atlas normal reducía se vuelven a componer desde el SWF con más detalle real, y los
 que ya estaban a su tamaño se amplían hasta x2 con Real-ESRGAN (pip install ncnn; el modelo
 realesr-animevideov3-x4 viene en el paquete realesrgan-ncnn-py).
@@ -24,7 +24,8 @@ from build_html5_sprites import MAX_ATLAS, MAX_LOOP, OUTPUT, OWN_ART, ROOT, SOUR
 
 HD = ROOT / 'assets' / 'html5' / 'hd'
 BUDGET = 1_500_000
-STATES = 10
+ROOMY = 2_600_000  # Con ataque, caída y trabajo.
+STATES = (10, 15, 20, 30)
 BORDER = 10
 
 
@@ -81,16 +82,19 @@ def resize(image, scale):
 def convert(name, shapes, upscale):
     normal = json.loads((OUTPUT / f'{name}.json').read_text())
     movie = Movie(SOURCE / f'{name}.swf', shapes)
-    wanted, area = [], 0
-    for display, state in list(zip(movie.sprites[movie.root], normal['states']))[:STATES]:
+    wanted = []
+    for display, state in list(zip(movie.sprites[movie.root], normal['states']))[:STATES[-1]]:
         loop = min(MAX_LOOP, max((movie.length(entry[0]) for entry in display.values()), default=1))
         ticks = range(0, loop, state.get('s', 1)) if len(state['f']) > 1 else range(1)
         parts = [movie.parts(display, tick) for tick in ticks]
         wanted.append((parts, state))
     # Tamaño real de lo dibujado, medido en el atlas normal, para repartir el presupuesto.
-    used = {index for _, state in wanted for index in state['f'] if index >= 0}
-    area = sum(normal['frames'][index][2] * normal['frames'][index][3] for index in used) / normal.get('scale', 1) ** 2
-    target = min(2.0, (BUDGET / max(1, area)) ** 0.5)
+    def reach(amount, budget):
+        used = {index for state in normal['states'][:amount] for index in state['f'] if index >= 0}
+        area = sum(normal['frames'][index][2] * normal['frames'][index][3] for index in used) / normal.get('scale', 1) ** 2
+        return min(2.0, (budget / max(1, area)) ** 0.5)
+    target = reach(STATES[0], BUDGET)
+    wanted = wanted[:max(amount for amount in STATES if amount == STATES[0] or reach(amount, ROOMY) >= target)]
     if target < normal.get('scale', 1) * 1.15:
         return None
     shrink = min(1.0, target * 1.5) if target < 1 else 1.0
