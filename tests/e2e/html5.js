@@ -27,7 +27,7 @@ function check(condition, text) {
 }
 
 class Tester {
-  constructor(context, page, label) { Object.assign(this, { context, page, label, notes: [], since: Date.now() }); }
+  constructor(context, page, label) { Object.assign(this, { context, page, label, notes: [], calls: new Set(), since: Date.now() }); }
 
   // Lo último que se habló con el servidor y cómo estaba la página: sale en el registro cuando un recorrido falla.
   note(text) { this.notes.push(`${((Date.now() - this.since) / 1000).toFixed(1)} s ${text}`); if (this.notes.length > 14) this.notes.shift(); }
@@ -51,6 +51,8 @@ class Tester {
     page.on('request', request => { if (/ruffle|\.swf/i.test(request.url())) problems.push(`${label} pide Flash: ${request.url()}`); });
     const tester = new Tester(context, page, label);
     page.tester = tester;
+    page.on('request', request => { if (request.url().includes('/api/')) tester.calls.add(request); });
+    for (const name of ['requestfinished', 'requestfailed']) page.on(name, request => tester.calls.delete(request));
     page.on('request', request => { if (request.method() === 'POST') tester.note(`→ ${new URL(request.url()).pathname} ${(request.postData() || '').slice(0, 120).replace(/"password[^,}]*/g, '')}`); });
     page.on('response', async response => { if (response.request().method() === 'POST') tester.note(`← ${response.status()} ${new URL(response.url()).pathname} ${(await response.text().catch(() => '')).slice(0, 160).replace(/"csrf[^,}]*/g, '')}`); });
     return tester;
@@ -82,6 +84,9 @@ class Tester {
   async leave(go = () => this.page.goto('about:blank')) {
     await this.state(() => window.socialEmpires.engine.hide());
     await this.until(() => !window.socialEmpires.memory().busy);
+    // También las peticiones, como el aviso de «sigo en línea».
+    for (let turn = 0; this.calls.size && turn < 100; turn += 1) await this.page.waitForTimeout(50);
+    this.calls.clear();
     await go();
   }
   reload() { return this.leave(() => this.page.reload()); }
