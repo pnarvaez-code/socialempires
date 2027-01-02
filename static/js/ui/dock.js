@@ -20,9 +20,11 @@ const card = neighbor => h('button', { class: 'neighbor', 'data-pid': neighbor.p
 export function drawCards(list = neighbors) {
   neighbors = list;
   const box = $('cards');
-  const unit = parseFloat(getComputedStyle($('tools')).columnGap) / 5 || 1;
-  const fit = Math.max(1, Math.floor((box.clientWidth + 3 * unit) / (87 * unit)));
-  const pages = Math.max(1, Math.ceil(neighbors.length / fit));
+  const unit = parseFloat(getComputedStyle(box).columnGap) / 3 || 1;
+  // Con la ficha abierta solo se enseñan las que quedan enteras a su derecha.
+  const room = Math.floor((box.clientWidth + 3 * unit) / (87 * unit));
+  const fit = document.body.classList.contains('selected') ? Math.max(0, room) : Math.max(1, room);
+  const pages = Math.max(1, Math.ceil(neighbors.length / (fit || 1)));
   page = Math.min(page, pages - 1);
   const shown = neighbors.slice(page * fit, page * fit + fit).map(card);
   while (shown.length < fit) shown.push(h('button', { class: 'neighbor free', 'aria-label': 'Añadir aliado', onclick: () => app.tool('allies') }, piece('add-ally')));

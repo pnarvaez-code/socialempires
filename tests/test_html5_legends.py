@@ -182,6 +182,39 @@ def test_temple_refuses_what_the_player_does_not_have(player):
     assert private(player).get('templeStep', []) == []
 
 
+@pytest.mark.parametrize('home, hero', [(9510, 9500), (9511, 9501)])
+def test_cuyo_and_john_are_summoned_like_the_supreme_dragon(player, home, hero):
+    unit, steps = legends.TEMPLES[home]
+    offered = [what for kind, what in steps if kind == 'u']
+    assert unit == hero and len(steps) == 12 and steps[:6] == legends.TEMPLES[1394][1][:6]
+    assert all(rules.shop.for_sale(rules.get_item_from_id(what)) for what in offered), 'todo lo que pide se puede conseguir'
+    prepare(player, home, 1463, units=offered, mana=50)
+    clock = f'timeStampTemple{home}'
+    assert player.do('temple_summon', temple=home).status_code in REFUSED
+    assert player.do('temple_offer', step=0).status_code in REFUSED  # No tiene el del dragón.
+    for step in range(12):
+        answer = ok(player.do('temple_offer', temple=home, step=step))['legends']
+        assert answer['temples'][str(home)]['done'] == list(range(step + 1)) and answer['temple'] == {'done': [], 'until': 0}
+        if step == 0:
+            until = answer['temples'][str(home)]['until']
+            assert player.do('temple_offer', temple=home, step=1).status_code in REFUSED  # 48 horas.
+            ok(player.do('time_buy', packet=1))
+            assert ok(player.do('time_use', packet=1))['legends']['temples'][str(home)]['until'] == until - 3600
+            ok(player.do('temple_skip', temple=home))
+        elif step < 11:
+            rewind(player, clock, 48 * 3600)
+    assert not any(rows(player, what) for what in offered) and private(player)['mana'] == 0
+    final = ok(player.do('temple_summon', temple=home))
+    assert len(rows(player, hero)) == 1 and final['legends']['temples'][str(home)] == {'done': [], 'until': 0}
+    assert player.do('temple_summon', temple=home).status_code in REFUSED
+
+
+def test_there_are_no_other_temples(player):
+    prepare(player, 1394)
+    for wrong in (9512, 26, 'x', None):
+        assert player.do('temple_offer', temple=wrong, step=0).status_code in REFUSED
+
+
 def test_time_machine_also_moves_the_temple(player):
     prepare(player, 1394, 1463)
     until = ok(player.do('temple_offer', step=0))['legends']['temple']['until']

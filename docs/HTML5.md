@@ -78,7 +78,7 @@ En un navegador, contra un servidor de pruebas (crea cuentas nuevas, no usar en 
 node tests/e2e/html5.js http://127.0.0.1:5050 --browser chrome --shots /tmp/capturas
 ```
 
-`--browser` admite `chromium`, `chrome`, `msedge`, `firefox` y `webkit`. `--only` elige recorridos: `partida`, `batalla`, `vecinos`, `aliados`, `ajustes`, `menu`, `maquinas`, `legendarios`, `fortaleza`, `misiones`, `pages`, `memoria`, `movil`, `ejercito` y `fluidez`. Falla con cualquier error de consola, respuesta 4xx/5xx o petición de Ruffle o SWF. El servidor admite 20 registros por IP cada 15 minutos: para repetir muchas veces, usa una base de datos nueva. `tienda`, `maquinas`, `legendarios`, `fortaleza`, `misiones` y `ejercito` necesitan la misma `LOCAL_DATABASE_PATH` que el servidor y `pages`, que este tenga `PAGES_ORIGIN=http://localhost:5051`.
+`--browser` admite `chromium`, `chrome`, `msedge`, `firefox` y `webkit`. `--only` elige recorridos: `partida`, `batalla`, `vecinos`, `aliados`, `ajustes`, `menu`, `maquinas`, `legendarios`, `templos`, `fortaleza`, `misiones`, `pages`, `memoria`, `movil`, `ejercito` y `fluidez`. Falla con cualquier error de consola, respuesta 4xx/5xx o petición de Ruffle o SWF. El servidor admite 20 registros por IP cada 15 minutos: para repetir muchas veces, usa una base de datos nueva. `tienda`, `maquinas`, `legendarios`, `templos`, `fortaleza`, `misiones` y `ejercito` necesitan la misma `LOCAL_DATABASE_PATH` que el servidor y `pages`, que este tenga `PAGES_ORIGIN=http://localhost:5051`.
 
 `fluidez` mide los FPS moviendo el mapa y exige 55. En la batalla las tropas se refuerzan dentro del navegador, porque se prueba el flujo y no el equilibrio.
 
@@ -175,6 +175,7 @@ Reglas en `html5_legends.py`, ventanas en `static/js/ui/legends.js`. Los datos s
 | Tumba (239) y altar de los héroes (150) | Reviven héroes con oro y los contratan con cash |
 | Altar de sacrificios (225) | Cambia unidades por una vigésima parte de su precio en oro |
 | Templo del dragón supremo (1394) | Doce ofrendas, 48 horas entre una y otra; al final sale el Bahamut supremo |
+| Templos de Cuyo (9510) y de John (9511) | Igual que el del dragón supremo, con sus propias ofrendas; dibujados con `tools/build_hero_temples.py` |
 | Nidos de dragones (1233) y de monstruos (1255) | Diez cuidados por cría, uno cada 6 horas |
 | Academia de jinetes (1345) y doma (1346) | Forman jinetes y los unen a su dragón |
 | Mezclador de almas (1529) | Convierte dos unidades en otra: una silueta entre humo anuncia el resultado y con cash se cambia por otra cada vez más fuerte (`mix_souls`, `mix_boost`, `mix`) |

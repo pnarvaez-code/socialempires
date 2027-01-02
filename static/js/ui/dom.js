@@ -33,8 +33,9 @@ export function hydrate(root = document) {
 }
 
 export const art = name => h('img', { src: asset(`/assets/html5/ui/${name}.webp`), alt: '', class: 'art' });
-// Pieza de la interfaz original de 2011.
-export const piece = name => h('img', { src: asset(`/assets/html5/ui/2011/${name}.webp`), alt: '', class: 'stat-art' });
+// Pieza de la interfaz original de 2011. El número cambia con las imágenes (también en html5.css y html5.html):
+// los navegadores las guardan una semana.
+export const piece = name => h('img', { src: asset(`/assets/html5/ui/2011/${name}.webp?v=2`), alt: '', class: 'stat-art' });
 export const price = (kind, amount, enough = true) => h('span', { class: enough ? 'price' : 'price missing', title: RESOURCE[kind]?.name },
   art(RESOURCE[kind]?.art || 'gold'), number(amount));
 

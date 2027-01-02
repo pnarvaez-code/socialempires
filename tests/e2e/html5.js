@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Prueba de extremo a extremo en navegadores reales, con ratón y toques reales.
 //   node tests/e2e/html5.js [URL] [--shots carpeta] [--browser chromium|chrome|msedge|firefox|webkit]
-//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,fortaleza,misiones,pages,memoria,movil,ejercito,ataques,fluidez] [--fps 55] [--serial]
-// «tienda», «maquinas», «legendarios», «fortaleza», «misiones» y «ejercito» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
+//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,templos,fortaleza,misiones,pages,memoria,movil,ejercito,ataques,fluidez] [--fps 55] [--serial]
+// «tienda», «maquinas», «legendarios», «templos», «fortaleza», «misiones» y «ejercito» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
 // Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
 const playwright = require('playwright');
 const { execFileSync } = require('child_process');
@@ -347,6 +347,48 @@ const flows = {
     check(drawn[0] > 30 && !drawn[1].length, `las ${drawn[0]} piezas de la interfaz original existen ${drawn[1].join(' ')}`);
     check(await t.state(() => { const { sky } = window.socialEmpires.engine; return !sky.weather && !sky.cycle && !sky.snow && !sky.fixedNight; }), 'de serie el mapa es de día y despejado, como en 2011');
 
+    // La ficha ocupa el sitio de los aliados, como en 2011: ni cartas cortadas debajo ni botones fuera.
+    for (const [width, height] of [[1920, 940], [1366, 768], [1024, 700]]) {
+      await page.setViewportSize({ width, height });
+      for (const id of [26, 29, 19]) {
+        await t.state(id => { const { engine } = window.socialEmpires; engine.select([engine.world.entities.find(entity => entity.id === id)]); }, id);
+        await page.waitForTimeout(350);
+        const wrong = await t.state(() => {
+          const box = node => node.getBoundingClientRect();
+          const panel = box(document.getElementById('panel'));
+          const shown = [...document.querySelectorAll('#neighbors .neighbor, #neighbors [data-tool="allies"], #tools > button, #tools .hang > button, #minimap')].filter(node => node.offsetParent);
+          const inside = [...document.querySelectorAll('#panel .act, #panel .portrait, #panel .name, #panel .info > *, #panel .fact')].filter(node => box(node).width);
+          const acts = box(document.querySelector('#panel .acts'));
+          const covered = [...document.querySelectorAll('#panel .fact')].filter(node => box(node).right > acts.left && box(node).bottom > acts.top);
+          const end = box(document.getElementById('tools')).left;
+          return [...covered, ...shown.filter(node => { const { left, right, top, bottom } = box(node); return left < panel.right && right > panel.left && top < panel.bottom && bottom > panel.top; }),
+            ...[...document.querySelectorAll('#cards .neighbor')].filter(node => box(node).right > end),
+            ...inside.filter(node => { const { left, right, top, bottom } = box(node); return left < panel.left || right > panel.right || top < panel.top || bottom > panel.bottom + 1; })].map(node => node.dataset.tool || node.className || node.id);
+        });
+        check(!wrong.length, `la ficha del ${id} no tapa a medias ni se sale a ${width} px ${wrong.join(' ')}`);
+      }
+    }
+    // Nada de lo que dicen las fichas de la tienda se queda en puntos suspensivos.
+    for (const [width, height] of [[1920, 940], [1366, 768], [1024, 700]]) {
+      await page.setViewportSize({ width, height });
+      const cut = await t.state(async () => {
+        const { app } = window.socialEmpires;
+        const found = [];
+        for (const category of ['village', 'decorations', 'defense', 'attack', 'characters', 'wonders']) {
+          app.shop.open({ category, sub: 0, text: '', page: 0 });
+          for (let more = true; more;) {
+            for (const node of document.querySelectorAll('#shop-cards :is(strong, small)')) if (node.scrollHeight > node.clientHeight + 2 || node.scrollWidth > node.clientWidth + 1) found.push(node.textContent);
+            const next = document.getElementById('shop-next');
+            more = !next.disabled;
+            if (more) next.click();
+          }
+        }
+        return [...new Set(found)];
+      });
+      check(!cut.length, `ningún texto de la tienda se corta a ${width} px ${cut.slice(0, 8).join(' | ')} ${cut.length || ''}`);
+    }
+    await page.locator('#sheet-close').click();
+    await t.deselect();
     await page.locator('#pointer').click();
     check(await page.locator('#hanger-tool').isVisible(), 'la flecha despliega el submenú de madera');
     await page.locator('#gifts').click();
@@ -823,6 +865,46 @@ const flows = {
     check(await page.locator('#shop-cards .card').count() > 3, 'la civilización troll tiene sus edificios');
     await page.locator('#shade').click({ position: { x: 5, y: 400 } });
     await page.locator('#sheet').waitFor({ state: 'hidden' });
+    await t.context.close();
+  },
+
+  async templos(browser) {
+    const t = await Tester.open(browser, 'templos');
+    const { page } = t;
+    await t.register();
+    await page.locator('[data-tool="shop"]').click();
+    for (const id of [9510, 9511]) {
+      await (await t.find(id)).waitFor();
+      check(true, `el templo ${id} está en la tienda`);
+    }
+    await t.shot('32-templos-tienda');
+    await page.locator('#sheet-close').click();
+    execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'templos']);
+    await t.reload();
+    await t.playing();
+    for (const [home, hero, name] of [[9510, 9500, 'Cuyo'], [9511, 9501, 'John']]) {
+      await t.state(wanted => {
+        const { engine } = window.socialEmpires;
+        const place = engine.world.entities.find(entity => entity.id === wanted);
+        engine.center(place.x, place.y);
+        engine.select([place]);
+      }, home);
+      await page.waitForTimeout(900);
+      await t.shot(`33-templo-${home}`);
+      await page.locator('[data-action="menu"]').click();
+      check(await page.locator('[data-step]').count() === 12 && await page.locator('[data-step].done').count() === 11, `el templo de ${name} pide doce ofrendas`);
+      await page.locator('[data-step="11"] button:enabled').click();
+      await page.locator('#confirm').click();
+      await page.locator('#summon').waitFor();
+      await t.shot(`34-ofrendas-${home}`);
+      await page.locator('#summon').click();
+      await t.until(wanted => window.socialEmpires.engine.world.entities.some(entity => entity.id === wanted && entity.unit && entity.side === 0), hero);
+      check(true, `al completar las ofrendas aparece ${name}`);
+      await page.locator('#dialog-close').click();
+    }
+    await t.reload();
+    await t.playing();
+    check(await t.state(() => [9500, 9501].every(id => window.socialEmpires.engine.world.entities.filter(entity => entity.id === id).length === 1)), 'Cuyo y John siguen ahí al volver a entrar');
     await t.context.close();
   },
 

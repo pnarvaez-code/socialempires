@@ -130,11 +130,22 @@ export function altar() {
       h('button', { class: 'btn small', 'data-offer': id, onclick: () => offer(id, count) }, 'Sacrificar', price('g', ransom(item(id))))))) : empty('No tienes unidades en el mapa.')]);
 }
 
-// --------------------------------------------------------------- templo del dragón supremo
+// --------------------------------------------------------------- templos: dragón supremo, Cuyo y John
 
-export function temple() {
-  const { done, until } = mine().temple;
-  const { temple: list, templeSkip } = rules();
+const SUPREME = 1394;
+const TEMPLES = {
+  [SUPREME]: { ask: 'El dragón se queda en el templo para siempre.', call: 'Invocar al dragón supremo', done: '¡El dragón supremo ha despertado!' },
+  9510: { ask: 'Se queda en el templo para siempre.', call: 'Invocar a Cuyo', done: '¡Cuyo ha acudido a tu llamada!' },
+  9511: { ask: 'Se queda en el templo para siempre.', call: 'Invocar a John Narváez', done: '¡John Narváez ha acudido a tu llamada!' },
+};
+
+export const temple = () => shrine(SUPREME);
+export function shrine(home) {
+  const { done, until } = mine().temples[home];
+  const { temples, templeSkip } = rules();
+  const { unit: hero, steps: list } = temples[home];
+  const words = TEMPLES[home];
+  const again = () => shrine(home);
   const waiting = until > eco.now();
   const complete = done.length === list.length;
   const have = { g: 'coins', s: 'stone', w: 'wood', f: 'food', c: 'cash' };
@@ -142,9 +153,9 @@ export function temple() {
     const unit = kind === 'u' || kind === 'i' ? item(what) : null;
     const count = kind === 'u' ? owned(what) : kind === 'i' ? Number(app.shop.stored[what]) || 0 : kind === 'm' ? mine().mana : eco.state.resources[have[kind]];
     const enough = count >= (unit ? 1 : what);
-    const give = () => send('temple_offer', { step: index }, temple, 'El templo acepta tu ofrenda.');
+    const give = () => send('temple_offer', { temple: home, step: index }, again, 'El templo acepta tu ofrenda.');
     const offer = () => {
-      if (kind === 'u') ask(`Entregar: ${unit.name}`, 'El dragón se queda en el templo para siempre.', 'Entregar', give, temple);
+      if (kind === 'u') ask(`Entregar: ${unit.name}`, words.ask, 'Entregar', give, again);
       else give();
     };
     const finished = done.includes(index);
@@ -153,17 +164,17 @@ export function temple() {
       h('strong', {}, unit ? unit.name : `${number(what)} de ${label}`),
       finished ? h('span', { class: 'state' }, icon('check'), 'Entregado')
         : enough ? h('button', { class: 'btn small', disabled: waiting, onclick: offer }, 'Entregar')
-          : kind === 'i' ? h('button', { class: 'btn small quiet', onclick: () => collections(temple) }, 'Ver colección')
+          : kind === 'i' ? h('button', { class: 'btn small quiet', onclick: () => collections(again) }, 'Ver colección')
             : h('span', { class: 'lack' }, icon('lock'), unit ? 'No lo tienes' : `Tienes ${number(count)}`));
   };
-  titled(1394, [
-    h('div', { class: 'summon' }, thumb(item(2003)), h('div', {}, h('strong', {}, item(2003).name), h('small', {}, `Ataque ${item(2003).attack} · Vida ${number(item(2003).life)} · Población ${item(2003).population}`), steps(done.length, list.length)),
+  titled(home, [
+    h('div', { class: 'summon' }, thumb(item(hero)), h('div', {}, h('strong', {}, item(hero).name), h('small', {}, `Ataque ${number(item(hero).attack)} · Vida ${number(item(hero).life)} · Población ${item(hero).population}`), steps(done.length, list.length)),
       h('div', { class: 'purses' }, mana(), cash())),
-    complete ? h('button', { class: 'btn gold', id: 'summon', onclick: () => send('temple_summon', {}, temple, '¡El dragón supremo ha despertado!') }, icon('flame'), 'Invocar al dragón supremo')
-      : waiting ? wait(until, button('Saltar', () => send('temple_skip', {}, temple), { cost: ['c', templeSkip], quiet: true, id: 'temple-skip' }), temple)
+    complete ? h('button', { class: 'btn gold', id: 'summon', onclick: () => send('temple_summon', { temple: home }, again, words.done) }, icon('flame'), words.call)
+      : waiting ? wait(until, button('Saltar', () => send('temple_skip', { temple: home }, again), { cost: ['c', templeSkip], quiet: true, id: 'temple-skip' }), again)
         : h('p', { class: 'hint' }, 'Entrega las doce ofrendas en el orden que quieras. Entre una y otra pasan 48 horas.'),
     h('div', { class: 'gallery units' }, list.map(step)),
-    manaShop(temple)]);
+    manaShop(again)]);
 }
 function manaShop(redraw) {
   const [amount, gems, gold] = rules().mana;

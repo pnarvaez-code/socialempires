@@ -9,15 +9,29 @@ import { $, confirm, h, icon, piece, price, thumb, toast } from './dom.js';
 let live = null; // Actualiza cifras sin rehacer los botones.
 export const refreshPanel = () => live?.();
 
-function action(label, name, run, { id = label, cost = null, main = false, title = label, danger = false } = {}) {
-  return h('button', { class: `act${main ? ' main' : ''}${danger ? ' danger' : ''}`, 'data-action': id, title, onclick: run }, PIECES[id] ? piece(PIECES[id]) : icon(name), h('span', {}, label),
-    cost ? cost.map(([kind, amount]) => price(kind, amount, eco.enough(kind, amount))) : null);
+function action(label, name, run, { id = label, cost = null, main = false, title = label, danger = false, picture = null } = {}) {
+  return h('button', { class: `act${main ? ' main' : ''}${danger ? ' danger' : ''}`, 'data-action': id, title, onclick: run }, picture || h('i', { class: 'face' }, PIECES[id] ? piece(PIECES[id]) : icon(name)), h('span', {}, label),
+    cost ? h('span', { class: 'costs' }, cost.map(([kind, amount]) => price(kind, amount, eco.enough(kind, amount)))) : null);
 }
+// Como en 2011: una placa marrón para lo principal y, a su derecha, las herramientas en cuadritos.
+function desk(acts) {
+  const [main, ...others] = acts.filter(act => act.classList.contains('main'));
+  for (const act of others) act.classList.remove('main');
+  const tools = acts.filter(act => act !== main);
+  return h('div', { class: 'acts' }, main, tools.length ? h('div', { class: 'tools' }, tools) : null);
+}
+const portrait = item => {
+  const life = h('i');
+  const text = h('b');
+  const bar = h('div', { class: 'meter life' }, life);
+  const node = h('div', { class: 'portrait' }, thumb(item), bar, text);
+  return { node, set: (hp, max) => { life.style.transform = `scaleX(${Math.max(0, hp / max)})`; text.textContent = `${number(Math.max(0, Math.ceil(hp)))}/${number(max)}`; }, plain: () => { bar.remove(); text.remove(); } };
+};
 const fact = (name, text, title) => h('span', { class: 'fact', title }, STATS[name] ? piece(STATS[name]) : icon(name), text);
 
 // Dibujos originales de la ficha y de su menú de herramientas.
 const STATS = { swords: 'stat-attack', hourglass: 'stat-interval', target: 'stat-range', boots: 'stat-speed', users: 'stat-people' };
-const PIECES = { move: 'move', orient: 'flip', store: 'store', sell: 'remove', upgrade: 'sell', collect: 'collect' };
+const PIECES = { move: 'move', orient: 'flip', store: 'store', sell: 'remove', upgrade: 'sell', collect: 'collect', Talar: 'axe', Atacar: 'sword', 'Picar piedra': 'pick', 'Picar oro': 'pick', Quitar: 'remove' };
 
 // Si la ficha se redibuja entre pulsar y soltar, el botón pulsado ya no existe y el clic se pierde: se espera a soltar.
 let held = false;
@@ -54,14 +68,17 @@ function unitPanel(units, scene) {
   const groups = new Map();
   for (const unit of units) groups.set(unit.id, [...(groups.get(unit.id) || []), unit]);
   const [first] = units;
-  const life = h('i');
   const text = h('small', {});
+  const face = groups.size === 1 ? portrait(first.item) : null;
+  const life = h('i');
   live = () => {
     const alive = units.filter(unit => !unit.dead);
     const hp = alive.reduce((sum, unit) => sum + unit.hp, 0);
     const max = units.reduce((sum, unit) => sum + unit.maxHp, 0);
+    face?.set(hp, max);
     life.style.transform = `scaleX(${hp / max})`;
-    text.textContent = units.length === 1 ? `${Math.ceil(first.hp)} / ${first.maxHp} de vida` : `${alive.length} ${alive.length === 1 ? 'unidad' : 'unidades'}`;
+    text.hidden = units.length === 1;
+    text.textContent = `${alive.length} ${alive.length === 1 ? 'unidad' : 'unidades'}`;
   };
   const actions = [];
   if (mine) {
@@ -74,10 +91,11 @@ function unitPanel(units, scene) {
     }
   }
   return [
-    h('div', { class: 'who' }, groups.size === 1 ? thumb(first.item) : null, h('div', {}, h('strong', {}, groups.size === 1 ? first.item.name : 'Tu ejército'), text, h('div', { class: 'meter life' }, life))),
-    groups.size === 1 ? h('div', { class: 'facts' }, fact('swords', number(first.item.attack), 'Ataque'), first.item.defense ? fact('shield', number(first.item.defense), 'Defensa') : null, fact('target', number(first.item.attack_range), 'Alcance'), fact('hourglass', number(first.item.attack_interval), 'Intervalo entre ataques'), fact('boots', number(first.item.velocity), 'Velocidad'))
-      : h('div', { class: 'groups' }, [...groups.values()].slice(0, 7).map(list => h('button', { title: `Elegir solo: ${list[0].item.name}`, onclick: () => app.engine.select(list) }, thumb(list[0].item, 48), h('b', {}, `${list.length}`)))),
-    actions.length ? h('div', { class: 'acts' }, actions) : null].filter(Boolean);
+    h('strong', { class: 'name' }, groups.size === 1 ? first.item.name : 'Tu ejército'), face?.node,
+    h('div', { class: 'info' }, text, face ? h('div', { class: 'facts' }, fact('swords', number(first.item.attack), 'Ataque'), fact('hourglass', number(first.item.attack_interval), 'Intervalo entre ataques'), fact('target', number(first.item.attack_range), 'Alcance'),
+      fact('boots', number(first.item.velocity), 'Velocidad'), first.item.defense ? fact('shield', number(first.item.defense), 'Defensa') : null)
+      : [h('div', { class: 'meter life' }, life), h('div', { class: 'groups' }, [...groups.values()].slice(0, 8).map(list => h('button', { title: `Elegir solo: ${list[0].item.name}`, onclick: () => app.engine.select(list) }, thumb(list[0].item, 48), h('b', {}, `${list.length}`))))]),
+    actions.length ? desk(actions) : null].filter(Boolean);
 }
 
 function buildingPanel(entity, scene) {
@@ -88,59 +106,56 @@ function buildingPanel(entity, scene) {
   const fill = h('i');
   const meter = h('div', { class: 'meter', hidden: true }, fill);
   const queue = h('div', { class: 'queue' });
-  const acts = h('div', { class: 'acts' });
-  const parts = [h('div', { class: 'who' }, thumb(item), h('div', {}, h('strong', {}, item.name), note, meter)), facts, queue, acts];
+  const acts = [];
+  const face = portrait(item);
+  const parts = () => [h('strong', { class: 'name' }, item.name), face.node, h('div', { class: 'info' }, note, meter, facts, queue), acts.length ? desk(acts) : null].filter(Boolean);
   const key = scene.key;
 
   if (scene.name !== 'home' || entity.side !== 0) {
     if (item.attack) facts.append(fact('swords', number(item.attack), 'Ataque'), fact('target', number(item.attack_range), 'Alcance'));
-    meter.hidden = false;
-    meter.classList.add('life');
-    live = () => {
-      note.textContent = `${number(Math.max(0, Math.ceil(entity.hp)))} / ${number(entity.maxHp)} de vida`;
-      fill.style.transform = `scaleX(${Math.max(0, entity.hp / entity.maxHp)})`;
-    };
-    return parts;
+    live = () => face.set(entity.hp, entity.maxHp);
+    return parts();
   }
+  if (eco.isNode(entity) || eco.isRegrowing(entity) || !item.life) face.plain(); else face.set(item.life, item.life);
   if (eco.isNode(entity)) {
     const [label, name] = { w: ['Talar', 'axe'], s: ['Picar piedra', 'pickaxe'], g: ['Picar oro', 'pickaxe'] }[item.collect_type];
     note.textContent = `Un aldeano saca ${item.collect || config.treeWood} de ${RESOURCE[item.collect_type].name}`;
-    acts.append(action(label, name, () => scene.sendWorker(entity, 'harvest'), { main: true }));
-    if (config.trees.includes(entity.id) || scene.world.owned(entity.x, entity.y)) acts.append(action('Quitar', 'trash-2', () => scene.sell(entity), { danger: true }));
-    return parts;
+    acts.push(action(label, name, () => scene.sendWorker(entity, 'harvest'), { main: true }));
+    if (config.trees.includes(entity.id) || scene.world.owned(entity.x, entity.y)) acts.push(action('Quitar', 'trash-2', () => scene.sell(entity), { danger: true }));
+    return parts();
   }
   if (eco.isRegrowing(entity)) {
-    if (scene.world.owned(entity.x, entity.y)) acts.append(action('Quitar', 'trash-2', () => scene.sell(entity), { danger: true }));
+    if (scene.world.owned(entity.x, entity.y)) acts.push(action('Quitar', 'trash-2', () => scene.sell(entity), { danger: true }));
     live = () => { note.textContent = `Vuelve a crecer en ${clock(item.activation - (eco.now() - entity.row[4]))}`; };
-    return parts;
+    return parts();
   }
 
   const menu = menuOf(entity);
-  if (menu) acts.append(action(menu[0], menu[1], menu[2], { id: 'menu', main: true }));
+  if (menu) acts.push(action(menu[0], menu[1], menu[2], { id: 'menu', main: true }));
   const unit = app.catalog.get(item.trains);
-  if (unit?.type === 'u') acts.append(action(`Entrenar ${unit.name}`, 'users', () => scene.train(entity, unit), { id: 'train', main: true, cost: eco.unitCost(scene.world, unit) }));
+  if (unit?.type === 'u') acts.push(action(`Entrenar ${unit.name}`, 'users', () => scene.train(entity, unit), { id: 'train', main: true, picture: thumb(unit, 40), cost: eco.unitCost(scene.world, unit) }));
   if (eco.produces(entity)) {
-    acts.append(action('Recoger', 'hand', () => { if (eco.ready(entity)) scene.collect(entity); else toast('Todavía no está listo.'); }, { id: 'collect', main: !unit }));
+    acts.push(action('Recoger', 'hand', () => { if (eco.ready(entity)) scene.collect(entity); else toast('Todavía no está listo.'); }, { id: 'collect', main: !unit }));
   }
   const ranch = Object.values(config.ranches || {}).some(ids => ids.includes(entity.id));
   if (item.unit_capacity) {
-    if (ranch) acts.append(action('Traer animal', 'user-plus', () => {
+    if (ranch) acts.push(action('Traer animal', 'user-plus', () => {
       if (entity.row[6].length >= item.unit_capacity) toast('El edificio está lleno.', 'error'); else scene.sendAnimal(entity);
     }, { id: 'graze' }));
-    if (!NO_WORKERS.has(entity.id)) acts.append(action('Enviar aldeano', 'user-plus', () => {
+    if (!NO_WORKERS.has(entity.id)) acts.push(action('Enviar aldeano', 'user-plus', () => {
       if (entity.row[6].length >= item.unit_capacity) toast('El edificio está lleno.', 'error'); else scene.sendWorker(entity, 'enter');
     }, { id: 'enter' }));
-    if (entity.row[6].length) acts.append(action('Sacar', 'door-open', () => scene.act('pop_unit', scene.alive(entity, () => key(entity))), { id: 'pop' }));
+    if (entity.row[6].length) acts.push(action('Sacar', 'door-open', () => scene.act('pop_unit', scene.alive(entity, () => key(entity))), { id: 'pop' }));
   }
-  if (item.subcat_functional === 132) acts.append(action('Comerciar', 'scale', () => scene.market(), { id: 'trade', main: true }));
+  if (item.subcat_functional === 132) acts.push(action('Comerciar', 'scale', () => scene.market(), { id: 'trade', main: true }));
   const next = app.catalog.get(item.upgrades_to);
-  if (next) acts.append(action('Mejorar', 'chevrons-up', () => scene.upgrade(entity, next), { id: 'upgrade', cost: [[next.cost_type, next.cost]], title: `Mejorar a ${next.name}` }));
-  acts.append(action('Mover', 'move', () => app.shop.start(item, 'move', entity), { id: 'move' }));
-  if (item.max_frame > 1) acts.append(action('Girar', 'rotate-cw', () => scene.act('orient', scene.alive(entity, () => key(entity))), { id: 'orient' }));
+  if (next) acts.push(action('Mejorar', 'chevrons-up', () => scene.upgrade(entity, next), { id: 'upgrade', cost: [[next.cost_type, next.cost]], title: `Mejorar a ${next.name}` }));
+  acts.push(action('Mover', 'move', () => app.shop.start(item, 'move', entity), { id: 'move' }));
+  if (item.max_frame > 1) acts.push(action('Girar', 'rotate-cw', () => scene.act('orient', scene.alive(entity, () => key(entity))), { id: 'orient' }));
   if (!config.townHalls.includes(entity.id)) {
-    acts.append(action('Almacén', 'archive', () => scene.store(entity), { id: 'store' }));
+    acts.push(action('Almacén', 'archive', () => scene.store(entity), { id: 'store' }));
     const refund = item.cost_type === 'c' ? 0 : Math.floor(item.cost * config.sellRatio);
-    acts.append(action('Vender', 'trash-2', () => confirm(`Vender ${item.name}`, refund ? `Recibirás ${number(refund)} de ${RESOURCE[item.cost_type].name}.` : 'No recibirás nada a cambio.',
+    acts.push(action('Vender', 'trash-2', () => confirm(`Vender ${item.name}`, refund ? `Recibirás ${number(refund)} de ${RESOURCE[item.cost_type].name}.` : 'No recibirás nada a cambio.',
       'Vender', () => scene.sell(entity), { danger: true }), { id: 'sell', danger: true }));
   }
 
@@ -164,7 +179,7 @@ function buildingPanel(entity, scene) {
       meter.hidden = false;
       fill.style.transform = `scaleX(${Math.max(0, Math.min(1, 1 - (line[0][1] - eco.now()) / total))})`;
     } else {
-      note.textContent = unit?.type === 'u' ? 'Nadie en la cola' : menu ? 'Pulsa el botón verde para abrir su menú' : noteOf(entity);
+      note.textContent = unit?.type === 'u' ? 'Nadie en la cola' : menu ? 'Pulsa el botón grande para abrir su menú' : noteOf(entity);
       meter.hidden = true;
     }
     const signature = line.map(([id, at]) => `${id}:${at}`).join();
@@ -172,6 +187,6 @@ function buildingPanel(entity, scene) {
     queued = signature;
     queue.replaceChildren(...line.slice(0, 6).map(([id]) => thumb(app.catalog.get(id), 36)), line.length > 6 ? h('b', {}, `+${line.length - 6}`) : '');
   };
-  return parts;
+  return parts();
 }
 

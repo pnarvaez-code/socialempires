@@ -2,16 +2,18 @@
 
 El SWF solo se lee aquí, en el equipo de desarrollo: el navegador recibe imágenes
 WebP y las dos tipografías del juego. Hace falta Java y FFDec
-(https://github.com/jindrapetrik/jpexs-decompiler).
+(https://github.com/jindrapetrik/jpexs-decompiler). Las piezas que en 2011 eran imágenes
+pequeñas se amplían con Real-ESRGAN (pip install ncnn; el modelo realesrgan-x4plus-anime
+viene en el paquete realesrgan-ncnn-py).
 
-    python tools/build_html5_ui.py --ffdec /ruta/ffdec-cli.jar
+    python tools/build_html5_ui.py --ffdec /ruta/ffdec-cli.jar --model /ruta/realesrgan-x4plus-anime.param
 """
 import argparse
 import subprocess
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageFilter
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SWF = ROOT / 'assets/flash/SocialEmpires1.0.14sec-fast.swf'
@@ -28,18 +30,21 @@ SHAPES = {
     'ally': 2785, 'ally-star': 2798, 'assist': 2788, 'hanger-tool': 158,
     'square': 139, 'zoom-track': 565, 'zoom-out': 568, 'zoom-in': 571,
     'stat-attack': 1605, 'stat-interval': 1634, 'stat-range': 1638, 'stat-speed': 2985, 'stat-people': 3442, 'sell': 3343, 'bills': 23,
+    'portrait': 3350, 'train': 3456, 'slot': 3448,
 }
 BUTTONS = {
     'close': 76, 'build': 105, 'pointer': 98, 'gift': 111, 'world': 118, 'remove': 92, 'collect': 123, 'collections': 173, 'news': 179,
     'units': 185, 'gears': 243, 'music-on': 246, 'sound-on': 249,
     'music-off': 258, 'sound-off': 261, 'move': 3399, 'store': 3403, 'flip': 3406,
 }
-# En el cliente eran imágenes pequeñas, no dibujos vectoriales: se amplían con suavizado.
-BITMAPS = set(BUTTONS) | {'square', 'zoom-track', 'zoom-out', 'zoom-in', 'ally-star', 'assist', 'people', 'add-cash', 'sell',
+# En el cliente eran imágenes pequeñas, no dibujos vectoriales: se amplían rehaciendo el contorno.
+ENLARGED = 4
+BITMAPS = set(BUTTONS) | {'add-ally', 'portrait', 'train', 'slot', 'square', 'zoom-track', 'zoom-out', 'zoom-in', 'ally-star', 'assist', 'people', 'add-cash', 'sell',
                           'stat-attack', 'stat-interval', 'stat-range', 'stat-speed', 'stat-people'}
 SPLIT = {'button-brown', 'title-scroll'}
 SPRITES = {'daily': 981}
 IMAGES = {'add-ally': 3281}
+DRAWN = ('axe', 'pick', 'sword')  # Ya sueltas en la carpeta de arriba: para los botones grandes de la ficha.
 KING = 2310  # GameShowHostMC: el rey Arturo que presenta los objetivos.
 KING_FRAMES = [round(1 + step * 267 / 24) for step in range(24)]  # Su bucle de espera, a 24 fotogramas por segundo.
 
@@ -72,20 +77,12 @@ def seamless(image):
     return joined
 
 
-def enlarge(image):
-    """Amplía una imagen pequeña sin escalones: bicúbica con el color premultiplicado y un realce de bordes."""
-    size = (image.width * ZOOM * 2, image.height * ZOOM * 2)
-    large = image.convert('RGBa').resize(size, Image.Resampling.BICUBIC).convert('RGBA')
-    large = large.filter(ImageFilter.UnsharpMask(radius=ZOOM * 1.4, percent=130, threshold=0))
-    return large.convert('RGBa').resize((size[0] // 2, size[1] // 2), Image.Resampling.LANCZOS).convert('RGBA')
-
-
-def save(path, name):
+def save(path, name, upscaler):
     with Image.open(path) as image:
         image = image.convert('RGBA')
         image = image.crop(image.getchannel('A').getbbox())
         if name in BITMAPS:
-            image = enlarge(image)
+            image = upscaler(image, ENLARGED)
         if name in SPLIT:
             image = seamless(image)
         image.save(OUT / f'{name}.webp', quality=88, method=6, alpha_quality=95)
@@ -94,7 +91,10 @@ def save(path, name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--ffdec', type=Path, required=True)
-    jar = parser.parse_args().ffdec
+    parser.add_argument('--model', type=Path, required=True)
+    options = parser.parse_args()
+    from build_html5_hd import Upscaler
+    jar, upscaler = options.ffdec, Upscaler(options.model, 4)
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
@@ -103,7 +103,10 @@ def main():
                 if names:
                     export(jar, kind, [table[name] for name in names], folder, zoom)
                 for name in names:
-                    save(find(folder, table[name]), name)
+                    save(find(folder, table[name]), name, upscaler)
+        for name in DRAWN:
+            with Image.open(OUT.parent / f'{name}.webp') as image:
+                upscaler(image.convert('RGBA'), ENLARGED).save(OUT / f'{name}.webp', quality=88, method=6, alpha_quality=95)
         king(jar, work / 'king')
         fonts(jar, work / 'fonts')
 

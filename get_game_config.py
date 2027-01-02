@@ -217,6 +217,14 @@ def patch_game_config():
         })
         __game_config["items"].append(pedro_unit)
 
+    # Templos de Cuyo y de John: como el del dragón supremo (1394), con sus propias ofrendas en html5_legends.py.
+    temple_tpl = next((it for it in __game_config.get("items", []) if str(it.get("id")) == "1394"), None)
+    for number, name, image in (("9510", "Templo de Cuyo", "templo_cuyo"), ("9511", "Templo de John Narváez", "templo_john")):
+        if temple_tpl is not None and not any(str(it.get("id")) == number for it in __game_config.get("items", [])):
+            temple = copy.deepcopy(temple_tpl)
+            temple.update({"id": number, "name": name, "img_name": image, "new_item": "1", "in_store": "1"})
+            __game_config["items"].append(temple)
+
     for item in __game_config.get("items", []):
         if str(item.get("subcat_functional")) == "125":
             item["category_id"] = "4"

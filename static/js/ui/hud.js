@@ -37,6 +37,7 @@ export function updateHud() {
   const { resources } = state;
   for (const key of ['coins', 'wood', 'stone', 'food', 'cash']) {
     count(key, resources[key]);
+    $(`res-${key}`).classList.toggle('long', resources[key] >= 1e6);
     $(`res-${key}`).parentElement.title = `${$(`res-${key}`).parentElement.dataset.name}: ${number(resources[key])}`;
   }
   $('res-population').textContent = `${resources.population}/${resources.populationMax}`;

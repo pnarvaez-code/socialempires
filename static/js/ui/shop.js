@@ -148,7 +148,7 @@ export class Shop {
       return Object.entries(this.stored).map(([id, amount]) => [app.catalog.get(Number(id)), amount]).filter(([item]) => item)
         .map(([item, amount]) => () => h('div', { class: 'card kept' },
           h('button', { class: 'put', 'data-item': item.id, title: item.name, onclick: () => this.start(item, 'stored') },
-            h('strong', {}, item.name), thumb(item, 120), h('span', { class: 'fact' }, h('i', {}, 'Tienes'), h('b', {}, `× ${amount}`))),
+            h('strong', { class: tr(item.name).length > 26 ? 'long' : null }, item.name), thumb(item, 120), h('span', { class: 'fact' }, h('i', {}, 'Tienes'), h('b', {}, `× ${amount}`))),
           h('button', { class: 'btn small', 'data-sell': item.id, onclick: () => this.sell(item, amount) }, 'Vender', ...this.worth(item, 1).map(([kind, cost]) => price(kind, cost)))));
     }
     return (this.shelves.get(category) || []).filter(item => !sub || item.shelf === sub).map(item => () => this.card(item));
@@ -197,7 +197,7 @@ export class Shop {
     const entries = this.entries();
     box.classList.toggle('packs', wide && category === 'news');
     box.classList.toggle('lands', wide && category === 'expand');
-    const [width, height] = category === 'news' && wide ? [330, 116] : category === 'expand' && wide ? [170, 1e4] : CARD;
+    const [width, height] = category === 'news' && wide ? [330, 116] : category === 'expand' && wide ? [170, 1e4] : CARD.map(side => side * Math.max(1, Math.min(1.2, window.innerWidth * 0.0095 / 14))); // Crecen con la letra, como en html5.css.
     const columns = Math.max(category === 'news' && wide ? 1 : 2, Math.min(6, Math.floor((box.clientWidth + 12) / (width + 12))));
     const rows = Math.max(1, Math.floor((box.clientHeight + 12) / (height + 12)));
     const size = category === 'expand' && wide ? 3 : columns * rows;
@@ -239,7 +239,7 @@ export class Shop {
       else if (!canPay) toast(missing(cost), 'error');
       else if (item.type === 'u' && freePopulation() < item.population) toast('No hay población libre. Construye más casas.', 'error');
       else this.start(item, 'buy');
-    } }, item.id === this.last ? h('em', { class: 'ribbon' }, 'Última compra') : null, h('strong', {}, item.name), thumb(item, 120), facts.length ? h('small', {}, facts.join(' · ')) : null,
+    } }, item.id === this.last ? h('em', { class: 'ribbon' }, 'Última compra') : null, h('strong', { class: tr(item.name).length > 26 ? 'long' : null }, item.name), thumb(item, 120), facts.length ? h('small', {}, facts.join(' · ')) : null,
     item.xp ? h('span', { class: 'fact' }, h('i', {}, 'Exp. ganada'), h('b', {}, `${item.xp} exp`)) : null,
     h('span', { class: 'fact' }, h('i', {}, 'Coste'), locked ? h('span', { class: 'price missing' }, icon('lock'), `Nivel ${item.min_level}`) : price(...cost[0], canPay)));
   }

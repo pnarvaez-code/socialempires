@@ -196,25 +196,45 @@ def offered(game, home, unit_id, amount=1):
     game.events.append({'type': 'sacrifice', 'amount': gold, 'x': home[1], 'y': home[2]})
 
 
-# --------------------------------------------------------------- templo del dragón supremo
+# --------------------------------------------------------------- templos: dragón supremo, Cuyo y John
 
 TEMPLE_WAIT, TEMPLE_SKIP = 48 * 3600, 5
-# (recurso o tipo de ofrenda, cantidad o unidad que se entrega)
-TEMPLE_STEPS = (('g', 100000), ('s', 100000), ('w', 100000), ('f', 100000), ('m', 50), ('c', 50),
-                ('u', 649), ('u', 684), ('u', 695), ('u', 853), ('u', 875), ('i', HEART))
+RICHES = (('g', 100000), ('s', 100000), ('w', 100000), ('f', 100000), ('m', 50), ('c', 50))
+# Edificio: a quién invoca y sus ofrendas (recurso o tipo, cantidad o unidad que se entrega).
+TEMPLES = {
+    TEMPLE: (SUPREME, (*RICHES, ('u', 649), ('u', 684), ('u', 695), ('u', 853), ('u', 875), ('i', HEART))),
+    # Cuyo llama a la manada: un guerrero perro, los hombres lobo y los dragones lobo.
+    9510: (9500, (*RICHES, ('u', 878), ('u', 735), ('u', 791), ('u', 2345), ('u', 2344), ('u', 2346))),
+    # John, a los felinos y a los campeones.
+    9511: (9501, (*RICHES, ('u', 629), ('u', 2035), ('u', 2059), ('u', 2125), ('u', 742), ('u', 660))),
+}
 
 
-def temple_steps(game):
-    return sorted({num(step) for step in store(game, 'templeStep', list) if 0 <= num(step, -1) < len(TEMPLE_STEPS)})
+def temple_of(args):
+    home = integer(args, 'temple') if 'temple' in args else TEMPLE
+    if home not in TEMPLES:
+        raise Rejected('invalid_argument', 'La acción enviada no es válida.')
+    return home
+
+
+def temple_keys(home):
+    """El del dragón conserva las claves del cliente Flash; los otros llevan las suyas."""
+    return ('templeStep', 'timeStampTemple') if home == TEMPLE else (f'templeStep{home}', f'timeStampTemple{home}')
+
+
+def temple_steps(game, home=TEMPLE):
+    return sorted({num(step) for step in store(game, temple_keys(home)[0], list) if 0 <= num(step, -1) < len(TEMPLES[home][1])})
 
 
 def cmd_temple_offer(game, args):
-    needs(game, TEMPLE)
-    step, done = integer(args, 'step', 0, len(TEMPLE_STEPS) - 1), temple_steps(game)
+    home = temple_of(args)
+    needs(game, home)
+    (kept, clock), steps = temple_keys(home), TEMPLES[home][1]
+    step, done = integer(args, 'step', 0, len(steps) - 1), temple_steps(game, home)
     if step in done:
         raise Rejected('not_available', 'Esa ofrenda ya está entregada.')
-    ready(game, 'timeStampTemple', TEMPLE_WAIT)
-    kind, what = TEMPLE_STEPS[step]
+    ready(game, clock, TEMPLE_WAIT)
+    kind, what = steps[step]
     if kind == 'm':
         pay_mana(game, what)
     elif kind == 'u':
@@ -224,24 +244,27 @@ def cmd_temple_offer(game, args):
             raise Rejected('not_found', 'Completa la colección «Corazón supremo» para conseguir el Corazón de Bahamut.')
     else:
         game.pay(kind, what)
-    game.private['templeStep'] = done + [step]
-    game.private['timeStampTemple'] = 0 if len(done) + 1 == len(TEMPLE_STEPS) else game.now
+    game.private[kept] = done + [step]
+    game.private[clock] = 0 if len(done) + 1 == len(steps) else game.now
 
 
 def cmd_temple_skip(game, args):
-    needs(game, TEMPLE)
-    skip(game, 'timeStampTemple', TEMPLE_WAIT, TEMPLE_SKIP)
+    home = temple_of(args)
+    needs(game, home)
+    skip(game, temple_keys(home)[1], TEMPLE_WAIT, TEMPLE_SKIP)
 
 
 def cmd_temple_summon(game, args):
-    home = building(game, TEMPLE)
-    if len(temple_steps(game)) < len(TEMPLE_STEPS):
+    home = temple_of(args)
+    place, (unit_id, steps), (kept, clock) = building(game, home), TEMPLES[home], temple_keys(home)
+    if len(temple_steps(game, home)) < len(steps):
         raise Rejected('not_ready', 'Faltan ofrendas por entregar.')
-    welcome(game, SUPREME, home)
-    if game.stored().get(str(HEART)):
+    welcome(game, unit_id, place)
+    if home == TEMPLE and game.stored().get(str(HEART)):
         game.change_stored(HEART, -1)
-    game.private['templeStep'], game.private['timeStampTemple'] = [], 0
-    game.count('supreme')
+    game.private[kept], game.private[clock] = [], 0
+    if home == TEMPLE:
+        game.count('supreme')
 
 
 # --------------------------------------------------------------- nidos
@@ -628,7 +651,7 @@ def spell_uses(game, spell_id):
 
 
 def cmd_mana_buy(game, args):
-    if not any(row[0] in (TEMPLE, WIZARDRY) for row in game.town['items']):
+    if not any(row[0] in TEMPLES or row[0] == WIZARDRY for row in game.town['items']):
         raise Rejected('not_available', 'Necesitas la academia de hechicería o el templo para guardar maná.')
     values, cash = settings(), args.get('with') == 'cash'
     game.pay('c' if cash else 'g', num(values['COST_MANA_CASH' if cash else 'COST_MANA_GOLD']))
@@ -685,7 +708,7 @@ def enter(game, unit, home):
         offered(game, home, unit[0])
         return True
     if home[0] in (DRAGON_RIDING, SOUL_MIXER):
-        raise Rejected('not_allowed', 'Usa el botón verde de ese edificio.')
+        raise Rejected('not_allowed', 'Usa el botón grande de ese edificio.')
     if home[0] == HATCHERY:
         if subcat(unit[0]) not in ANIMALS or any(other != unit[0] for other in home[6]):
             raise Rejected('not_allowed', 'El criadero necesita dos animales iguales.')
@@ -741,12 +764,17 @@ def payload(game):
         'graves': sorted(graves.items()), 'graveyard': graveyard_capacity(game), 'potions': num(game.private.get('potion')),
         'deadHeroes': sorted(dead.items()), 'mana': num(game.private.get('mana')),
         'magics': {key: num(value) for key, value in store(game, 'magics', dict).items() if value is not None and num(key) in spells()},
-        'temple': {'done': temple_steps(game), 'until': until(game, 'timeStampTemple', TEMPLE_WAIT)},
+        'temple': temple_state(game, TEMPLE),
+        'temples': {home: temple_state(game, home) for home in TEMPLES},
         'nests': {name: nest_state(game, nest) for name, nest in NESTS.items()},
         'rider': {'number': num(game.private.get('riderNumber')), 'step': num(game.private.get('riderStepNumber')),
                   'until': until(game, 'riderTimeStamp', RIDER_WAIT)},
         'collections': collections, 'prices': [collection_price(number, kept) for number, kept in enumerate(collections, 1)],
     }
+
+
+def temple_state(game, home):
+    return {'done': temple_steps(game, home), 'until': until(game, temple_keys(home)[1], TEMPLE_WAIT)}
 
 
 def client_config(config, language):
@@ -755,7 +783,8 @@ def client_config(config, language):
     return {
         'potion': num(values['GRAVEYARD_POTIONS']['price']['c']), 'graves': num(values['GRAVEYARD_CAPACITY']['price']['c']),
         'gravesStep': num(values['GRAVEYARD_CAPACITY']['amount']), 'gravesMax': num(values['GRAVEYARD_MAX_CAPACITY']),
-        'heroes': heroes(), 'heroGold': num(values['RESURRECT_COST_MULT']), 'temple': TEMPLE_STEPS, 'templeSkip': TEMPLE_SKIP,
+        'heroes': heroes(), 'heroGold': num(values['RESURRECT_COST_MULT']), 'temple': TEMPLES[TEMPLE][1],
+        'temples': {home: {'unit': unit, 'steps': steps} for home, (unit, steps) in TEMPLES.items()}, 'templeSkip': TEMPLE_SKIP,
         'nests': {name: {'units': nest['units'], 'gold': num(values[nest['globals'] + '_GOLD']), 'cash': num(values[nest['globals'] + '_CASH'])}
                   for name, nest in NESTS.items()}, 'nestSteps': NEST_STEPS,
         'riders': [dict(rider, number=number) for number, rider in sorted(riders().items())], 'tamed': tamed(),
