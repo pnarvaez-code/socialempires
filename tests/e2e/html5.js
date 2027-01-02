@@ -27,7 +27,19 @@ function check(condition, text) {
 }
 
 class Tester {
-  constructor(context, page, label) { Object.assign(this, { context, page, label }); }
+  constructor(context, page, label) { Object.assign(this, { context, page, label, notes: [], since: Date.now() }); }
+
+  // Lo último que se habló con el servidor y cómo estaba la página: sale en el registro cuando un recorrido falla.
+  note(text) { this.notes.push(`${((Date.now() - this.since) / 1000).toFixed(1)} s ${text}`); if (this.notes.length > 14) this.notes.shift(); }
+  async explain() {
+    const state = await Promise.race([new Promise(resolve => { setTimeout(() => resolve('la página no responde'), 5000); }), this.state(() => {
+      const { app, engine, eco } = window.socialEmpires;
+      const text = id => document.getElementById(id)?.innerText.replace(/\s+/g, ' ').slice(0, 160);
+      return JSON.stringify({ view: document.body.dataset.view, mode: document.body.dataset.mode, panel: text('panel'), toasts: text('toasts'), dialog: text('dialog'), chosen: [...engine.selection].map(entity => entity.row),
+        busy: app.home?.settling, now: eco.now(), frame: engine.stats.frame, queues: engine.world?.entities.filter(entity => entity.row[7]?.queue?.length).map(entity => entity.row), resources: eco.state?.resources });
+    }).catch(error => error.message)]);
+    return [...this.notes, state].map(line => `       ${this.label}: ${line}`).join('\n');
+  }
 
   static async open(browser, label, options = {}) {
     const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: 'es', ...options });
@@ -37,7 +49,11 @@ class Tester {
     page.on('pageerror', error => problems.push(`${label} excepción: ${error.stack}`));
     page.on('response', response => { if (response.status() >= 400) problems.push(`${label} HTTP ${response.status()} ${response.url()}`); });
     page.on('request', request => { if (/ruffle|\.swf/i.test(request.url())) problems.push(`${label} pide Flash: ${request.url()}`); });
-    return new Tester(context, page, label);
+    const tester = new Tester(context, page, label);
+    page.tester = tester;
+    page.on('request', request => { if (request.method() === 'POST') tester.note(`→ ${new URL(request.url()).pathname} ${(request.postData() || '').slice(0, 120).replace(/"password[^,}]*/g, '')}`); });
+    page.on('response', async response => { if (response.request().method() === 'POST') tester.note(`← ${response.status()} ${new URL(response.url()).pathname} ${(await response.text().catch(() => '')).slice(0, 160).replace(/"csrf[^,}]*/g, '')}`); });
+    return tester;
   }
 
   async shot(name) { if (shots) await this.page.screenshot({ path: `${shots}/${name}.png` }); }
@@ -1549,6 +1565,7 @@ const flows = {
     try { await flow(browser); console.log(`       ${name}: ${Math.round((Date.now() - started) / 1000)} s`); } catch (error) {
       failed += 1;
       console.error(` FALLO ${name}: ${error.stack}`);
+      for (const page of browser.contexts().flatMap(context => context.pages())) if (page.tester) console.error(await page.tester.explain());
       if (shots) for (const [index, page] of browser.contexts().flatMap(context => context.pages()).entries()) await page.screenshot({ path: path.join(shots, `fallo-${name}-${index}.png`) }).catch(() => {});
     }
   };
