@@ -70,9 +70,6 @@ function serial(task) {
 
 export const busy = () => pending > 0;
 export const session = () => request('/api/html5/session');
-export const login = fields => request('/api/html5/login', fields, { retries: 0 });
-export const register = fields => request('/api/html5/register', fields, { retries: 0 });
-export const logout = () => request('/api/html5/logout', {});
 export const catalog = () => request(`/api/html5/catalog?lang=${language}`);
 export const config = () => request(`/api/html5/config?lang=${language}`);
 export const site = () => request('/api/html5/site');
@@ -90,11 +87,28 @@ export const skirmishes = () => request('/api/html5/skirmishes');
 export const objectives = () => request('/api/html5/objectives');
 export const savePreferences = values => request('/api/preferences', values);
 
+// Salir espera a lo que esté en camino; lo que se pida después ya no tiene sesión y no se envía.
+let leaving = false;
+const enter = path => async fields => {
+  const session = await request(path, fields, { retries: 0 });
+  leaving = false;
+  return session;
+};
+export const login = enter('/api/html5/login');
+export const register = enter('/api/html5/register');
+export function logout() {
+  return serial(async () => {
+    leaving = true;
+    try { return await request('/api/html5/logout', {}); } catch (error) { leaving = false; throw error; }
+  });
+}
+
 // `args` puede ser una función: se evalúa al enviar, con las posiciones ya al día.
 // Devolver null cancela la acción (por ejemplo, si la unidad murió mientras esperaba).
 export function command(cmd, args = {}) {
   const id = uuid();
   return serial(() => {
+    if (leaving) return null;
     const values = typeof args === 'function' ? args() : args;
     return values === null ? null : request('/api/html5/command', { cmd, args: values, request: id });
   });
@@ -102,6 +116,7 @@ export function command(cmd, args = {}) {
 export function moveUnits(collect) {
   const id = uuid();
   return serial(() => {
+    if (leaving) return null;
     const moves = collect();
     // `keepalive`: la petición termina aunque el jugador cierre la pestaña en ese momento.
     return moves.length ? request('/api/game-save/move', { moves, request: id }, { keepalive: true }) : null;

@@ -290,12 +290,18 @@ const flows = {
     await page.route('**/api/html5/purchases', async route => { const response = await route.fetch(); taken(); await held; await route.fulfill({ response }); }, { times: 1 });
     await t.state(() => { fetch('/api/html5/purchases').catch(() => {}); });
     await seen;
+    // Lo que está en camino al salir se guarda antes de cerrar la sesión, y lo que llega después ya no se envía.
+    let slow = 0;
+    await page.route('**/api/html5/command', async route => { slow += 1; if (slow === 1) await page.waitForTimeout(900); await route.continue(); });
     await page.locator('#open-settings').click();
     await page.locator('#logout').click();
+    await t.state(() => { const { home } = window.socialEmpires.app; home.act('settle'); const again = setInterval(() => (document.body.dataset.view === 'auth' ? clearInterval(again) : home.act('settle')), 50); });
     await page.locator('#confirm').click();
     await page.locator('#auth-form').waitFor();
+    check(slow > 0 && !problems.some(text => text.startsWith('partida')), 'salir con una acción a medias no la pierde ni da error');
     freed(); // Una respuesta que llega tarde no debe reabrir la sesión.
     await page.waitForTimeout(200);
+    await page.unroute('**/api/html5/command');
     await t.leave(() => page.goto(`${base}/html5`));
     await page.fill('#username', t.user);
     await page.fill('#password', PASSWORD);
