@@ -178,8 +178,13 @@ const flows = {
       await t.layout(`${width}×${height}`);
     }
 
+    // Aunque la ficha se redibuje entre pulsar y soltar, el clic cuenta.
     await t.click({ id: 26 });
-    await page.locator('[data-action="train"]').click();
+    const box = await page.locator('[data-action="train"]').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await t.state(() => window.socialEmpires.app.home.act('settle'));
+    await page.mouse.up();
     await t.until(() => window.socialEmpires.engine.world.entities.some(entity => entity.id === 500));
     check((await t.resources()).food === 650, 'entrenar un aldeano cuesta 50 de comida');
     await t.shot('03-entrenamiento');
@@ -222,11 +227,19 @@ const flows = {
     await t.until(amount => window.socialEmpires.app.home.beasts.length < amount, loose, 90000);
     await t.until(() => window.socialEmpires.app.home.free(unit => unit.id === 500, { x: 50, y: 50 })); // El aldeano se queda libre al llegar.
     const { stone } = await t.resources();
-    const rock = await t.state(() => {
+    const rock = await t.state(async () => {
       const { app, engine, eco } = window.socialEmpires;
       const worker = app.home.free(unit => unit.id === 500, engine.world.entities.find(entity => entity.id === 505));
-      const [near] = engine.world.entities.filter(entity => eco.state.config.stones.includes(entity.id)).sort((one, other) => worker.distanceTo(one) - worker.distanceTo(other));
-      return { x: near.x, y: near.y };
+      const rocks = engine.world.entities.filter(entity => eco.state.config.stones.includes(entity.id)).sort((one, other) => worker.distanceTo(one) - worker.distanceTo(other));
+      // La más cercana que no quede detrás de un árbol.
+      for (const { x, y } of rocks) {
+        engine.center(x, y);
+        await new Promise(resolve => setTimeout(resolve, 100)); // Solo se elige lo que ya se ha dibujado.
+        const at = engine.toScreen(54 * (x - y), 27 * (x + y) - 14);
+        const hit = engine.pick(at.x, at.y);
+        if (hit?.x === x && hit.y === y) return { x, y };
+      }
+      throw new Error('ninguna roca a la vista');
     });
     await t.click(rock);
     await page.locator('[data-action="Picar piedra"]').click();
@@ -257,12 +270,16 @@ const flows = {
     check(true, 'la granja produce y se recoge comida');
 
     const before = await t.resources();
+    // El aldeano sigue solo con la roca siguiente: se le manda parar para que nada cambie mientras se recarga.
+    await t.state(() => { const { home } = window.socialEmpires.app; home.world.entities.filter(entity => entity.order?.kind === 'harvest').forEach(worker => home.simulation.stop(worker)); });
     await page.waitForTimeout(4500); // Guardado de posiciones en segundo plano.
     const layout = () => t.state(() => window.socialEmpires.app.home.world.entities.filter(entity => !entity.unit).map(entity => entity.row.slice(0, 4).join()).sort().join('|'));
     const map = await layout();
     await t.reload();
     await t.playing();
-    check(await layout() === map, 'tras recargar, el mapa es idéntico');
+    const again = await layout();
+    const [was, is] = [map.split('|'), again.split('|')];
+    check(again === map, `tras recargar, el mapa es idéntico${again === map ? '' : `: antes ${was.filter(row => !is.includes(row))}, ahora ${is.filter(row => !was.includes(row))}`}`);
     const after = await t.resources();
     check(['coins', 'stone', 'food', 'cash'].every(key => before[key] <= after[key]) && await page.locator('#empire-name').textContent() === 'Villa Ñandú', 'recursos y nombre persisten');
 
@@ -1068,8 +1085,8 @@ const flows = {
     const settled = () => t.state(async () => {
       let last = -1;
       for (let still = 0, turns = 0; still < 5 && turns < 60; turns += 1) {
-        const { sprites } = window.socialEmpires.memory();
-        still = sprites === last ? still + 1 : 0;
+        const { sprites, busy } = window.socialEmpires.memory();
+        still = sprites === last && !busy ? still + 1 : 0;
         last = sprites;
         await new Promise(resolve => setTimeout(resolve, 250));
       }
@@ -1482,6 +1499,21 @@ const flows = {
     await page.setViewportSize({ width: 780, height: 390 });
     await page.waitForTimeout(200);
     await t.layout('móvil apaisado');
+    // Ninguna ventana es más alta que la pantalla: se puede bajar hasta lo último.
+    for (const [kind, size] of [['allies', [780, 390]], ['missions', [780, 390]], ['allies', [390, 600]], ['missions', [390, 600]]]) {
+      await page.setViewportSize({ width: size[0], height: size[1] });
+      await page.evaluate(name => (name === 'allies' ? window.socialEmpires.app.tool('allies') : document.getElementById('all-goals').click()), kind);
+      await t.until(name => document.body.dataset.sheet === name, kind);
+      await page.waitForTimeout(400);
+      const [last, tall] = await page.evaluate(() => {
+        const body = document.getElementById('sheet-body');
+        body.scrollTop = 1e6;
+        return [[...body.querySelectorAll('button')].at(-1).getBoundingClientRect().bottom, innerHeight];
+      });
+      check(last <= tall, `ventana «${kind}» a ${size.join('×')}: se llega hasta el final`);
+      await page.keyboard.press('Escape');
+      await t.until(() => !document.body.dataset.sheet);
+    }
     await page.setViewportSize({ width: 390, height: 780 });
     await page.waitForTimeout(200);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'en móvil no hay desbordamiento horizontal');

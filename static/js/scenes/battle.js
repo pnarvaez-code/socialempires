@@ -186,7 +186,7 @@ const scene = {
 
   hallLife() {
     const { hall } = this.battle;
-    return `Ayuntamiento enemigo ${hall ? Math.ceil((hall.hp / hall.maxHp) * 100) : 0} %`;
+    return `${hall ? Math.ceil((hall.hp / hall.maxHp) * 100) : 0} %`;
   },
   showHall() {
     const { hall } = this.battle;
@@ -197,7 +197,7 @@ const scene = {
 
   bar() {
     const { battle } = this;
-    sceneBar(h('span', { class: 'place', id: 'battle-place' }, this.place.art(), h('span', {}, h('small', {}, this.place.kind), h('strong', this.place.raw, this.place.name))), battle.setup.goal === 'hall' ? h('button', { class: 'stat', id: 'battle-left', title: 'Ver el ayuntamiento enemigo', onclick: () => this.showHall() }, icon('target'), this.hallLife()) : stat('target', battle.left === 1 ? '1 enemigo' : `${battle.left} enemigos`, 'battle-left'),
+    sceneBar(h('span', { class: 'place', id: 'battle-place' }, this.place.art(), h('span', {}, h('small', {}, this.place.kind), h('strong', this.place.raw, this.place.name))), battle.setup.goal === 'hall' ? h('button', { class: 'stat', id: 'battle-left', title: 'Ver el ayuntamiento enemigo', onclick: () => this.showHall() }, icon('target'), h('span', { class: 'long' }, 'Ayuntamiento enemigo'), h('span', { class: 'short' }, 'Ayuntamiento'), this.hallLife()) : stat('target', battle.left === 1 ? '1 enemigo' : `${battle.left} enemigos`, 'battle-left'),
       battle.relic ? stat('shield', this.relicLife(), 'relic-life') : null, stat('users', `${battle.alive.length} tropas`),
       h('button', { class: 'btn small', id: 'attack-all', onclick: () => { app.engine.select(this.army()); this.autoAttack(this.army()); } }, icon('swords'), 'Atacar todos'),
       h('button', { class: 'btn small quiet', id: 'retreat', onclick: () => confirm('Retirarse', 'Conservas las tropas vivas, pero no cobras el oro.', 'Retirarse', () => { battle.finished = true; this.end(false); }, { danger: true }) }, icon('flag'), 'Retirada'));

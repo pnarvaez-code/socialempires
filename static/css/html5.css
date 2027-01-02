@@ -323,7 +323,8 @@ input:not([type='checkbox'], [type='radio'], [type='range']):focus { outline: 3p
 
 /* -------------------------------------------- ventanas: batallas y aliados */
 #sheet { position: absolute; z-index: 5; visibility: hidden; opacity: 0; display: flex; flex-direction: column; }
-#sheet:not([data-kind='shop']) { left: 50%; top: calc(var(--u) * 84 + 24px + env(safe-area-inset-top)); bottom: calc(18px + env(safe-area-inset-bottom)); width: min(760px, calc(100% - 24px)); max-height: 640px; transform: translate(-50%, 0) scale(.94); transition: transform .22s var(--out), opacity .16s, visibility 0s .22s; }
+#sheet { --top: calc(var(--u) * 84 + 24px + env(safe-area-inset-top)); --bottom: calc(18px + env(safe-area-inset-bottom)); --room: calc(100% - var(--top) - var(--bottom)); }
+#sheet:not([data-kind='shop']) { position: absolute; left: 50%; top: var(--top); width: min(760px, calc(100% - 24px)); max-height: min(640px, var(--room)); transform: translate(-50%, 0) scale(.94); transition: transform .22s var(--out), opacity .16s, visibility 0s .22s; }
 [data-sheet] #sheet { visibility: visible; opacity: 1; }
 [data-sheet] #sheet:not([data-kind='shop']) { transform: translate(-50%, 0); transition: transform .22s var(--out), opacity .16s; }
 #sheet > header { flex: none; }
@@ -461,7 +462,7 @@ input:not([type='checkbox'], [type='radio'], [type='range']):focus { outline: 3p
 .star:disabled { opacity: .45; cursor: default; }
 
 /* Mapa de batallas de 2011: láminas del barco y del zepelín, una al lado de otra. */
-#sheet[data-kind='battles']:not([data-kind='shop']) { position: absolute; width: min(820px, calc(100% - 24px)); max-height: 720px; }
+#sheet[data-kind='battles']:not([data-kind='shop']) { bottom: var(--bottom); width: min(820px, calc(100% - 24px)); max-height: 720px; }
 #sheet[data-kind='battles'] #sheet-body { overflow: hidden; gap: 8px; }
 .isle-map { position: relative; flex: 1 1 0 !important; min-height: 0; border: 3px solid #7a4a1e; border-radius: 6px; overflow: hidden; background: #22b9ee; }
 .isle-strip { position: relative; display: flex; height: 100%; overflow: auto hidden; overscroll-behavior: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
@@ -502,7 +503,8 @@ input:not([type='checkbox'], [type='radio'], [type='range']):focus { outline: 3p
 #loading-place:empty { display: none; }
 #loading-place .place-card { padding: 10px 18px 10px 12px; box-shadow: 0 6px 18px rgba(0, 40, 80, .35); } #loading-place .isle-art { width: 150px; }
 .place { display: inline-flex; align-items: center; gap: 8px; text-align: left; min-width: 0; } .place .isle-art { width: 58px; } .place .avatar { width: 42px; height: 42px; }
-.place > span:last-child { display: grid; } .place small { font-size: 11.5px; line-height: 1.1; white-space: nowrap; } #scene .place strong { font-size: 16px; white-space: nowrap; }
+.place > span:last-child { display: grid; } .place small { font-size: 11.5px; line-height: 1.1; white-space: nowrap; } #scene .place strong { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#scene .place > span:last-child { min-width: 0; } #scene > :not(.place) { flex: none; } .stat .short { display: none; }
 #landfall { position: absolute; z-index: 4; left: 50%; top: 21%; translate: -50% 0; width: min(430px, calc(100% - 24px)); padding: 16px 24px 20px; display: grid; justify-items: center; gap: 2px; text-align: center; pointer-events: none; animation: landfall .5s var(--out); transition: opacity .45s; }
 #landfall::before { content: ''; position: absolute; z-index: -1; inset: 0; border: 22px solid transparent; border-image: url('/assets/html5/ui/2011/info.webp') 66 fill stretch; }
 #landfall.gone { opacity: 0; }
@@ -800,6 +802,9 @@ noscript { position: fixed; inset: 0; z-index: 90; display: grid; place-content:
   #panel { width: calc(100% - var(--u) * 20); bottom: calc(var(--dock) + 4px + env(safe-area-inset-bottom)); }
   .selected :is(#goals, #objective, #minimap, #zoom) { visibility: hidden; }
 }
+@media (max-width: 740px) {
+  #scene { flex-wrap: wrap; left: 4px; right: 4px; max-width: none; translate: 0 0; gap: 6px 12px; padding: 10px 16px 14px; justify-content: center; }
+}
 @media (max-width: 620px) {
   /* Vertical: la cinta de la izquierda, el nombre a la derecha y, debajo, nivel y cash. */
   :root { --u: clamp(.8px, 100vw / 440, 1.05px); --dock: 62px; }
@@ -847,8 +852,8 @@ noscript { position: fixed; inset: 0; z-index: 90; display: grid; place-content:
   :is([data-mode='battle'], [data-mode='visit']) #dock { height: calc(62px + env(safe-area-inset-bottom)); padding-top: 9px; }
   :is([data-mode='battle'], [data-mode='visit']) #tools { gap: 12px; }
   :is([data-mode='battle'], [data-mode='visit']) #corner { display: none; }
-  #scene { flex-wrap: wrap; left: 4px; right: 4px; max-width: none; translate: 0 0; gap: 6px 12px; padding: 10px 16px 14px; justify-content: center; }
-  #sheet:not([data-kind='shop']) { top: calc(34px + env(safe-area-inset-top)); width: calc(100% - 12px); max-height: none; }
+  #sheet { --top: calc(34px + env(safe-area-inset-top)); }
+  #sheet:not([data-kind='shop']) { width: calc(100% - 12px); max-height: var(--room); }
   #sheet-body, #dialog-body { margin-inline: 16px; padding-inline: 4px; }
   #sheet[data-kind='battles']:not([data-kind='shop']) { width: calc(100% - 12px); }
   #sheet[data-kind='battles'] #sheet-body { margin-inline: 10px; padding-inline: 0; }
@@ -875,6 +880,7 @@ noscript { position: fixed; inset: 0; z-index: 90; display: grid; place-content:
   .card.land img { width: 42%; height: 100%; }
 }
 /* Móvil apaisado: poca altura. */
+@media (max-width: 900px) { .stat .long { display: none; } .stat .short { display: inline; } }
 @media (max-height: 480px) {
   :root { --u: clamp(.72px, 100vw / 900, .95px); --dock: 58px; }
   #level { top: 0; left: 50%; margin-left: calc(var(--u) * -122); }
@@ -909,7 +915,8 @@ noscript { position: fixed; inset: 0; z-index: 90; display: grid; place-content:
   #panel { left: auto; right: 6px; width: 350px; bottom: 6px; max-height: calc(100dvh - 76px); overflow: auto; background: #f6e8a6; border: 4px solid var(--wood); border-radius: 6px; }
   #panel::before { display: none; }
   #panel .close { top: 4px; right: 4px; }
-  #sheet:not([data-kind='shop']) { top: 26px; bottom: 4px; max-height: none; }
+  #sheet { --top: 26px; --bottom: 4px; }
+  #sheet:not([data-kind='shop']) { max-height: var(--room); }
   #landfall { top: 8%; } #landfall .isle-art { width: 110px; }
   #sheet[data-kind='battles'] #sheet-body { margin-bottom: 12px; gap: 2px; }
   dialog { max-height: calc(100dvh - 34px); }

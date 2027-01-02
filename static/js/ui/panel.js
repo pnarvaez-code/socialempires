@@ -19,7 +19,18 @@ const fact = (name, text, title) => h('span', { class: 'fact', title }, STATS[na
 const STATS = { swords: 'stat-attack', hourglass: 'stat-interval', target: 'stat-range', boots: 'stat-speed', users: 'stat-people' };
 const PIECES = { move: 'move', orient: 'flip', store: 'store', sell: 'remove', upgrade: 'sell', collect: 'collect' };
 
+// Si la ficha se redibuja entre pulsar y soltar, el botón pulsado ya no existe y el clic se pierde: se espera a soltar.
+let held = false;
+let waiting = null;
+function release() {
+  if (!held) return;
+  setTimeout(() => { held = false; const scene = waiting; waiting = null; if (scene && app.scene === scene) renderPanel(scene); }, 0);
+}
+addEventListener('pointerdown', event => { held = Boolean(event.target.closest?.('#panel button')); }, true);
+for (const name of ['pointerup', 'pointercancel', 'blur']) addEventListener(name, release);
+
 export function renderPanel(scene) {
+  if (held) { waiting = scene; return; }
   const panel = $('panel');
   const chosen = [...app.engine.selection].filter(entity => !entity.dead);
   live = null;
