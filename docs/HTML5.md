@@ -69,7 +69,7 @@ node --test tests/js/*.test.mjs
 Reglas, API, cuentas y recursos:
 
 ```bash
-python -m pytest -q tests/test_html5.py
+python -m pytest -q tests/test_html5.py tests/test_html5_legends.py tests/test_html5_shop.py tests/test_html5_wilds.py
 ```
 
 En un navegador, contra un servidor de pruebas (crea cuentas nuevas, no usar en producción):
@@ -136,6 +136,15 @@ Los datos están en `html5_quests.py`; las reglas, en `html5_game.py` (`isle_ite
 ### Qué falta respecto a 2011
 
 Tres mapas de supervivencia (Cielo sitiado, Reino helado y Tierra perdida) y las islas del huevo: sus mapas no están entre los archivos conservados. El escudo y las medallas de JcJ y el botón «assist» de los aliados: dependían de servicios de Social Point que este servidor no tiene.
+
+## Lo silvestre
+
+`html5_wilds.py` hace las cuentas de `core.MapInitializer`, del cliente de 2011, cada vez que se abre la partida. Sin ellas una cuenta nueva no tenía ni una roca y las misiones de picar piedra y oro no se podían cumplir.
+
+- **Bosques, rocas y vetas:** se completan hasta 3 grupos de rocas, 3 de vetas, 10 arboledas y 100 árboles sueltos, siempre en parcelas que no son del jugador y están a dos como mucho. Nunca encima de nada, ni en el centro de la parcela (ahí va el cartel de «Se vende»), ni por donde llegan los trolls. Con todo el mapa comprado no crece nada. Las rocas y vetas que queden dentro de tu tierra se pueden quitar.
+- **Animales sueltos:** 7 ovejas, 7 vacas y, desde el nivel 11, 6 caballos; como mucho 20 al día de cada uno. Van aparte del mapa (`wild` en el guardado) y no son de nadie hasta que una unidad se les acerca a 4 casillas (`capture`). Entonces van solos a su rancho si hay sitio, o al ayuntamiento. Los que quedan dentro de una parcela recién comprada pasan a ser tuyos.
+- **Ranchos** (`RANCHES`): las ovejas, las vacas y los jabalíes trabajan en el suyo.
+- **Distinto de 2011:** allí cada recogida gastaba un animal y solo ellos podían trabajar en los ranchos. Aquí no se gastan y los aldeanos siguen sirviendo, para que nadie pierda lo que ya le funciona.
 
 ## Movimiento original
 

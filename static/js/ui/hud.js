@@ -122,7 +122,8 @@ export function drawMinimap() {
   for (const entity of world.entities) {
     if (entity.dead) continue;
     const [x, y] = at(entity.x, entity.y);
-    g.fillStyle = entity.side === 1 ? '#ff4d3d' : entity.unit ? '#ffffff' : entity.side === 2 || entity.item.category_id === 4 ? '#3f7a2c' : '#ffd34d';
+    const rock = entity.item.collect_type === 's' && entity.width < 2;
+    g.fillStyle = entity.side === 1 ? '#ff4d3d' : entity.unit ? (entity.side === 2 ? '#d9c9a0' : '#ffffff') : rock ? '#b4bcc4' : entity.side === 2 || entity.item.category_id === 4 ? '#3f7a2c' : '#ffd34d';
     const size = entity.unit || entity.width < 2 ? 3 : 6;
     g.fillRect(x - size / 2, y - size / 2, size, size);
   }

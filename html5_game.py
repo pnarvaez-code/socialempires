@@ -331,8 +331,9 @@ class Game:
             self.touch(row)
 
     def open(self):
-        """Puesta al día al entrar: entrenamientos y patrullas enemigas."""
+        """Puesta al día al entrar: entrenamientos, lo silvestre y patrullas enemigas."""
         self.settle()
+        wilds.grow(self)
         before = len(self.town['items'])
         _maybe_respawn_enemies(self.save, self.town_index, self.now)
         if len(self.town['items']) != before:
@@ -456,11 +457,15 @@ def _release(game, row):
 def cmd_sell(game, args):
     row = find(game.town, args)
     item = get_item_from_id(row[0])
-    if row[0] in TOWN_HALLS or is_enemy(row[0]) or attr(row[0], 'category_id') == 6 or row[0] in STONES | GOLDS | {REGEN_GOLD, REGEN_STONE}:
+    mine = row[0] in STONES | GOLDS | {REGEN_GOLD, REGEN_STONE}
+    if row[0] in TOWN_HALLS or is_enemy(row[0]) or attr(row[0], 'category_id') == 6:
         raise Rejected('not_allowed', 'Este elemento no se puede vender.')
+    # Una roca solo estorba en tierra propia; al quitarla, el grupo vuelve a salir fuera.
+    if mine and land_id(grid_columns(game.town), row[1], row[2]) not in game.town['expansions']:
+        raise Rejected('not_allowed', 'Solo puedes quitar las rocas y vetas de tu territorio.')
     _release(game, row)
     game.remove(row)
-    if item['cost_type'] != 'c' and row[0] not in TREES:
+    if item['cost_type'] != 'c' and row[0] not in TREES and not mine:
         game.gain(item['cost_type'], num(item['cost']) * SELL_RATIO)
 
 
@@ -584,7 +589,7 @@ def cmd_push_unit(game, args):
     special = legends.enter(game, unit, building)
     if special:
         return
-    if special is None and attr(building[0], 'collect') > 0 and not is_worker(unit[0]):
+    if special is None and attr(building[0], 'collect') > 0 and not is_worker(unit[0]) and not wilds.grazes(unit[0], building[0]):
         raise Rejected('not_allowed', 'Solo los aldeanos pueden trabajar aquí.')
     if len(building[6]) >= capacity:
         raise Rejected('full', 'El edificio está lleno.')
@@ -893,8 +898,9 @@ def cmd_objective(game, args):
 
 import html5_legends as legends  # noqa: E402  Usa lo definido hasta aquí.
 import html5_shop as shop  # noqa: E402
+import html5_wilds as wilds  # noqa: E402
 
-COMMANDS = {name[4:]: function for name, function in list(globals().items()) if name.startswith('cmd_')} | legends.COMMANDS | shop.COMMANDS
+COMMANDS = {name[4:]: function for name, function in list(globals().items()) if name.startswith('cmd_')} | legends.COMMANDS | shop.COMMANDS | {'capture': wilds.cmd_capture}
 
 
 def execute(game, name, args):
@@ -1089,7 +1095,7 @@ def reachable(rows, tiles, columns):
     limit = columns * BIG_TILE
     solid = set()
     for row in rows:
-        if not is_unit(row[0]) and str(get_item_from_id(row[0]).get('race')) == 'n':
+        if row[0] in TREES or (not is_unit(row[0]) and is_neutral(row[0])):
             solid.update(footprint(row[0], row[1], row[2]))
 
     def land(cell):

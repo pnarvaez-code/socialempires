@@ -25,7 +25,7 @@ jobs:
         with: {node-version: '22'}
       - run: pip install -r requirements-dev.txt
       - run: node --test tests/js/*.test.mjs
-      - run: python -m pytest -q tests/test_html5.py tests/test_html5_legends.py tests/test_html5_shop.py
+      - run: python -m pytest -q tests/test_html5.py tests/test_html5_legends.py tests/test_html5_shop.py tests/test_html5_wilds.py
 
   browsers:
     name: ${{ matrix.browser }} · ${{ matrix.os }}

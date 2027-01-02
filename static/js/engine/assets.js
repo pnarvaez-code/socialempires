@@ -312,7 +312,7 @@ export function tick(now) {
 // Abrir dibujos da tirones que no dicen nada de lo que aguanta el equipo.
 export const settling = () => opening > 0 || making > 0 || [...sprites.values()].some(entry => entry.resizing);
 
-export const memory = () => ({ sprites: sprites.size, megabytes: Math.round((used + detailed) * 4 / MEGA) });
+export const memory = () => ({ sprites: sprites.size, megabytes: Math.round((used + detailed) * 4 / MEGA), busy: loading > 0 || settling() });
 
 export const progress = () => {
   let done = 0;

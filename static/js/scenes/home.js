@@ -25,6 +25,7 @@ import { aimAt, anchorOf, armed, chooseNear, chooseUnit, columnsOf, cry, default
 
 // Errores que indican que el mapa local ya no coincide con el del servidor.
 const RESYNC = new Set(['not_found', 'occupied', 'offline', 'http_500']);
+const CATCH = 4; // Casillas a las que un animal suelto se va con una unidad, como en 2011.
 const key = entity => ({ id: entity.row[0], x: entity.row[1], y: entity.row[2] });
 
 // El catálogo se pide una sola vez por visita, antes de abrir el primer mapa.
@@ -83,6 +84,8 @@ export const home = {
     const { enemies } = eco.state.config;
     this.world = new World({ items: save.map.items, columns: columnsOf(save.map), expansions: save.map.expansions, skin: Number(save.map.skin) || 0,
       catalog: app.catalog, sideOf: row => (enemies.includes(row[0]) ? 1 : 0) });
+    this.beasts = (save.wild || []).map(([id, x, y]) => this.world.add([id, x, y, 0, 0, 0, [], {}])).filter(Boolean);
+    for (const beast of this.beasts) beast.side = 2;
     this.simulation = new Simulation(this.world, handlers);
     this.moved = 0;
     this.timer = 0;
@@ -191,6 +194,7 @@ export const home = {
   },
   gains: [],
   schools: {},
+  beasts: [], // Animales sueltos, que todavía no son de nadie.
 
   async act(cmd, args = {}) {
     try {
@@ -292,8 +296,9 @@ export const home = {
     const { config } = eco.state;
     if (entity.side !== 0 || entity.unit) return;
     if (config.townHalls.includes(entity.id)) { toast('El ayuntamiento no se puede quitar.', 'error'); return; }
-    if (eco.isNode(entity) && !config.trees.includes(entity.id)) { toast('Las minas no se pueden quitar.', 'error'); return; }
-    const refund = eco.isNode(entity) || entity.item.cost_type === 'c' ? 0 : Math.floor(entity.item.cost * config.sellRatio);
+    const wild = eco.isNode(entity) || eco.isRegrowing(entity);
+    if (wild && !config.trees.includes(entity.id) && !this.world.owned(entity.x, entity.y)) { toast('Solo puedes quitar las rocas y vetas de tu territorio.', 'error'); return; }
+    const refund = wild || entity.item.cost_type === 'c' ? 0 : Math.floor(entity.item.cost * config.sellRatio);
     this.victim = entity;
     confirm(`Quitar ${entity.item.name}`, refund ? `Recibirás ${number(refund)} de ${RESOURCE[entity.item.cost_type].name}.` : 'No recibirás nada a cambio.', 'Quitar', () => this.sell(entity), { danger: true });
   },
@@ -329,13 +334,56 @@ export const home = {
     const node = this.nearestNode(workers[0], eco.state.config.trees);
     if (node) this.sendHarvest(workers, node); else toast('No quedan árboles cerca.');
   },
+  // Lo más cercano a un sitio que no está haciendo nada.
+  free(wanted, place) {
+    return this.world.entities.filter(entity => entity.unit && entity.side === 0 && !entity.dead && !entity.order && !entity.entering && wanted(entity))
+      .sort((a, b) => a.distanceTo(place) - b.distanceTo(place))[0];
+  },
   sendWorker(building, kind) {
-    const [worker] = this.world.entities.filter(entity => isWorker(entity) && !entity.dead && !entity.order && !entity.entering)
-      .sort((a, b) => a.distanceTo(building) - b.distanceTo(building));
+    const worker = this.free(isWorker, building);
     if (!worker) { toast('No hay aldeanos libres. Entrena más en el ayuntamiento.', 'error'); return; }
     this.simulation.work(worker, building, kind);
     ping(building);
     toast(kind === 'enter' ? 'Un aldeano va hacia allí.' : 'Un aldeano va a recogerlo.');
+  },
+
+  // ---------------------------------------------------------------- animales
+
+  // Un animal suelto se va con la primera unidad que se le acerca, y de ahí a su rancho o al ayuntamiento.
+  round() {
+    if (!this.beasts.length) return;
+    const near = this.world.entities.filter(entity => entity.unit && entity.side === 0 && !entity.dead);
+    for (const beast of this.beasts) if (near.some(unit => unit.distanceTo(beast) <= CATCH)) this.capture(beast);
+  },
+  async capture(beast) {
+    this.beasts = this.beasts.filter(other => other !== beast);
+    const { world } = this;
+    const answer = await this.act('capture', key(beast));
+    world.remove(beast);
+    const mine = answer?.changes?.length && world.find(answer.changes.at(-1)[1]);
+    if (!mine) return;
+    app.engine.particles.burst('shine', middle(mine).x, middle(mine).y, 14, 24);
+    sound('collect');
+    const ranch = this.ranchFor(mine);
+    const keep = keepOf(world);
+    if (ranch) this.simulation.work(mine, ranch, 'enter'); else if (keep) this.simulation.move([mine], keep.x + 2, keep.y + 2);
+    toast(ranch ? `Animal capturado: ${mine.item.name}. Va hacia su rancho.` : `Animal capturado: ${mine.item.name}. Va hacia tu ayuntamiento.`, 'good');
+  },
+  ranchFor(animal) {
+    return this.world.entities.filter(entity => !entity.unit && !entity.dead && entity.side === 0 && eco.grazes(animal, entity) && entity.row[6].length + (entity.entering || 0) < entity.item.unit_capacity)
+      .sort((a, b) => animal.distanceTo(a) - animal.distanceTo(b))[0];
+  },
+  sendCatcher(beast) {
+    const worker = this.free(isWorker, beast);
+    if (!worker) { toast('No hay aldeanos libres. Entrena más en el ayuntamiento.', 'error'); return; }
+    orderMove(beast, [worker], this.simulation);
+    toast('Un aldeano va a por ese animal.');
+  },
+  sendAnimal(ranch) {
+    const animal = this.free(unit => eco.grazes(unit, ranch), ranch);
+    if (!animal) { toast('No tienes ningún animal para este rancho. Acerca un aldeano a uno de los que andan sueltos fuera de tu tierra.', 'error'); return; }
+    this.simulation.work(animal, ranch, 'enter');
+    ping(ranch);
   },
 
   // Pulsar un edificio con aldeanos elegidos los pone a trabajar; si está listo, se recoge.
@@ -343,7 +391,7 @@ export const home = {
   guests(building, units) {
     const { unit_capacity: capacity, collect: yields } = building.item;
     if (!capacity || building.id === MIXER || building.id === RIDING) return [];
-    return yields > 0 && !NO_WORKERS.has(building.id) ? units.filter(isWorker) : units;
+    return yields > 0 && !NO_WORKERS.has(building.id) ? units.filter(unit => isWorker(unit) || eco.grazes(unit, building)) : units;
   },
 
   useBuilding(building, units) {
@@ -462,6 +510,7 @@ export const home = {
     this.timer += seconds;
     if (this.timer < 0.25) return;
     this.timer = 0;
+    this.round();
     const hall = keepOf(this.world);
     this.pace = (hall ? HALL_SPEED[hall.id] || 6 : 3) + (this.world.entities.some(entity => entity.id === GYM) ? 2 : 0);
     const owns = id => this.world.entities.some(entity => entity.id === id);
@@ -559,6 +608,7 @@ const input = {
   aim(hit) {
     if (home.erasing || app.engine.ghost) return null;
     const units = mySelection();
+    if (home.beasts.includes(hit)) return 'enter';
     if (units.length && hit.side !== 1 && !hit.unit) {
       const workers = units.filter(isWorker);
       if (eco.isNode(hit)) return workers.length ? (eco.state.config.trees.includes(hit.id) ? 'axe' : 'pick') : null;
@@ -577,7 +627,11 @@ const input = {
     const units = mySelection();
     forgetTouch();
     if (orderAttack(hit, units, home.simulation)) return;
+    // El cartel de «Se vende» se dibuja encima de los árboles: también manda al tocarlo.
+    const land = home.landAt(tap);
+    if (land && !hit?.unit) { home.expand(land); return; }
     if (hit) {
+      if (home.beasts.includes(hit)) { if (!orderMove(hit, units, home.simulation)) home.sendCatcher(hit); return; }
       if (hit.unit && hit.side === 0) {
         chooseUnit(hit, tap);
         return;
@@ -589,8 +643,6 @@ const input = {
       if (hit === keepOf(home.world)) advance('town');
       return;
     }
-    const land = home.landAt(tap);
-    if (land) { home.expand(land); return; }
     if (!orderMove(tap.tile, units, home.simulation)) engine.select([]);
   },
   grab: (at, touch) => !home.erasing && grab(at, touch),

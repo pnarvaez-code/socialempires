@@ -91,10 +91,11 @@ function buildingPanel(entity, scene) {
     const [label, name] = { w: ['Talar', 'axe'], s: ['Picar piedra', 'pickaxe'], g: ['Picar oro', 'pickaxe'] }[item.collect_type];
     note.textContent = `Un aldeano saca ${item.collect || config.treeWood} de ${RESOURCE[item.collect_type].name}`;
     acts.append(action(label, name, () => scene.sendWorker(entity, 'harvest'), { main: true }));
-    if (config.trees.includes(entity.id)) acts.append(action('Quitar', 'trash-2', () => scene.sell(entity), { danger: true }));
+    if (config.trees.includes(entity.id) || scene.world.owned(entity.x, entity.y)) acts.append(action('Quitar', 'trash-2', () => scene.sell(entity), { danger: true }));
     return parts;
   }
   if (eco.isRegrowing(entity)) {
+    if (scene.world.owned(entity.x, entity.y)) acts.append(action('Quitar', 'trash-2', () => scene.sell(entity), { danger: true }));
     live = () => { note.textContent = `Vuelve a crecer en ${clock(item.activation - (eco.now() - entity.row[4]))}`; };
     return parts;
   }
@@ -106,7 +107,11 @@ function buildingPanel(entity, scene) {
   if (eco.produces(entity)) {
     acts.append(action('Recoger', 'hand', () => { if (eco.ready(entity)) scene.collect(entity); else toast('Todavía no está listo.'); }, { id: 'collect', main: !unit }));
   }
+  const ranch = Object.values(config.ranches || {}).some(ids => ids.includes(entity.id));
   if (item.unit_capacity) {
+    if (ranch) acts.append(action('Traer animal', 'user-plus', () => {
+      if (entity.row[6].length >= item.unit_capacity) toast('El edificio está lleno.', 'error'); else scene.sendAnimal(entity);
+    }, { id: 'graze' }));
     if (!NO_WORKERS.has(entity.id)) acts.append(action('Enviar aldeano', 'user-plus', () => {
       if (entity.row[6].length >= item.unit_capacity) toast('El edificio está lleno.', 'error'); else scene.sendWorker(entity, 'enter');
     }, { id: 'enter' }));
@@ -135,7 +140,7 @@ function buildingPanel(entity, scene) {
     if (eco.produces(entity)) {
       const ratio = eco.progress(entity);
       const amount = { t: 'una pieza de colección', h: 'una cría' }[item.collect_type] || `${number(eco.yieldOf(entity))} de ${RESOURCE[item.collect_type].name}`;
-      note.textContent = ratio === null ? noteOf(entity) || 'Necesita un aldeano para producir' : ratio === 1 ? `Listo: ${amount}` : `${amount} en ${clock(eco.timeLeft(entity))}`;
+      note.textContent = ratio === null ? noteOf(entity) || (ranch ? 'Necesita un animal o un aldeano' : 'Necesita un aldeano para producir') : ratio === 1 ? `Listo: ${amount}` : `${amount} en ${clock(eco.timeLeft(entity))}`;
       meter.hidden = ratio === null;
       fill.style.transform = `scaleX(${ratio || 0})`;
     } else if (line.length) {

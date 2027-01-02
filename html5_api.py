@@ -297,7 +297,7 @@ def client_config(language='es'):
             'daily': [[prize['type'], rules.num(prize['qty'])] for prize in rules.daily_prizes()], 'dailyHeroes': values['DAILY_BONUS_CONFIG_HEROES'],
             'enemies': sorted(rules.ENEMY_PATROL_IDS), 'townHalls': sorted(rules.TOWN_HALLS),
             'timePackets': rules.time_packets(), 'skins': rules.SKINS, 'skinCost': rules.num(values['COST_UNLOCK_SKIN']),
-            'trees': sorted(rules.TREES), 'stones': sorted(rules.STONES), 'golds': sorted(rules.GOLDS),
+            'trees': sorted(rules.TREES), 'stones': sorted(rules.STONES), 'golds': sorted(rules.GOLDS), 'ranches': rules.wilds.RANCHES,
             'legends': rules.legends.client_config(config, language), 'packs': rules.shop.client_config(language),
             'maxQueue': rules.MAX_QUEUE, 'sellRatio': rules.SELL_RATIO, 'treeWood': rules.TREE_WOOD}
 
@@ -365,7 +365,7 @@ def game_save():
     private = {key: value for key, value in game.private.items() if key != 'html5'}
     return reply({'result': 'ok', 'timestamp': game.now, 'generation': g.current_account['game_generation'],
                   'playerInfo': dict(game.player, username=account['username']), 'map': game.town,
-                  'privateState': private, 'neighbors': neighbor_list(user_id), **game_payload(game)})
+                  'privateState': private, 'wild': rules.wilds.herd(game)['animals'], 'neighbors': neighbor_list(user_id), **game_payload(game)})
 
 
 def run_command(name, args, extra=None):

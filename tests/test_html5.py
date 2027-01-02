@@ -397,6 +397,7 @@ def test_cleaning_removes_only_what_came_from_before_a_reset(player, tmp_path):
     db = tmp_path / 'game.sqlite3'
     (tmp_path / 'copias').mkdir()
     state = {}
+    player.save()  # Al entrar crece el bosque de alrededor.
     player.edit(lambda save, town: state.update(now=json.dumps(save)))
 
     def backup(key, at, change):
@@ -847,7 +848,7 @@ def test_every_server_message_is_translated():
     words = open(os.path.join(root, 'static/js/core/english.js'), encoding='utf-8').read()
     keys = {key.replace("\\'", "'") for key in re.findall(r"^  '((?:[^'\\\\]|\\\\.)*)':", words, re.M)}
     missing = []
-    for name in ('html5_game.py', 'html5_legends.py', 'html5_api.py', 'html5_menu.py'):
+    for name in ('html5_game.py', 'html5_legends.py', 'html5_wilds.py', 'html5_api.py', 'html5_menu.py'):
         source = open(os.path.join(root, name), encoding='utf-8').read()
         for text in re.findall(r"(?:Rejected|failure)\('\w+', f?'([^'\n]+)'", source):
             if re.sub(r'\{[^}]+\}', '{}', text) not in keys:

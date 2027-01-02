@@ -62,6 +62,14 @@ class Tester {
 
   playing() { return this.until(() => document.body.dataset.view === 'game'); }
 
+  // Irse con un dibujo a medio abrir lo corta, y WebKit lo apunta como error: se deja de pintar y se espera a los que vienen de camino.
+  async leave(go = () => this.page.goto('about:blank')) {
+    await this.state(() => window.socialEmpires.engine.hide());
+    await this.until(() => !window.socialEmpires.memory().busy);
+    await go();
+  }
+  reload() { return this.leave(() => this.page.reload()); }
+
   // Punto de la pantalla de una casilla o entidad; centra la cámara si hace falta.
   async point(target) {
     return this.state(async wanted => {
@@ -201,6 +209,33 @@ const flows = {
     check(true, 'talar un árbol lo retira del mapa');
     await t.shot('04-tala');
 
+    // Lo que rodea la tierra: un aldeano atrapa una oveja suelta, que se va sola a su rancho, y pica una roca.
+    await t.deselect();
+    await t.buy(11, 'Edificios', { x: 46, y: 46 });
+    const [sheep, loose] = await t.state(() => {
+      const { app, engine } = window.socialEmpires;
+      const ranch = engine.world.entities.find(entity => entity.id === 11);
+      const flock = app.home.beasts.filter(beast => beast.id === 505).sort((one, other) => ranch.distanceTo(one) - ranch.distanceTo(other));
+      return [{ x: flock[0].x, y: flock[0].y, unit: true }, app.home.beasts.length];
+    });
+    await t.click(sheep);
+    await t.until(amount => window.socialEmpires.app.home.beasts.length < amount, loose, 40000);
+    await t.until(() => window.socialEmpires.app.home.free(unit => unit.id === 500, { x: 50, y: 50 })); // El aldeano se queda libre al llegar.
+    const { stone } = await t.resources();
+    const rock = await t.state(() => {
+      const { app, engine, eco } = window.socialEmpires;
+      const worker = app.home.free(unit => unit.id === 500, engine.world.entities.find(entity => entity.id === 505));
+      const [near] = engine.world.entities.filter(entity => eco.state.config.stones.includes(entity.id)).sort((one, other) => worker.distanceTo(one) - worker.distanceTo(other));
+      return { x: near.x, y: near.y };
+    });
+    await t.click(rock);
+    await page.locator('[data-action="Picar piedra"]').click();
+    await t.until(amount => window.socialEmpires.eco.state.resources.stone > amount, stone, 40000);
+    check(true, 'las rocas que rodean la tierra dan piedra');
+    await t.until(() => window.socialEmpires.engine.world.entities.find(entity => entity.id === 11).row[6].includes(505), null, 40000);
+    check(true, 'una oveja suelta se atrapa al acercarse y se va sola a su rancho');
+    await t.shot('04-rancho');
+
     await t.deselect();
     await t.click({ id: 1 });
     await page.locator('[data-action="move"]').click();
@@ -225,7 +260,7 @@ const flows = {
     await page.waitForTimeout(4500); // Guardado de posiciones en segundo plano.
     const layout = () => t.state(() => window.socialEmpires.app.home.world.entities.filter(entity => !entity.unit).map(entity => entity.row.slice(0, 4).join()).sort().join('|'));
     const map = await layout();
-    await page.reload();
+    await t.reload();
     await t.playing();
     check(await layout() === map, 'tras recargar, el mapa es idéntico');
     const after = await t.resources();
@@ -244,7 +279,7 @@ const flows = {
     await page.locator('#auth-form').waitFor();
     freed(); // Una respuesta que llega tarde no debe reabrir la sesión.
     await page.waitForTimeout(200);
-    await page.goto(`${base}/html5`);
+    await t.leave(() => page.goto(`${base}/html5`));
     await page.fill('#username', t.user);
     await page.fill('#password', PASSWORD);
     await page.keyboard.press('Enter');
@@ -497,7 +532,7 @@ const flows = {
     await ana.page.keyboard.press('Enter');
     await ana.page.locator('#friends .person', { hasText: leo.user }).waitFor();
     check(await ana.page.locator('#friends').innerText().then(text => text.includes('pendiente')), 'la solicitud de alianza queda pendiente');
-    await leo.page.reload();
+    await leo.reload();
     await leo.playing();
     await leo.page.locator('#allies-badge').waitFor();
     await leo.page.locator('[data-tool="allies"]').click();
@@ -534,7 +569,7 @@ const flows = {
     await page.locator('#open-theme').click();
     await page.locator('[data-choice="dark"]').click();
     await page.locator('#dialog-close').click();
-    await page.reload();
+    await t.reload();
     await t.playing();
     check(await t.state(() => document.documentElement.dataset.theme === 'dark') && await page.locator('#coach').isHidden(), 'el tema oscuro se recuerda y el tutorial no se repite');
     await page.waitForTimeout(600);
@@ -569,7 +604,7 @@ const flows = {
     await t.register();
     await page.locator('#online').waitFor(); // Recargar con esa consulta a medias la corta, y WebKit lo cuenta como error.
     execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user]);
-    await page.reload();
+    await t.reload();
     await t.playing();
     // Doble clic sobre un soldado: se eligen los compañeros cercanos del mismo oficio.
     const id = await t.state(() => {
@@ -613,7 +648,7 @@ const flows = {
     check(await t.state(() => window.socialEmpires.engine.world.skin) === 1, 'la máquina del clima cambia el paisaje');
     await page.locator('#dialog-close').click();
     await t.shot('22-desierto');
-    await page.reload();
+    await t.reload();
     await t.playing();
     check(await t.state(() => window.socialEmpires.engine.world.skin) === 1, 'el paisaje se conserva al volver');
     await t.context.close();
@@ -625,7 +660,7 @@ const flows = {
     const { page } = t;
     await t.register();
     execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'legendarios']);
-    await page.reload();
+    await t.reload();
     await t.playing();
     const stored = () => t.state(() => Object.values(window.socialEmpires.app.shop.stored).reduce((sum, amount) => sum + amount, 0));
     const units = () => t.state(() => window.socialEmpires.engine.world.entities.filter(entity => entity.unit && entity.side === 0).length);
@@ -706,7 +741,7 @@ const flows = {
     const { page } = t;
     await t.register();
     execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'legendarios']);
-    await page.reload();
+    await t.reload();
     await t.playing();
     const dialog = page.locator('#dialog');
     const enter = async id => {
@@ -840,7 +875,7 @@ const flows = {
       check((await t.context.cookies()).length === 0, 'desde otra web se juega sin cookies');
       await t.buy(10, 'Edificios', { x: 48, y: 57 });
       check(await t.count(10) === 1, 'desde otra web se construye y se guarda');
-      await page.reload();
+      await t.reload();
       await t.playing();
       check(await t.count(10) === 1, 'la sesión y la partida siguen al recargar');
       check(!strays.length, `los dibujos salen de la propia web ${strays.slice(0, 3)}`);
@@ -848,7 +883,7 @@ const flows = {
       await page.locator('#logout').click();
       await page.locator('#confirm').click();
       await t.until(() => document.body.dataset.view === 'auth');
-      await page.reload();
+      await t.reload();
       await t.until(() => document.body.dataset.view === 'auth');
       check(true, 'salir cierra la sesión también allí');
       await t.context.close();
@@ -1025,7 +1060,7 @@ const flows = {
     const t = await Tester.open(browser, 'misiones');
     const { page } = t;
     await t.register();
-    await page.goto('about:blank');
+    await t.leave();
     execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'misiones']);
     await page.goto(`${base}/play.html`);
     await t.playing();
@@ -1145,7 +1180,7 @@ const flows = {
     const t = await Tester.open(browser, 'fortaleza');
     const { page } = t;
     await t.register();
-    await page.goto('about:blank');
+    await t.leave();
     execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'fortaleza']);
     await page.goto(`${base}/play.html`);
     await t.playing();
@@ -1195,7 +1230,7 @@ const flows = {
       const items = (await (await fetch('/api/html5/catalog')).json()).filter(item => item.type === 'u' && item.in_store && item.puppet && item.id > 2000);
       return Array.from({ length: 40 }, (_, index) => items[Math.floor(index * items.length / 40)].id);
     });
-    await page.goto('about:blank'); // Que la partida abierta no pise la preparada.
+    await t.leave(); // Que la partida abierta no pise la preparada.
     execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'ejercito', ids.join()]);
     await page.goto(`${base}/play.html`);
     await t.playing();
@@ -1264,7 +1299,7 @@ const flows = {
     const t = await Tester.open(browser, 'ataques');
     const { page } = t;
     await t.register();
-    await page.goto('about:blank');
+    await t.leave();
     const giants = [2295, 2193, 2132];
     execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'ejercito', [...giants, 836, 509, 540, 2012, 9501].join()]);
     await page.goto(`${base}/play.html`);

@@ -3,7 +3,7 @@ import { app } from '../core/app.js';
 import { sound } from '../core/audio.js';
 import { keepOf } from '../scenes/common.js';
 import { openBattles } from '../scenes/battle.js';
-import { state } from '../game/economy.js';
+import { grazes, state } from '../game/economy.js';
 import { closeSheet, toast } from './dom.js';
 
 const PLACES = { trade: [23, 188, 189], sacrifice: [225], tame: [227], hatch: [1233], hero: [150] };
@@ -51,7 +51,16 @@ export function goTo({ go, hint }) {
   else if (kind === 'harvest') {
     const keep = keepOf(app.home.world) || { x: 50, y: 50 };
     const [near] = buildings().filter(entity => state.config[NODES[code]].includes(entity.id)).sort((a, b) => Math.hypot(a.x - keep.x, a.y - keep.y) - Math.hypot(b.x - keep.x, b.y - keep.y));
-    if (near) show(near, hint); else toast('No queda ninguno en tu imperio. Amplía tu tierra para encontrar más.');
+    if (near) show(near, hint); else toast('Ahora mismo no queda ninguno. Vuelven a crecer con el tiempo.');
+  } else if (go === 'push:123') {
+    // El animal propio que ya tiene rancho; si no, uno suelto; y si no, la tienda.
+    const { world, beasts } = app.home;
+    const homes = buildings();
+    const fits = animal => homes.some(home => home.item.subcat_functional === 123 && grazes(animal, home));
+    const mine = world.entities.find(entity => entity.unit && entity.side === 0 && !entity.dead && fits(entity));
+    const loose = beasts.find(fits);
+    if (mine) show(mine, hint);
+    else if (loose) { closeSheet(); app.engine.select([]); app.engine.camera.fly(loose.x, loose.y); sound('tap'); toast(hint); } else either(family(code));
   } else if (kind === 'train') {
     const unit = code === 'worker' ? 500 : ids[0];
     either(item => item.type === 'b' && item.trains === unit);
