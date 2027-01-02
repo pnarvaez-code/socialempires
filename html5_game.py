@@ -20,7 +20,7 @@ import html5_quests as quests
 from bundle import QUESTS_DIR
 from engine import timestamp_now
 from get_game_config import get_game_config, get_item_from_id, get_level_from_xp
-from get_player_info import ENEMY_PATROL_IDS, _maybe_respawn_enemies
+from get_player_info import ENEMY_PATROL_IDS, SPAWN_ANCHORS, _maybe_respawn_enemies
 
 TOWN_HALLS = {26, 139, 140, 141, 289, 321, 322, 50001, 50007, 50015, 50018, 50019}
 TREES = {19, 20, 21}
@@ -291,6 +291,49 @@ class Game:
         elif kind in RESOURCES:
             self.town[RESOURCES[kind]] += amount
 
+    # Lo que no salió de la tienda (un paquete rebajado, el mezclador, el establo) se vende por lo que costó de verdad.
+    # Si no, mezclar dos magos de 300 de oro y vender el resultado daría oro y cash sin fin.
+    def cheap(self, item_id):
+        """Lo que costó cada uno de los que llegaron así: cash (los paquetes) o {moneda: importe}."""
+        kept = self.private.get('bundled')
+        return (kept.get(str(item_id)) or []) if isinstance(kept, dict) else []
+
+    def note(self, item_id, paid):
+        self.private.setdefault('bundled', {}).setdefault(str(item_id), []).append(paid)
+
+    def worth(self, item_id, amount=1):
+        """Lo que costaron `amount` iguales, por monedas, primero los más baratos. Como dejan de ser tuyos, los olvida."""
+        kind, cost = shop.price(get_item_from_id(item_id))
+        noted = self.cheap(item_id)
+        gone = noted[:amount]
+        if gone:
+            self.private['bundled'][str(item_id)] = noted[amount:]
+            if not noted[amount:]:
+                del self.private['bundled'][str(item_id)]
+        paid = Counter({kind: max(0, cost) * (amount - len(gone))})
+        for entry in gone:
+            paid.update(entry if isinstance(entry, dict) else {kind: num(entry)})
+        return +paid
+
+    def refund(self, kind, amount):
+        """Devuelve lo que costó algo. Comprar y vender lo mismo sin parar no puede dar experiencia sin límite,
+        así que lo siguiente que se pague con ese dinero ya no la da."""
+        self.gain(kind, amount)
+        if amount:
+            back = self.state.setdefault('refunds', {})
+            back[kind] = num(back.get(kind)) + amount
+
+    def fresh(self, kind, cost, xp):
+        """Experiencia de una compra: solo por la parte pagada con dinero que no venga de una devolución."""
+        back = self.state.get('refunds') or {}
+        covered = min(cost, num(back.get(kind)))
+        if covered <= 0:
+            return xp
+        back[kind] -= covered
+        if not back[kind]:
+            del back[kind]
+        return xp * (cost - covered) // cost
+
     def gain_xp(self, amount):
         self.town['xp'] += max(0, int(amount))
         levels = get_game_config()['levels']
@@ -322,9 +365,9 @@ class Game:
             row[7]['queue'] = [entry for entry in queue if entry[1] > self.now]
             if not row[7]['queue']:
                 del row[7]['queue']
-            for unit_id, _ in ready:
+            for unit_id, _, *xp in ready:
                 self.spawn(unit_id, row)
-                self.gain_xp(attr(unit_id, 'xp'))
+                self.gain_xp(xp[0] if xp else attr(unit_id, 'xp'))
                 self.count(f'train:{num(unit_id)}')
                 if is_worker(unit_id):
                     self.count('train:worker')
@@ -334,6 +377,10 @@ class Game:
         """Puesta al día al entrar: entrenamientos, lo silvestre y patrullas enemigas."""
         self.settle()
         wilds.grow(self)
+        # Las patrullas de antes llevaban un curandero vudú, que ahora es una unidad del jugador.
+        for row in self.town['items']:
+            if row[0] == 590 and any(0 <= row[1] - x < 2 and 0 <= row[2] - y < 2 for x, y in SPAWN_ANCHORS):
+                row[0] = 525
         before = len(self.town['items'])
         _maybe_respawn_enemies(self.save, self.town_index, self.now)
         if len(self.town['items']) != before:
@@ -386,10 +433,11 @@ def cmd_buy(game, args):
         used, limit = population(game.town)
         if used + num(item['population']) > limit:
             raise Rejected('population', 'No hay población libre. Construye más casas.')
-    game.pay(*shop.price(item))
+    kind, cost = shop.price(item)
+    game.pay(kind, cost)
     orientation = integer(args, 'o', 0, 9) if 'o' in args else 0
     game.add([item_id, x, y, min(orientation, max(0, num(item['max_frame'], 1) - 1)), game.now, 0, [], {}])
-    game.gain_xp(num(item['xp']))
+    game.gain_xp(game.fresh(kind, cost, num(item['xp'])))
     game.count(f'build:{num(item["subcat_functional"])}')
     if num(item['category_id']) == 4:
         game.count('build:decoration')
@@ -463,8 +511,11 @@ def cmd_sell(game, args):
     # Una roca solo estorba en tierra propia; al quitarla, el grupo vuelve a salir fuera.
     if mine and land_id(grid_columns(game.town), row[1], row[2]) not in game.town['expansions']:
         raise Rejected('not_allowed', 'Solo puedes quitar las rocas y vetas de tu territorio.')
+    if queue_of(row):
+        raise Rejected('busy', 'Espera a que termine el entrenamiento.')
     _release(game, row)
     game.remove(row)
+    game.worth(row[0])
     if item['cost_type'] != 'c' and row[0] not in TREES and not mine:
         game.gain(item['cost_type'], num(item['cost']) * SELL_RATIO)
 
@@ -496,11 +547,12 @@ def cmd_upgrade(game, args):
     old = get_item_from_id(row[0])
     if old['cost_type'] != 'c':
         game.gain(old['cost_type'], num(old['cost']) * SELL_RATIO)
+    game.worth(row[0])
     before = row[:3]
     row[0], row[5] = num(target['id']), 0
     row[3] = min(row[3], max(0, num(target['max_frame'], 1) - 1))
     game.touch(row, before)
-    game.gain_xp(num(target['xp']))
+    game.gain_xp(game.fresh(target['cost_type'], num(target['cost']), num(target['xp'])))
     game.count('upgrade')
 
 
@@ -635,10 +687,15 @@ def cmd_train(game, args):
     used, limit = population(game.town)
     if used + attr(unit_id, 'population') > limit:
         raise Rejected('population', 'No hay población libre. Construye más casas.')
-    for kind, amount in unit_cost(game.town, unit_id):
+    prices, xp = unit_cost(game.town, unit_id), attr(unit_id, 'xp')
+    for kind, amount in prices:
         game.pay(kind, amount)
+    kind, cost = prices[0]
+    if cost < shop.price(get_item_from_id(unit_id))[1]:  # La herrería y la universidad la abaratan.
+        game.note(unit_id, {kind: cost})
+    fresh = game.fresh(kind, cost, xp)
     start = max([game.now] + [entry[1] for entry in queue])
-    row[7]['queue'] = queue + [[unit_id, start + max(1, attr(unit_id, 'training_time', 5))]]
+    row[7]['queue'] = queue + [[unit_id, start + max(1, attr(unit_id, 'training_time', 5))] + ([] if fresh == xp else [fresh])]
     game.touch(row)
 
 
@@ -768,7 +825,7 @@ def cmd_time_use(game, args):
         if row[4] > 0:
             row[4] = max(1, row[4] - seconds)
         if queue_of(row):
-            row[7]['queue'] = [[unit, end - seconds] for unit, end in queue_of(row)]
+            row[7]['queue'] = [[unit, end - seconds, *xp] for unit, end, *xp in queue_of(row)]
     for last in (game.state.get('skirmishes') or {}).values():
         if isinstance(last, dict) and num(last.get('at')):
             last['at'] = num(last['at']) - seconds
@@ -1033,7 +1090,7 @@ def isle_items(isle, stars=1):
     rows = normalize_town({'items': [list(row) for row in rows], 'expansions': [13]})['items']
     altar = next(((row[1], row[2]) for row in rows if row[0] in isle.drop), None)
     rows = [row for row in rows if row[0] not in isle.drop and (row[1], row[2]) not in isle.drop]
-    friends = []
+    friends = [row for row in rows if row[0] in isle.lent]
     if isle.group == 'islas':  # Los prisioneros de los trolls pelean de tu lado, como en el original.
         friends = [row for row in rows if is_unit(row[0]) and get_item_from_id(row[0]).get('race') == 'h' and row[0] != quests.RAVAGER]
     taken = {cell for row in rows for cell in footprint(row[0], row[1], row[2])}
@@ -1182,7 +1239,7 @@ def start_skirmish(game, mission, squad, village=None, stars=1):
         x, y = spawn_point(rows, tiles, columns)
     return {'token': battle['token'], 'name': name, 'gold': gold, 'terrain': terrain, 'tiles': tiles, 'goal': goal, 'stars': stars,
             'columns': columns, 'expansions': None if tiles else village['town']['expansions'], 'power': power, 'waves': waves,
-            'items': rows, 'spawn': [x, y], 'units': units, 'enemies': [row[:3] for row in enemies], 'friends': [row[:3] for row in friends]}
+            'hold': quests.HOLD if waves else 0, 'items': rows, 'spawn': [x, y], 'units': units, 'enemies': [row[:3] for row in enemies], 'friends': [row[:3] for row in friends]}
 
 
 def finish_skirmish(game, args):
@@ -1208,12 +1265,19 @@ def finish_skirmish(game, args):
             raise Rejected('invalid_argument', 'El resultado de la batalla no es válido.')
         remaining.remove(unit)
     wanted = [item_id for item_id in enemies if battle.get('goal') != 'hall' or is_hall(item_id)]
-    won = bool(remaining) and all(num(kills.get(item_id)) == num(enemies[item_id]) for item_id in wanted)
+    # Gana quien acaba con todos, aunque su último kamikaze caiga en la misma explosión.
+    won = all(num(kills.get(item_id)) == num(enemies[item_id]) for item_id in wanted)
+    survival = battle.get('goal') == 'relic'
+    if survival and args.get('held') is True and game.now - num(battle['at']) >= quests.HOLD:
+        won = True
+    if survival:  # Como en el original, aquí no se pierde a nadie.
+        lost = []
     buried = 0
     for unit in lost:
         row = next((row for row in game.town['items'] if row[:3] == unit), None)
         if row is not None:
             game.remove(row)
+            game.worth(row[0])
             buried += legends.fell(game, row[0])
     gold = num(battle['gold']) if won else 0
     if won:

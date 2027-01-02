@@ -83,6 +83,8 @@ RAY = {
     'plant': ['roots', 'leaves'], 'dark': ['dark', 'ghost'], 'energy': ['beam', 'plasma', 'laser'], 'light': ['beam', 'holy'], 'earth': ['quake'], 'wind': ['steam', 'gust'],
 }
 
+EXPLODES = {'575', '686', '743'}  # Los kamikazes mueren al atacar.
+
 # Cuerpo a cuerpo: (dibujo, arma, elemento, sonidos).
 MELEE = [(re.compile(rule), *rest) for rule, *rest in (
     ('cuyo|narvaez|pedro|john', 'slash', 'blade', ['greatsword']), ('cr7|messi', 'blunt', 'ball', ['kick']),
@@ -192,6 +194,8 @@ def main():
         else:
             weapon, element, bank = first(MELEE, flat)
             entry |= {'w': weapon, 'e': element}
+            if number in EXPLODES:
+                entry |= {'b': 'b.explosion', 'k': round(400 / horizontal(fx['b.explosion'])[0], 2)}
         voices = first(VOICES, flat)[0]
         items[number] = entry
         groups[tuple(bank), tuple(voices)].append((number, giant))

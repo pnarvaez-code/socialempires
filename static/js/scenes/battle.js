@@ -18,7 +18,7 @@ import { refreshPanel, renderPanel } from '../ui/panel.js';
 import { aimAt, armed, chooseNear, chooseUnit, cry, defaultZoom, effects, forgetTouch, grab, middle, mySelection, orderAttack, orderMove, problem } from './common.js';
 
 const MAX_SQUAD = 100;
-const TASKS = { hall: 'Destruye el ayuntamiento enemigo para ganar.', relic: 'Protege la reliquia de todas las oleadas.', all: 'Derrota a todos los enemigos para ganar.' };
+const TASKS = { hall: 'Destruye el ayuntamiento enemigo para ganar.', relic: 'Protege la reliquia durante 5 minutos. Aquí no pierdes ninguna tropa.', all: 'Derrota a todos los enemigos para ganar.' };
 const home = params => go('home', { center: true, ...params }, { text: 'Volviendo a casa…' });
 
 const scene = {
@@ -82,7 +82,8 @@ const scene = {
     const { goal } = this.battle.setup;
     landfall(this.place.art(), this.place.kind, this.place.name, TASKS[goal], Boolean(this.place.raw['data-raw']));
     // El consejo espera a que se vaya el cartel de llegada.
-    setTimeout(() => { if (app.scene === this && !this.closing) toast('Toca a un enemigo para atacarlo o el terreno para moverte.'); }, 4000);
+    const helped = this.battle.setup.friends?.length;
+    setTimeout(() => { if (app.scene === this && !this.closing) toast(helped ? 'Aquí hay tropas que luchan contigo: elígelas y dales órdenes.' : 'Toca a un enemigo para atacarlo o el terreno para moverte.'); }, 4000);
   },
   leave() { this.battle.finished = true; sceneBar(); document.getElementById('spells')?.remove(); document.getElementById('landfall')?.remove(); },
   // Las tropas propias y lo que se haya invocado.
@@ -175,7 +176,12 @@ const scene = {
     } catch (error) { await problem(error); }
   },
 
-  relicLife() { const { relic } = this.battle; return `Reliquia ${Math.ceil((Math.max(0, relic.hp) / relic.maxHp) * 100)} %`; },
+  relicLife() {
+    const { relic, hold, time } = this.battle;
+    const life = `Reliquia ${Math.ceil((Math.max(0, relic.hp) / relic.maxHp) * 100)} %`;
+    const left = Math.max(0, Math.ceil(hold - time));
+    return hold ? `${life} · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : life;
+  },
 
   bar() {
     const { battle } = this;

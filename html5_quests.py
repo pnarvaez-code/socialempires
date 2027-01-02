@@ -13,8 +13,9 @@ LONG = [10, 6, 6, 11, 5] + [8, 3, 3, 9, 5] * 3 + [12, 7, 7, 13, 5]
 # group: capítulo donde se enseña · gold: premio con 1, 2 y 3 estrellas · tiles: 25 parcelas (5 = mar)
 # spawn: desembarco original (None = se calcula) · goal: 'all' (todos), 'hall' (ayuntamiento) o 'relic' (resistir)
 # add: enemigos que ponía el guion, no el mapa · drop: lo que el guion quitaba · power: vida y ataque por estrellas
-Isle = namedtuple('Isle', 'id name group terrain gold level tiles spawn goal add drop power',
-                  defaults=(None, 'all', (), (), {}))
+# lent: tropas de la isla que se prestan al jugador
+Isle = namedtuple('Isle', 'id name group terrain gold level tiles spawn goal add drop power lent',
+                  defaults=(None, 'all', (), (), {}, ()))
 
 GOLEM, YETI, ROCKDRILLER = 538, 545, 566
 RAVAGER = 564  # Único «humano» de estas islas que pelea con los malos.
@@ -44,7 +45,7 @@ ISLES = (
     Isle('100000013', 'Isla china', 'imperios', 1005, (7000, 7000, 8000), 1,
          SEA + [5, 10, 6, 6, 11] + [5, 8, 3, 3, 9] * 2 + [5, 12, 7, 7, 13], (88, 88), 'hall'),
     Isle('100000020', 'Isla de los kamikazes', 'imperios', 1005, (11000, 12000, 14000), 1,
-         SEA + [5, 10, 6, 11, 5] + [5, 8, 3, 9, 5] + [5, 12, 7, 13, 5] + SEA, (28, 69), 'hall'),
+         SEA + [5, 10, 6, 11, 5] + [5, 8, 3, 9, 5] + [5, 12, 7, 13, 5] + SEA, (28, 69), 'hall', lent=(575, 568)),
     Isle('100000015', 'Isla de los humanos', 'imperios', 1002, (10000, 11000, 14000), 1, LONG, (73, 95), 'hall'),
     Isle('100000019', 'Reino de los humanos', 'imperios', 1005, (11000, 11500, 12000), 1, WIDE, (94, 6), 'hall'),
     Isle('100000018', 'Isla de los héroes', 'imperios', 1002, (12000, 12000, 12000), 1, WIDE, (95, 86)),
@@ -86,6 +87,7 @@ WAVES = {
                   (5, (745,), 1, 1), (10, (619, 687, 620), 8, 4), (5, (754,), 1, 1), (8, (712, 621, 624), 8, 4), (5, (723,), 1, 1),
                   (3, (743,), 5, 8)),
 }
+HOLD = 300  # El primer premio original llegaba a los 5 minutos: los kamikazes del final no se acababan nunca.
 GATES = ((5, 95), (95, 5), (95, 95), (5, 5), (50, 95), (95, 50), (50, 5), (5, 50))
 
 # Con dos y tres estrellas el original duplicaba y triplicaba las tropas; en los imperios subía vida y ataque.
@@ -282,5 +284,5 @@ OBJECTIVES = (
     (2033, 'Derrota al dragón mortal y a sus huevos', _sail, 'isle:100000033', 1),
     (2041, 'Gana 3 imperios peligrosos', 'Están en «Batallas», capítulo «Imperios peligrosos».', 'group:peligrosas', 3),
     (2090, 'Gana las 3 islas de los dioses', 'Están en «Batallas», al final.', 'group:dioses', 3),
-    (2035, 'Resiste en una supervivencia', 'Protege la reliquia de todas las oleadas.', 'group:supervivencia', 1),
+    (2035, 'Resiste en una supervivencia', 'Protege la reliquia durante 5 minutos.', 'group:supervivencia', 1),
 )

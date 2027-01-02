@@ -1,6 +1,7 @@
 // Tienda «Construir» del juego original, almacén y colocación de edificios sobre el mapa.
 import { app } from '../core/app.js';
 import { clock, number, RESOURCE } from '../core/format.js';
+import { tr } from '../core/i18n.js';
 import { sound } from '../core/audio.js';
 import { asset } from '../net/site.js';
 import { affordable, freePopulation, missing, state } from '../game/economy.js';
@@ -49,6 +50,7 @@ export class Shop {
   constructor({ buy, placeStored, sellStored, move, land, battles }) {
     Object.assign(this, { buy, placeStored, sellStored, move, land, battles });
     this.stored = {};
+    this.cheap = {}; // Lo que costaron los que no salieron de la tienda: paquetes, mezclador y establo.
     this.view = { category: 'village', sub: 0, text: '', page: 0, focus: 0 };
     try { this.last = Number(localStorage.getItem(LAST)); } catch { this.last = 0; }
     this.shelves = new Map();
@@ -147,32 +149,45 @@ export class Shop {
         .map(([item, amount]) => () => h('div', { class: 'card kept' },
           h('button', { class: 'put', 'data-item': item.id, title: item.name, onclick: () => this.start(item, 'stored') },
             h('strong', {}, item.name), thumb(item, 120), h('span', { class: 'fact' }, h('i', {}, 'Tienes'), h('b', {}, `× ${amount}`))),
-          h('button', { class: 'btn small', 'data-sell': item.id, onclick: () => this.sell(item, amount) }, 'Vender', price(item.cost > 0 ? item.cost_type : 'g', item.cost))));
+          h('button', { class: 'btn small', 'data-sell': item.id, onclick: () => this.sell(item, amount) }, 'Vender', ...this.worth(item, 1).map(([kind, cost]) => price(kind, cost)))));
     }
     return (this.shelves.get(category) || []).filter(item => !sub || item.shelf === sub).map(item => () => this.card(item));
   }
 
-  // Dos salidas para lo guardado: recuperar lo que vale en la tienda o deshacerse de ello por 0.
+  // Lo que se recupera por `count` iguales, por monedas. Como en el servidor, primero salen los que llegaron más baratos.
+  worth(item, count) {
+    const cheap = (this.cheap[item.id] || []).slice(0, count);
+    const total = { [item.cost_type]: Math.max(0, item.cost) * (count - cheap.length) };
+    for (const paid of cheap) {
+      for (const [kind, cost] of typeof paid === 'number' ? [[item.cost_type, paid]] : Object.entries(paid)) total[kind] = (total[kind] || 0) + cost;
+    }
+    return Object.entries(total).filter(([, cost]) => cost > 0);
+  }
+
+  // Dos salidas para lo guardado: recuperar lo que costó o deshacerse de ello por 0.
   sell(item, amount, count = 1) {
+    const worth = this.worth(item, count);
     const run = free => async () => {
       closeDialog();
       const answer = await this.sellStored(item, count, free);
       if (!answer?.result) return;
-      const { refund, kind } = answer.result;
+      const { refund, kind, back = refund ? { [kind]: refund } : {} } = answer.result;
+      const got = Object.entries(back).map(([type, sum]) => tr(`${number(sum)} de ${RESOURCE[type].name}`));
       sound('collect');
-      if (refund) toast(`Vendido: ${item.name}. Recuperas ${number(refund)} de ${RESOURCE[kind].name}.`, 'good');
+      if (got.length) toast(`Vendido: ${item.name}. Recuperas ${got.join(' + ')}.`, 'good');
       else toast(`Vendido por 0: ${item.name}.`, 'good');
       if (sheetOpen() === 'shop') this.open({ category: 'storage', sub: 0, text: '', page: this.view.page });
     };
     const pick = value => () => this.sell(item, amount, value);
     openDialog(`Vender: ${item.name}`, [
-      h('p', {}, item.cost > 0 ? 'Recupera lo que vale en la tienda o véndelo por 0. Lo que vino en un paquete rebajado devuelve lo que pagaste.' : 'Es un regalo sin precio: solo se puede vender por 0.'),
+      h('p', {}, worth.length ? 'Recupera lo que costó o véndelo por 0. Lo que vino de un paquete, del mezclador o del establo devuelve lo que pagaste por ello. Ese dinero no vuelve a dar experiencia.'
+        : 'Es un regalo sin precio: solo se puede vender por 0.'),
       amount > 1 ? h('div', { class: 'actions' }, h('span', { class: 'stepper' },
         h('button', { 'aria-label': 'Menos', id: 'sell-less', disabled: count <= 1, onclick: pick(count - 1) }, icon('minus')), h('b', {}, `${count} / ${amount}`),
         h('button', { 'aria-label': 'Más', id: 'sell-more', disabled: count >= amount, onclick: pick(count + 1) }, icon('plus'))),
       h('button', { class: 'btn quiet', id: 'sell-all', disabled: count >= amount, onclick: pick(amount) }, 'Todos')) : null,
       h('div', { class: 'actions' }, h('button', { class: 'btn danger', id: 'sell-free', onclick: run(true) }, 'Vender por 0'),
-        item.cost > 0 ? h('button', { class: 'btn', id: 'confirm', onclick: run(false) }, 'Recuperar', price(item.cost_type, item.cost * count)) : null)]);
+        worth.length ? h('button', { class: 'btn', id: 'confirm', onclick: run(false) }, 'Recuperar', ...worth.map(([kind, cost]) => price(kind, cost))) : null)]);
   }
 
   fill() {

@@ -318,7 +318,8 @@ def game_payload(game):
     player = game.player
     names = player.get('map_names') or ['Mi imperio']
     name = names[game.town_index] if game.town_index < len(names) else names[0]
-    return {'resources': game.resources(), 'stored': game.stored(), 'market': rules.market_prices(game),
+    stored = game.stored()
+    return {'resources': game.resources(), 'stored': stored, 'cheap': {key: game.cheap(key) for key in stored if game.cheap(key)}, 'market': rules.market_prices(game),
             'objective': rules.objective(game), 'daily': rules.daily(game), 'name': name, 'hourglasses': rules.hourglasses(game),
             'legends': rules.legends.payload(game), 'skin': rules.num(game.town.get('skin')), 'skins': rules.skins_owned(game),
             'expansionPrice': [rules.num(rules.expansion_price(game.town)[key]) for key in ('coins', 'cash')]}

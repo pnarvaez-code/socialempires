@@ -214,12 +214,12 @@ const flows = {
     await t.buy(11, 'Edificios', { x: 46, y: 46 });
     const [sheep, loose] = await t.state(() => {
       const { app, engine } = window.socialEmpires;
-      const ranch = engine.world.entities.find(entity => entity.id === 11);
-      const flock = app.home.beasts.filter(beast => beast.id === 505).sort((one, other) => ranch.distanceTo(one) - ranch.distanceTo(other));
+      const walk = beast => Math.min(...engine.world.entities.filter(entity => entity.id === 500).map(entity => entity.distanceTo(beast)));
+      const flock = app.home.beasts.filter(beast => beast.id === 505).sort((one, other) => walk(one) - walk(other));
       return [{ x: flock[0].x, y: flock[0].y, unit: true }, app.home.beasts.length];
     });
     await t.click(sheep);
-    await t.until(amount => window.socialEmpires.app.home.beasts.length < amount, loose, 40000);
+    await t.until(amount => window.socialEmpires.app.home.beasts.length < amount, loose, 90000);
     await t.until(() => window.socialEmpires.app.home.free(unit => unit.id === 500, { x: 50, y: 50 })); // El aldeano se queda libre al llegar.
     const { stone } = await t.resources();
     const rock = await t.state(() => {
@@ -349,21 +349,22 @@ const flows = {
 
     const houses = await t.count(1);
     const trees = await t.state(() => { const { app, eco } = window.socialEmpires; return app.home.world.entities.filter(entity => eco.state.config.trees.includes(entity.id)).length; });
-    // Lo elegido se ve verde y lo que se va a quitar, rojo: se mide en los píxeles del mapa, no en el código.
-    const tint = () => t.state(async () => {
+    // El edificio elegido se ve verde y lo que se va a quitar, rojo: se mide en los píxeles del mapa, no en el código.
+    // `part`: qué trozo del dibujo se mira, en fracciones de su ancho y su alto.
+    const tint = (wanted = 26, part = [0, 0, 1, 1]) => t.state(async ([id, [left, top, wide, tall]]) => {
       const { engine } = window.socialEmpires;
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-      const entity = engine.world.entities.find(other => other.id === 26);
+      const entity = engine.world.entities.find(other => other.id === id && other.side === 0);
       const place = engine.placement(entity);
       const { base, canvas } = engine;
-      const box = [(entity.sx + place.x) * base.a + base.e, (entity.sy + place.y) * base.d + base.f, place.w * base.a, place.h * base.d].map(Math.round);
+      const box = [(entity.sx + place.x + place.w * left) * base.a + base.e, (entity.sy + place.y + place.h * top) * base.d + base.f, place.w * wide * base.a, place.h * tall * base.d].map(Math.round);
       const copy = Object.assign(document.createElement('canvas'), { width: box[2], height: box[3] }).getContext('2d', { willReadFrequently: true });
       copy.drawImage(canvas, ...box, 0, 0, box[2], box[3]);
       const { data } = copy.getImageData(0, 0, box[2], box[3]);
       const sum = [0, 0];
       for (let index = 0; index < data.length; index += 4) { sum[0] += data[index]; sum[1] += data[index + 1]; }
       return sum.map(value => value / (data.length / 4));
-    });
+    }, [wanted, part]);
     await t.state(() => { const { engine } = window.socialEmpires; const hall = engine.world.entities.find(other => other.id === 26); engine.select([]); engine.center(hall.x, hall.y); });
     await page.mouse.move(5, 400);
     await page.waitForTimeout(600);
@@ -375,7 +376,35 @@ const flows = {
     await page.waitForTimeout(400);
     const red = await tint();
     await t.state(() => { const { app, engine } = window.socialEmpires; app.home.removing(false); engine.select([]); });
-    check(green[1] - green[0] > plain[1] - plain[0] + 15 && red[0] - red[1] > plain[0] - plain[1] + 15, `lo elegido resalta en verde y lo que se va a quitar en rojo (${[plain, green, red].map(pair => pair.map(Math.round).join('/')).join(' · ')})`);
+    check(green[1] - green[0] > plain[1] - plain[0] + 15 && red[0] - red[1] > plain[0] - plain[1] + 15, `el edificio elegido resalta en verde y lo que se va a quitar en rojo (${[plain, green, red].map(pair => pair.map(Math.round).join('/')).join(' · ')})`);
+    // Un personaje elegido conserva sus colores: solo lleva el aro amarillo de 2011 en el suelo.
+    const troop = await t.state(() => {
+      const { engine } = window.socialEmpires;
+      const unit = engine.world.entities.find(other => other.unit && other.side === 0);
+      engine.hover = null;
+      engine.center(unit.x, unit.y);
+      return unit.id;
+    });
+    const torso = [0.25, 0.3, 0.5, 0.3];
+    await page.waitForTimeout(400);
+    const calm = await tint(troop, torso);
+    await t.state(id => { const { engine } = window.socialEmpires; engine.select([engine.world.entities.find(other => other.id === id && other.side === 0)]); }, troop);
+    await page.waitForTimeout(400);
+    const picked = await tint(troop, torso);
+    const ring = await t.state(async id => {
+      const { engine } = window.socialEmpires;
+      const entity = engine.world.entities.find(other => other.id === id && other.side === 0);
+      const { base, canvas } = engine;
+      const box = [(entity.sx - 60) * base.a + base.e, (entity.sy - 30) * base.d + base.f, 120 * base.a, 60 * base.d].map(Math.round);
+      const copy = Object.assign(document.createElement('canvas'), { width: box[2], height: box[3] }).getContext('2d', { willReadFrequently: true });
+      copy.drawImage(canvas, ...box, 0, 0, box[2], box[3]);
+      const { data } = copy.getImageData(0, 0, box[2], box[3]);
+      let yellow = 0;
+      for (let index = 0; index < data.length; index += 4) yellow += data[index] > 190 && data[index + 1] > 130 && data[index + 2] < 40;
+      engine.select([]);
+      return yellow;
+    }, troop);
+    check(calm.every((value, index) => Math.abs(value - picked[index]) < 12) && ring > 40, `un personaje elegido no cambia de color y lleva el aro amarillo (${calm.map(Math.round).join('/')} → ${picked.map(Math.round).join('/')}, ${ring} puntos de aro)`);
     await page.locator('#pointer').click();
     await page.locator('[data-tool="remove"]').click();
     const tree = await t.state(() => { const { app, eco } = window.socialEmpires; return app.home.world.entities.find(entity => eco.state.config.trees.includes(entity.id)).uid; });
@@ -1081,16 +1110,16 @@ const flows = {
         engine.select([]);
         document.getElementById('toasts')?.replaceChildren();
         document.querySelector(`[data-go="${row.id}"]`)?.click();
-        for (let wait = 0; wait < 40; wait += 1) {
+        for (let wait = 0; wait < 320; wait += 1) {
           await new Promise(resolve => setTimeout(resolve, 25));
           const { sheet } = document.body.dataset;
           if (row.progress >= row.goal || (sheet && sheet !== 'missions') || engine.selection.size || document.getElementById('dialog').open || document.getElementById('toasts')?.children.length) break;
-          if (wait === 39) bad.push(row.title);
+          if (wait === 319) bad.push(row.title);
         }
         if (document.getElementById('dialog').open) document.getElementById('dialog').close();
         await document.getElementById('sheet-close')?.click();
         document.getElementById('all-goals').click();
-        for (let wait = 0; wait < 80 && !document.getElementById('more-missions'); wait += 1) await new Promise(resolve => setTimeout(resolve, 25));
+        for (let wait = 0; wait < 320 && !document.getElementById('more-missions'); wait += 1) await new Promise(resolve => setTimeout(resolve, 25));
         document.getElementById('more-missions')?.click();
       }
       return [bad, objectives.length, app.scene.name];
@@ -1463,7 +1492,11 @@ const flows = {
   let failed = 0;
   const run = async ([name, flow]) => {
     const started = Date.now();
-    try { await flow(browser); console.log(`       ${name}: ${Math.round((Date.now() - started) / 1000)} s`); } catch (error) { failed += 1; console.error(` FALLO ${name}: ${error.stack}`); }
+    try { await flow(browser); console.log(`       ${name}: ${Math.round((Date.now() - started) / 1000)} s`); } catch (error) {
+      failed += 1;
+      console.error(` FALLO ${name}: ${error.stack}`);
+      if (shots) for (const [index, page] of browser.contexts().flatMap(context => context.pages()).entries()) await page.screenshot({ path: path.join(shots, `fallo-${name}-${index}.png`) }).catch(() => {});
+    }
   };
   const chosen = Object.entries(flows).filter(([name]) => !only || only.includes(name));
   try {

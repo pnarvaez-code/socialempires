@@ -3,7 +3,8 @@ import random
 from sessions import session, neighbor_session, neighbors
 from engine import timestamp_now
 
-ENEMY_PATROL_IDS = {525, 526, 527, 528, 529, 530, 531, 590}
+# El curandero vudú (590) no está: lo entrena el jugador en el Salón vudú, y sería enemigo en su propia aldea.
+ENEMY_PATROL_IDS = {525, 526, 527, 528, 529, 530, 531}
 SPAWN_ANCHORS = [(96, 72), (10, 97), (10, 12), (96, 15)]
 
 
@@ -80,8 +81,8 @@ def _maybe_respawn_enemies(sv, map_number, ts_now):
         return
     occupied = {(int(it[1]), int(it[2])) for it in items if len(it) >= 3}
     squads = [
-        [525, 525, 530, 590],
-        [526, 531, 531, 590],
+        [525, 525, 530, 525],
+        [526, 531, 531, 526],
     ]
     anchors = random.sample(SPAWN_ANCHORS, 2)
     spawned = 0

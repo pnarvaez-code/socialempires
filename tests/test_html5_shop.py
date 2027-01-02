@@ -7,6 +7,7 @@ import pytest
 import html5_game as rules
 import html5_shop as shop
 from get_game_config import get_game_config, get_item_from_id
+from html5_names import item_name
 from test_html5 import client, player, rich, rows  # noqa: F401  (accesorios de pytest)
 from test_html5_legends import REFUSED, ok, prepare
 
@@ -41,10 +42,10 @@ def test_selling_from_storage_gives_back_the_shop_price(player):
     cash(player, 0)
     player.edit(lambda save, town: (town.update(coins=0), save['privateState'].update(gifts=[0] * 27 + [3, 0, 2])))
     sold = player.do('sell_stored', id=27)
-    assert sold.json['result'] == {'kind': 'c', 'refund': 15} and player.save()['playerInfo']['cash'] == 15
+    assert sold.json['result'] == {'kind': 'c', 'refund': 15, 'back': {'c': 15}} and player.save()['playerInfo']['cash'] == 15
     assert player.do('sell_stored', id=27, amount=3).status_code in REFUSED and player.do('sell_stored', id=27, amount=-1).status_code in REFUSED
     before = player.save()['map']['stone']
-    assert player.do('sell_stored', id=29, amount=2).json['result'] == {'kind': 's', 'refund': 250}
+    assert player.do('sell_stored', id=29, amount=2).json['result'] == {'kind': 's', 'refund': 250, 'back': {'s': 250}}
     assert player.save()['map']['stone'] == before + 250
     assert player.do('sell_stored', id=29).status_code != 200 and player.do('sell_stored', id=27, amount=2).json['result']['refund'] == 30
 
@@ -270,3 +271,28 @@ def test_flash_masks_cut_what_they_cover():
     assert movie.render([fire])[0].size == (20, 10)
     display[1] = (2, (9.0, 0.0, 0.0, 20.0, -30, -40), None, 0, 0, 2)
     assert movie.parts(display, 0)[0][0] == 1  # La máscara lo cubre entero: sigue siendo la misma forma.
+
+
+# Nombres propios y palabras que se escriben igual en los dos idiomas.
+SAME_IN_BOTH = {'Chichen Itza', 'Machu Picchu', 'Petra', 'Taj Mahal', 'Copa del Mundo', 'Panda', 'Geisha', 'Maneki Neko', 'Stonehenge', 'Angkor', 'Cleopatra', 'Yeti',
+                'Kraken', 'Thor', 'Mishy', 'Kamikaze', 'Tornado', 'Ent', 'Balrog', 'T-Rex', 'King Kong', 'Frankenstein', 'Godzilla', 'Medusa', 'Hermes', 'Hades', 'Aquiles',
+                'Ulises', 'Ares', 'Ramses II', 'Mini Anubis', 'Social Wars', 'Bandera de Paraguay', 'Estatua CR7', 'Estatua Messi', 'Cristiano Ronaldo', 'Cuyo',
+                'John Narváez', 'Pedro Narváez'}
+
+
+def test_everything_for_sale_has_a_spanish_name():
+    sold = [item for item in ITEMS if shop.for_sale(item)]
+    assert {item_name(item) for item in sold if item_name(item) == item_name(item, 'en')} <= SAME_IN_BOTH
+    assert not {3049, 3050} & {int(item['id']) for item in sold}, 'los carteles de ofertas antiguas no se venden'
+
+
+def test_a_trained_voodoo_healer_fights_for_the_player(player):
+    """Compartía número con los curanderos de las patrullas: quien lo entrenaba metía un enemigo en su aldea."""
+    lounge, healer = 362, 590
+    prepare(player, lounge, units=(healer,))
+    player.edit(lambda save, town: town['items'].append([healer, 96, 72, 0, 0, 0]))  # El de una patrulla de antes.
+    save = player.save()
+    troops = {(row[0], row[1], row[2]) for row in save['map']['items']}
+    assert (healer, 42, 56) in troops and (healer, 96, 72) not in troops and (525, 96, 72) in troops
+    assert get_item_from_id(lounge)['trains'] == str(healer) and not rules.is_enemy(healer)
+    ok(player.do('store', id=healer, x=42, y=56))

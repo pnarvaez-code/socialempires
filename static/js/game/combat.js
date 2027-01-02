@@ -1,6 +1,6 @@
 // Movimiento, órdenes y combate de las unidades. Lo usan el imperio y las batallas.
 import { ANIM } from '../engine/assets.js';
-import { strike } from './attacks.js';
+import { explosion, strike } from './attacks.js';
 import { animate, dyingTime, face, TILE_X, TILE_Y, toWorld } from '../engine/world.js';
 
 export const PACES = { original: 1, fast: 2, max: 3 };
@@ -28,6 +28,9 @@ const reachOf = entity => (entity.item.attack_range <= 1 ? 1.5 : entity.item.att
 // Cúpulas: una reduce a la mitad el daño a su alrededor y la otra hace disparar el doble a las torres.
 const SHELTER = 1358;
 const ENHANCER = 1359;
+// Los kamikazes solo van a donde se les manda y al llegar estallan: cuánto daño hacen a dos casillas a la redonda.
+const KAMIKAZES = new Map([[575, 500], [686, 500], [743, 100]]);
+const EXPLOSION = 2;
 
 export class Floating {
   constructor(tx, ty, text, color, now, icon = null) {
@@ -174,7 +177,7 @@ export class Simulation {
       if (entity.dead) { this.decay(entity, seconds); continue; }
       if (entity.side === 2 || entity.frozen) continue;
       if (entity.cooldown > 0) entity.cooldown -= seconds;
-      if (scanning && !entity.target && canFight(entity) && !isWorker(entity) && (!entity.order || entity.order.kind === 'idle')) this.acquire(entity, fighters);
+      if (scanning && !entity.target && canFight(entity) && !isWorker(entity) && !KAMIKAZES.has(entity.id) && (!entity.order || entity.order.kind === 'idle')) this.acquire(entity, fighters);
       if (entity.unit) this.updateUnit(entity, seconds, now);
       else if (entity.target) this.shoot(entity, now);
     }
@@ -348,6 +351,7 @@ export class Simulation {
   shoot(entity, now) {
     const { target } = entity;
     if (target.dead || (!entity.unit && entity.distanceTo(target) > reachOf(entity) + 0.5)) { entity.target = null; return; }
+    if (KAMIKAZES.has(entity.id)) { this.explode(entity, now); return; }
     if (entity.unit) {
       const centre = target.unit ? target : { x: target.x - (target.width - 1) / 2, y: target.y - (target.height - 1) / 2 };
       face(entity, centre.x - entity.x, centre.y - entity.y);
@@ -360,17 +364,32 @@ export class Simulation {
     this.handlers.attack?.(entity);
   }
 
-  damage(target, source) {
+  // Un edificio recibe el golpe por cada casilla suya que alcanza la explosión, como en el original.
+  explode(entity, now) {
+    const [x, y] = [Math.round(entity.x), Math.round(entity.y)];
+    const overlap = (end, size, at) => Math.max(0, Math.min(end, at + EXPLOSION) - Math.max(end - size + 1, at - EXPLOSION) + 1);
+    explosion(this.world, entity, now, this.handlers.plain?.());
+    this.handlers.attack?.(entity);
+    for (const other of [...this.world.entities]) {
+      if (other.dead || other.side === 2 || other.side === entity.side || (!this.battle && !other.unit)) continue;
+      const cells = other.unit ? overlap(Math.round(other.x), 1, x) * overlap(Math.round(other.y), 1, y) : overlap(other.x, other.width, x) * overlap(other.y, other.height, y);
+      if (cells) this.damage(other, entity, KAMIKAZES.get(entity.id) * cells);
+    }
+    this.kill(entity);
+  }
+
+  damage(target, source, power = source.item.attack) {
     if (target.dead) return;
     const critical = Math.random() < 0.08;
-    const base = source.item.attack * (source.big || 1) * (0.85 + Math.random() * 0.3) * (critical ? 1.6 : 1);
+    const base = power * (source.big || 1) * (0.85 + Math.random() * 0.3) * (critical ? 1.6 : 1);
     const shelter = (target.shield || 1) * (this.domes.length && this.covered(target, SHELTER) ? 0.5 : 1);
     const amount = Math.max(1, Math.round((base - (target.item.defense || 0)) * shelter));
     if (critical) this.world.effects.push(new Floating(target.x, target.y, `${amount}!`, '#ffd23f', this.now));
     this.handlers.hurt?.(target, source);
     if (this.strike(target, amount)) return;
-    // Quien recibe un golpe sin tener objetivo se defiende.
-    if (target.unit && !target.target && canFight(target) && !isWorker(target) && target.order?.kind !== 'move') { target.target = source; target.repath = 0; }
+    // Quien recibe un golpe sin tener objetivo se defiende. El enemigo que pega a algo indefenso, como la reliquia, se vuelve contra quien le hiere.
+    const free = !target.target || (target.side === 1 && !target.boss && !canFight(target.target));
+    if (target.unit && free && canFight(target) && !isWorker(target) && (this.siege || !KAMIKAZES.has(target.id)) && target.order?.kind !== 'move') { target.target = source; target.repath = 0; }
   }
 
   // Quita vida y devuelve si ha sido el golpe final.
@@ -448,6 +467,7 @@ class Collapse {
 
 // Una escaramuza: el escenario viene del servidor, que también valida el resultado.
 const RELIC = 1253;
+const BOSS_PACE = 2;
 const isHall = entity => entity.item.subcat_functional === 135;
 
 export class Battle {
@@ -485,6 +505,8 @@ export class Battle {
     this.waves = [...(setup.waves || [])];
     this.total = this.waves.length;
     this.next = this.total ? 6 : 0; // Segundos hasta la primera oleada.
+    this.hold = setup.hold || 0; // Lo que hay que aguantar: los 5 minutos del primer premio original.
+    this.time = 0;
     this.enemies = this.world.entities.filter(entity => entity.wanted);
     this.world.rebuild();
     const [sx, sy] = setup.spawn;
@@ -511,6 +533,13 @@ export class Battle {
   // Oleadas de la supervivencia: llegan por tiempo o en cuanto no queda nadie, y van a por la reliquia.
   update(seconds) {
     if (!this.relic || this.finished) return;
+    this.time += seconds;
+    if (this.hold && this.time >= this.hold) {
+      this.finished = true;
+      this.held = true;
+      this.onEnd?.(true);
+      return;
+    }
     this.next -= seconds;
     const standing = this.enemies.filter(entity => !entity.dead);
     if (this.waves.length && (this.next <= 0 || (!standing.length && this.waves.length < this.total))) {
@@ -523,6 +552,8 @@ export class Battle {
         const entity = this.world.add([id, cell.x, cell.y, 0, 0, 0, [], {}]);
         entity.side = 1;
         entity.wanted = true;
+        // Los jefes de la supervivencia avanzan despacio y nada los aparta de la reliquia.
+        if (troops.length === 1) Object.assign(entity, { boss: true, item: { ...entity.item, velocity: BOSS_PACE } });
         this.enemies.push(entity);
         standing.push(entity);
       }
@@ -534,14 +565,14 @@ export class Battle {
 
   killed(entity) {
     if (entity.origin) this.lost.push(entity.origin);
-    else if (entity.wanted) this.kills[entity.id] = (this.kills[entity.id] || 0) + 1;
+    else if (entity.wanted && !this.relic?.dead) this.kills[entity.id] = (this.kills[entity.id] || 0) + 1;
     this.onChange?.(entity);
-    const lost = !this.alive.length || this.relic?.dead;
+    const lost = this.relic ? this.relic.dead : !this.alive.length;
     if (!this.finished && (!this.left || lost)) {
       this.finished = true;
       this.onEnd?.(!lost);
     }
   }
 
-  result() { return { token: this.setup.token, kills: this.kills, lost: this.lost }; }
+  result() { return { token: this.setup.token, kills: this.kills, lost: this.lost, ...(this.held && { held: true }) }; }
 }

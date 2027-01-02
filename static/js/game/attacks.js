@@ -180,6 +180,14 @@ export class Strike {
   }
 }
 
+// La explosión de un kamikaze, a ras de suelo.
+export function explosion(world, from, now, plain = false) {
+  const style = styleOf(from.item.id);
+  if (!style?.b || plain || world.effects.length >= MANY) return;
+  const { x, y } = toWorld(from.x, from.y);
+  world.effects.push(new Blast(style.b, x, y, style.k, now));
+}
+
 // Lanza el ataque que le toca a `from`: lo añade al mundo y llama a `hit` cuando llega.
 export function strike(world, from, to, now, hit, { tall, pause = 1, plain = false } = {}) {
   const { item } = from;

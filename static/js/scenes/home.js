@@ -111,6 +111,7 @@ export const home = {
     Object.assign(eco.state, { resources: data.resources, market: data.market, expansionPrice: data.expansionPrice, hourglasses: data.hourglasses, skin: data.skin, skins: data.skins, legends: data.legends, daily: data.daily });
     $('daily').hidden = !data.daily.ready;
     app.shop.stored = data.stored;
+    app.shop.cheap = data.cheap || {};
     this.objective = data.objective;
     $('empire-name').textContent = data.name;
     updateHud();

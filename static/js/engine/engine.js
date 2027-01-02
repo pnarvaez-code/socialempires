@@ -12,6 +12,8 @@ export const LAND = [['terreno', '#76c138'], ['terrenodesierto', '#f4cf6a'], ['t
   ['terrenomineral', '#983f18'], ['terrenoselva', '#3e8f09'], ['terrenonubes', '#ecf2f9']];
 const GREEN = '#35d86a';
 const RED = '#ff3b2e';
+// Los aros de 2011 (PeanaMC): amarillo lo tuyo, rojo el enemigo y plateado lo demás.
+const RINGS = { own: ['#fedf00', '#e4a800'], foe: ['#fe2900', '#bb0f00'], other: ['#f2f2f2', '#b5b5b5'] };
 const MARKED = 8;
 const SEA = '#1d6f93';
 const ICE = 2;
@@ -300,8 +302,12 @@ export class Engine {
       this.due = ages.length > turns ? ages[turns - 1] : now;
     }
     for (const entity of visible) {
-      if (selection.has(entity)) this.drawFootprint(g, entity, entity.side === 1 ? RED : entity.side === 0 ? this.toneOf(entity) : '#ffffff', 1);
-      else if (entity === this.hover) this.drawFootprint(g, entity, entity.side === 1 ? '#ff6a4d' : '#ffffff', 0.7);
+      const chosen = selection.has(entity);
+      if (!chosen && entity !== this.hover) continue;
+      const foe = entity.side === 1 || (chosen && this.emit('doomed', entity));
+      if (entity.unit) this.drawRing(g, entity, RINGS[foe ? 'foe' : chosen && entity.side === 0 ? 'own' : 'other'], chosen);
+      else if (chosen) this.drawFootprint(g, entity, entity.side === 1 ? RED : entity.side === 0 ? this.toneOf(entity) : '#ffffff', 1);
+      else this.drawFootprint(g, entity, foe ? '#ff6a4d' : '#ffffff', 0.7);
     }
     for (const entity of visible) if (entity !== this.ghost?.moving) this.drawEntity(g, entity, now);
     this.sky.drawClouds(g, this.view, now);
@@ -374,15 +380,26 @@ export class Engine {
     g.closePath();
   }
 
-  drawFootprint(g, entity, color, alpha) {
-    const pulse = alpha === 1 ? 1 + Math.sin(this.now * 5) * 0.04 : 1;
-    if (entity.unit) {
-      g.beginPath();
-      const ring = this.bodyOf(entity)[0] / 2 * pulse;
-      g.ellipse(entity.sx, entity.sy, ring, ring / 2, 0, 0, Math.PI * 2);
-    } else {
-      this.diamond(g, entity.sx, entity.sy, entity.width, entity.height);
+  // Un personaje elegido se distingue por el aro del suelo: su dibujo conserva los colores.
+  drawRing(g, entity, [light, dark], chosen) {
+    const { sx, sy } = entity;
+    const ring = this.bodyOf(entity)[0] / 2 * (chosen ? 1.1 + Math.sin(this.now * 5) * 0.04 : 1);
+    const thick = Math.max(4, Math.min(ring * 0.17, 9), 2 / this.camera.zoom); // De lejos no se queda en un hilo.
+    const shade = g.createLinearGradient(sx - ring, 0, sx + ring, 0);
+    for (const [stop, color] of [[0, light], [0.5, dark], [1, light]]) shade.addColorStop(stop, color);
+    g.beginPath();
+    g.ellipse(sx, sy, ring, ring / 2, 0, 0, Math.PI * 2);
+    g.globalAlpha = chosen ? 1 : 0.7;
+    for (const [color, width] of [['rgba(0,0,0,.75)', thick * 1.45], [shade, thick]]) {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.stroke();
     }
+    g.globalAlpha = 1;
+  }
+
+  drawFootprint(g, entity, color, alpha) {
+    this.diamond(g, entity.sx, entity.sy, entity.width, entity.height);
     g.lineJoin = 'round';
     g.lineWidth = 3;
     g.strokeStyle = color;
@@ -672,16 +689,18 @@ export class Engine {
     if (this.ghostEntity?.item !== item) this.ghostEntity = new Entity([0, 0, 0, 0], item);
     Object.assign(this.ghostEntity, { x, y, sx: point.x, sy: point.y, mirror: 1 });
     this.ghostEntity.row = [item.id, x, y, orientation, 0, 0, [], {}];
-    this.drawMark(g, this.ghostEntity, this.now, ok ? GREEN : RED);
+    if (ok && this.ghostEntity.unit) this.drawEntity(g, this.ghostEntity, this.now);
+    else this.drawMark(g, this.ghostEntity, this.now, ok ? GREEN : RED);
   }
 
-  // Rojo, lo que se va a quitar; verde, lo elegido para moverlo o usarlo.
+  // Rojo, lo que se va a quitar; verde, el edificio elegido para moverlo o usarlo.
   toneOf(entity) { return this.emit('doomed', entity) ? RED : GREEN; }
 
   // Se dibujan otra vez por encima de todo: lo elegido se distingue aunque esté entre cien torres iguales.
+  // Los personajes no se tiñen (en 2011 tampoco), salvo el que se va a quitar.
   drawMarks(g, now) {
     if (this.ghost) return;
-    const marked = new Set([...this.selection].filter(entity => entity.side === 0 && !entity.dead));
+    const marked = new Set([...this.selection].filter(entity => entity.side === 0 && !entity.dead && (!entity.unit || this.emit('doomed', entity))));
     if (marked.size > MARKED) marked.clear(); // A un ejército entero le basta el aro del suelo.
     const victim = this.emit('victim');
     if (victim) marked.add(victim);

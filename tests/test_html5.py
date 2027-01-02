@@ -571,15 +571,35 @@ def test_destroying_the_hall_wins_an_empire(player):
     assert answer['result']['won'] and answer['result']['gold'] == 7000
 
 
-def test_survival_needs_every_wave(player):
-    started = battle(player, id='100000035')[1].json['result']
-    troops = [row[0] for _, group in started['waves'] for row in group]
-    assert started['goal'] == 'relic' and not started['enemies'] and len(started['waves']) == 33 and len(troops) == 205
+def test_survival_needs_every_wave_or_five_minutes(player):
+    """Se gana acabando con todas las oleadas o aguantando 5 minutos, y en los dos casos vuelven todas las tropas."""
+    def fight(seconds, missing=1, **extra):
+        squad, answer = battle(player, id='100000035')
+        started = answer.json['result']
+        troops = [row[0] for _, group in started['waves'] for row in group]
+        assert started['goal'] == 'relic' and not started['enemies'] and len(started['waves']) == 33 and len(troops) == 205
+        player.edit(lambda save, town: save['privateState']['html5']['battle'].update(at=int(time.time()) - seconds))
+        kills = {str(unit): troops.count(unit) for unit in set(troops)}
+        kills[str(troops[0])] -= missing
+        result = player.post('/api/html5/skirmish-reward', {'token': started['token'], 'kills': kills, 'lost': squad, **extra}).json['result']
+        player.edit(lambda save, town: save['privateState']['html5'].update(skirmishes={}))
+        assert result['lost'] == result['buried'] == 0 and all(row in [item[:3] for item in player.save()['map']['items']] for row in squad)
+        return result['won'], result['gold']
+
+    assert fight(100) == fight(400) == fight(200, held=True) == fight(400, held='sí') == (False, 0)
+    assert fight(301, held=True) == fight(100, missing=0) == (True, 10000)
+
+
+def test_lent_troops_and_last_blast(player):
+    """La isla de los kamikazes presta los suyos, y gana quien cae con el último enemigo."""
+    squad, answer = battle(player, id='100000020')
+    started = answer.json['result']
+    lent = [row[0] for row in started['friends']]
+    assert (lent.count(575), lent.count(568)) == (40, 8) and not {575, 568} & {row[0] for row in started['enemies']}
     age_battle(player)
-    kills = {str(unit): troops.count(unit) for unit in set(troops)}
-    kills[str(troops[0])] -= 1
-    answer = player.post('/api/html5/skirmish-reward', {'token': started['token'], 'kills': kills, 'lost': []}).json
-    assert not answer['result']['won'] and answer['result']['gold'] == 0
+    hall = next(row[0] for row in started['enemies'] if rules.is_hall(row[0]))
+    result = player.post('/api/html5/skirmish-reward', {'token': started['token'], 'kills': {str(hall): 1}, 'lost': squad}).json['result']
+    assert result['won'] and result['lost'] == len(squad)
 
 
 def test_every_objective_can_be_measured(player):

@@ -13,7 +13,8 @@ SOLD = {1, 2, 3, 4, 5, 12}
 TROLL_STORE = '2'
 REWARDS = {43}  # Premios de las colecciones.
 SAME_LOOK = {657}  # Jefe con otro archivo, pero idéntico al dragón furioso.
-RETIRED = {361, 1357}  # Sin uso en el juego: edificio de aliados antiguo y cúpula descartada.
+# Sin uso en el juego: edificio de aliados antiguo, cúpula descartada y dos carteles de ofertas que ya no existen.
+RETIRED = {361, 1357, 3049, 3050}
 SINGLE, LUCKY, SUPER = 0, 1, 2
 # Unidades que salen de cada caja y precio de cada tamaño, como en PromotionPacks.as.
 BOXES = ((1, 60), (2, 100), (4, 200))
@@ -32,13 +33,20 @@ def _drawn():
     return {name[:-5] for name in os.listdir(SPRITES) if name.endswith('.json')} if os.path.isdir(SPRITES) else set()
 
 
+@lru_cache(maxsize=1)
+def trained():
+    """Unidades que se entrenan en algún edificio: su precio sí era de verdad."""
+    return {num(item.get('trains')) for item in get_game_config()['items']}
+
+
 def price(item):
-    """(moneda, importe). Las pocas unidades sin precio en el catálogo lo reciben según su fuerza."""
+    """(moneda, importe). Las unidades que el original no vendía ni entrenaba traen un precio de relleno
+    (un perforaarenas de 10 000 de vida por 100 de oro) o ninguno: cuestan, como poco, lo que vale su fuerza."""
     cost = num(item.get('cost'))
-    if cost > 0 or item['type'] != 'u':
+    if item['type'] != 'u' or (cost > 0 and (item['cost_type'] != 'g' or str(item.get('in_store')) != '0' or num(item['id']) in trained())):
         return item['cost_type'], cost
     strength = (num(item.get('life')) * max(1, num(item.get('attack')))) ** 0.5
-    return 'g', max(100, round(strength * 12 / 50) * 50)
+    return 'g', max(cost, 100, round(strength * 12 / 50) * 50)
 
 
 def is_troll(item):
@@ -132,15 +140,14 @@ def cmd_pack_buy(game, args):
     # Un paquete más barato que sus piezas no puede dar cash al venderlas: se anota lo que costó cada una.
     worth = sum(cash_value(item_id) for item_id in won)
     if worth > pack['prices'][size]:
-        bundled = game.private.setdefault('bundled', {})
         for item_id in won:
             if cash_value(item_id):
-                bundled.setdefault(str(item_id), []).append(cash_value(item_id) * pack['prices'][size] // worth)
+                game.note(item_id, cash_value(item_id) * pack['prices'][size] // worth)
     for kind, amount in pack['extras']:
         game.gain(kind, amount)
     if pack['mana']:
         game.private['mana'] = num(game.private.get('mana')) + pack['mana']
-    game.gain_xp(pack['xp'])
+    game.gain_xp(game.fresh('c', pack['prices'][size], pack['xp']))
     return {'items': won}
 
 
@@ -150,24 +157,21 @@ def cash_value(item_id):
 
 
 def cmd_sell_stored(game, args):
-    """Vende algo del almacén: devuelve lo que vale en la tienda o, con `free`, nada. Los regalos sin precio van por 0."""
+    """Vende algo del almacén: devuelve lo que costó o, con `free`, nada. Los regalos sin precio van por 0."""
     item_id = integer(args, 'id')
     amount = integer(args, 'amount', 1, 100000) if 'amount' in args else 1
     if game.stored().get(str(item_id), 0) < amount:
         raise Rejected('not_found', 'No tienes tantos en el almacén.')
-    kind, cost = price(get_item_from_id(item_id))
-    free = cost <= 0 or bool(integer(args, 'free', 0, 1) if 'free' in args else 0)
-    bundled = game.private.get('bundled') or {}
-    cheap = bundled.get(str(item_id), [])[:amount]
-    if cheap:
-        bundled[str(item_id)] = bundled[str(item_id)][len(cheap):]
-        if not bundled[str(item_id)]:
-            del bundled[str(item_id)]
-    refund = 0 if free else sum(cheap) + cost * (amount - len(cheap))
+    free = bool(integer(args, 'free', 0, 1)) if 'free' in args else False
+    back = game.worth(item_id, amount)
     for _ in range(amount):
         game.change_stored(item_id, -1)
-    game.gain(kind, refund)
-    return {'kind': kind, 'refund': refund}
+    if free:
+        back.clear()
+    for kind, refund in back.items():
+        game.refund(kind, refund)
+    kind = next(iter(back), price(get_item_from_id(item_id))[0])
+    return {'kind': kind, 'refund': back[kind], 'back': dict(back)}
 
 
 COMMANDS = {'pack_buy': cmd_pack_buy, 'sell_stored': cmd_sell_stored}

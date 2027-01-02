@@ -37,12 +37,12 @@ def troops(game):
 
 
 def take(game, unit_id):
-    """Saca del mapa una unidad de ese tipo, la que lleve más tiempo sin moverse de la lista."""
+    """Saca del mapa una unidad de ese tipo, la que lleve más tiempo en la lista, y devuelve lo que costó."""
     row = next((row for row in game.town['items'] if row[0] == unit_id and is_unit(unit_id) and not is_enemy(unit_id)), None)
     if row is None:
         raise Rejected('not_found', 'Ya no tienes esa unidad en el mapa.')
     game.remove(row)
-    return row
+    return game.worth(unit_id)
 
 
 def building(game, item_id):
@@ -380,9 +380,9 @@ def cmd_tame(game, args):
         raise Rejected('not_available', 'Ese dragón no se deja montar.')
     if not troops(game)[pair[0]]:
         raise Rejected('not_found', 'Te falta el jinete que sabe montar ese dragón.')
-    take(game, dragon)
-    take(game, pair[0])
+    paid = take(game, dragon) + take(game, pair[0])
     welcome(game, pair[1], home)
+    game.note(pair[1], dict(paid))
 
 
 # --------------------------------------------------------------- mezclador de almas
@@ -467,9 +467,9 @@ def cmd_mix(game, args):
     # La pantalla manda lo que está enseñando: si otra pestaña lo cambió, no se gastan las unidades.
     if 'unit' in args and integer(args, 'unit') != mix['unit']:
         raise Rejected('not_available', 'La mezcla ha cambiado. Mírala otra vez antes de mezclar.')
-    for unit in mix['pair']:
-        take(game, unit)
+    paid = sum((take(game, unit) for unit in mix['pair']), Counter())
     welcome(game, mix['unit'], home)
+    game.note(mix['unit'], dict(paid))
     del game.private['soulMixer']
     game.count('mix')
     return {'unit': mix['unit']}
@@ -681,6 +681,7 @@ def enter(game, unit, home):
         if subcat(unit[0]) == SIEGE:
             raise Rejected('not_allowed', 'Las máquinas de asedio no se pueden sacrificar.')
         game.remove(unit)
+        game.worth(unit[0])
         offered(game, home, unit[0])
         return True
     if home[0] in (DRAGON_RIDING, SOUL_MIXER):
@@ -701,6 +702,7 @@ def enter(game, unit, home):
         game.remove(unit)
         game.touch(home)
         game.spawn(MOUNTED[unit[0]], home)
+        game.note(MOUNTED[unit[0]], dict(game.worth(unit[0]) + game.worth(horse)))
         game.count('tame')
         game.events.append({'type': 'unit', 'id': MOUNTED[unit[0]]})
         return True

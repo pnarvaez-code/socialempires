@@ -441,6 +441,34 @@ describe('islas', () => {
     assert.deepEqual(battle.result().kills, { 139: 1 });
   });
 
+  it('el kamikaze espera una orden, estalla una sola vez y daña todo lo que tiene alrededor', () => {
+    catalog.set(575, { ...base, id: 575, type: 'u', subcat_functional: 89, life: 200, attack: 500, attack_range: 1, attack_interval: 5 });
+    catalog.set(901, { ...base, id: 901, type: 'b', width: 3, height: 3, race: 't', life: 6000, attack: 1 });
+    const battle = isle({ goal: 'all', units: [[575, 1, 1], [509, 1, 2]], spawn: [44, 44], items: [row(901, 52, 52), row(900, 50, 48), row(900, 60, 60), row(575, 41, 41)],
+      enemies: [[901, 52, 52], [900, 50, 48], [900, 60, 60]], friends: [[575, 41, 41]] });
+    const [bomber, soldier] = battle.squad;
+    const [tower, near, far] = battle.enemies;
+    for (const foe of battle.enemies) foe.frozen = true;
+    soldier.frozen = true;
+    advance(battle, 6);
+    assert.deepEqual([bomber.dead, bomber.target ?? null, tower.hp], [false, null, 6000], 'sin una orden no se mueve');
+    battle.simulation.attack([bomber], tower);
+    advance(battle, 15);
+    assert.deepEqual([bomber.dead, soldier.dead, near.dead, far.hp, battle.finished], [true, false, true, 60, false]);
+    assert.ok(tower.hp < 6000 - 2 * 500 && !tower.dead, `el edificio recibe el golpe por cada casilla alcanzada: le quedan ${tower.hp}`);
+    assert.deepEqual(battle.result(), { token: 't', kills: { 900: 1 }, lost: [[575, 1, 1]] });
+  });
+
+  it('si el último kamikaze se lleva al último enemigo, se gana', () => {
+    const battle = isle({ goal: 'all', units: [[575, 1, 1]], spawn: [44, 44], items: [row(900, 50, 50)], enemies: [[900, 50, 50]] });
+    let won = null;
+    battle.onEnd = result => { won = result; };
+    battle.enemies[0].frozen = true;
+    battle.simulation.attack(battle.squad, battle.enemies[0]);
+    advance(battle, 15);
+    assert.deepEqual([won, battle.result()], [true, { token: 't', kills: { 900: 1 }, lost: [[575, 1, 1]] }]);
+  });
+
   it('el aliado pelea de tu lado y el jefe trae su propia vida y ataque', () => {
     const battle = isle({ goal: 'all', items: [row(516, 60, 60), row(900, 90, 90)], enemies: [[900, 90, 90]], friends: [[516, 60, 60]], power: { 900: [7000, 33] } });
     const friend = battle.world.entities.find(entity => entity.id === 516);
@@ -464,6 +492,30 @@ describe('islas', () => {
     lost.onEnd = result => { won = result; };
     lost.relic.hp = 20;
     advance(lost, 120);
-    assert.deepEqual([won, lost.relic.dead], [false, true]);
+    assert.deepEqual([won, lost.relic.dead, lost.result().held], [false, true, undefined]);
+  });
+
+  it('en la supervivencia basta aguantar el tiempo, aunque no quede ninguna tropa', () => {
+    const waves = [[20, [[900, 45, 45]]], [20, [[900, 90, 90]]]];
+    const battle = isle({ goal: 'relic', hold: 30, items: [row(1253, 50, 50)], waves, spawn: [45, 48], units: [[509, 1, 1]] });
+    let won = null;
+    battle.onEnd = result => { won = result; };
+    battle.simulation.kill(battle.squad[0]);
+    advance(battle, 29);
+    assert.deepEqual([won, battle.relic.hp < 500], [null, true]);
+    advance(battle, 3);
+    assert.deepEqual([won, battle.result()], [true, { token: 't', kills: {}, lost: [[509, 1, 1]], held: true }]);
+  });
+
+  it('el enemigo que pega a la reliquia se vuelve contra quien le hiere; el jefe, no', () => {
+    const battle = isle({ goal: 'relic', hold: 300, items: [row(1253, 50, 50)], waves: [[2, [[900, 48, 52], [900, 48, 53]]], [90, [[900, 52, 48]]]], spawn: [70, 70], units: [[516, 1, 1]] });
+    const [archer] = battle.squad;
+    Object.assign(archer, { frozen: true });
+    advance(battle, 14);
+    const [common, , boss] = battle.enemies;
+    assert.deepEqual([common, boss].map(foe => foe.target === battle.relic), [true, true]);
+    assert.deepEqual([common, boss].map(foe => foe.item.velocity), [20, 2]);
+    for (const foe of [common, boss]) { foe.hp = 1000; battle.simulation.damage(foe, archer); }
+    assert.deepEqual([common, boss].map(foe => foe.target === archer), [true, false]);
   });
 });

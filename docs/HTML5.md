@@ -129,8 +129,9 @@ python tools/build_html5_ui.py --ffdec ruta/a/ffdec-cli.jar
 Los datos están en `html5_quests.py`; las reglas, en `html5_game.py` (`isle_items`, `start_skirmish`, `finish_skirmish`, `count_for`).
 
 - **Islas** (`ISLES`): las 35 que tienen mapa en `villages/quests`, con el terreno, las parcelas, el desembarco y el oro del cliente de 2011. Con cada victoria se abre una estrella más. Como en el original, dos y tres estrellas duplican y triplican las tropas (hasta `CROWD`; lo que falta se suma a la vida) y en los imperios suben vida y ataque un 10 y un 20 %. Repetir una dificultad ya ganada paga la cuarta parte.
-- **Cómo se ganan** (`goal`): `all`, derrotar a todos; `hall`, destruir el ayuntamiento; `relic`, proteger la reliquia de 33 oleadas. En las islas de trolls los prisioneros humanos pelean de tu lado.
-- **Simplificado:** los jefes (gólem, perforarrocas y dragones) están en la isla desde el principio, sin las gemas, braseros ni puertas que los despertaban. En la supervivencia los kamikazes del final no son infinitos: resistirlos es ganar.
+- **Cómo se ganan** (`goal`): `all`, derrotar a todos; `hall`, destruir el ayuntamiento; `relic`, proteger la reliquia 5 minutos (el primer premio de la supervivencia original) o acabar antes con sus 33 oleadas; ahí no se pierde ninguna tropa y los jefes andan despacio, como en 2011. En las islas de trolls los prisioneros humanos pelean de tu lado, y en la de los kamikazes la isla presta los suyos y los cañones de fuego (`lent`).
+- **Kamikazes:** al llegar a su objetivo explotan una sola vez (500 de daño en 5×5 casillas, y en un edificio una vez por cada casilla alcanzada) y mueren. Solo atacan cuando se les ordena. A diferencia del original, no dañan a los tuyos ni hacen estallar a otros.
+- **Simplificado:** los jefes (gólem, perforarrocas y dragones) están en la isla desde el principio, sin las gemas, braseros ni puertas que los despertaban.
 - **Encargos del rey** (`OBJECTIVES`): 181, casi todos con su número de misión original. El rey enseña el primero sin cobrar y «Objetivo n de 181» abre la lista, donde se cobran en cualquier orden. Los que dependían de otros jugadores (pedir ayuda a amigos, regalos) o de sucesos del mapa antiguo no están. Los de número 2000 en adelante son nuevos, para que cada isla tenga el suyo.
 
 ### Qué falta respecto a 2011
@@ -233,7 +234,9 @@ Social Wars (1344) y Dragon City (1527) están en Maravillas y al principio de E
 
 En Personajes hay una sola ficha por dibujo (`copies()` en `html5_shop.py`): las misiones usaban copias del mismo personaje. Quien ya tenga una copia la conserva. Los distintos que se llamaban igual tienen nombre propio en `TWINS` (`html5_names.py`).
 
-Desde el almacén se puede vender (`sell_stored`) y se recupera el precio entero de la tienda. Las piezas de un paquete más barato que su contenido devuelven solo lo pagado; si no, comprarlo y venderlo daría cash sin fin.
+Desde el almacén se puede vender (`sell_stored`) y se recupera el precio entero de la tienda. Lo que llegó más barato devuelve solo lo que costó (`note` y `worth` en `html5_game.py`): las piezas de un paquete rebajado, lo que sale del mezclador, del establo de doma o de montar un dragón (la suma de lo que costaron los que entraron) y las tropas entrenadas con el descuento de la herrería o la universidad. Si no, mezclar dos magos de 300 de oro y vender el resultado daría oro y cash sin fin. Lo que se compra con dinero devuelto no da experiencia otra vez (`refund` y `fresh`). `tests/test_html5_economy.py` prueba cada artículo por todos los caminos y miles de órdenes al azar: nadie puede acabar con más de lo que tenía.
+
+Las unidades que el original no vendía ni entrenaba traen en el catálogo un precio de relleno (un perforaarenas de 10 000 de vida por 100 de oro): cuestan, como poco, lo que vale su fuerza (`price` en `html5_shop.py`).
 
 ## Nada desaparece sin querer
 
@@ -271,6 +274,6 @@ La guía está en [`oci/README.md`](../oci/README.md).
 ## Tamaños, resaltado y misiones
 
 - `config/unit_sizes.json` dice cuánto se agranda cada personaje para no quedar diminuto junto a los dragones. Lo genera `tools/build_unit_sizes.py` a partir de la altura real de cada dibujo. Solo cambia el dibujo: la vida, el ataque y el sitio que ocupa son los de siempre. En Opciones → «Tamaño de los personajes» se vuelve al original de 2011.
-- Lo elegido se dibuja en verde y lo que se va a quitar en rojo, por encima de lo que lo tape (`drawMarks` en `engine.js`).
+- El edificio elegido se dibuja en verde y lo que se va a quitar en rojo, por encima de lo que lo tape (`drawMarks` en `engine.js`). Los personajes elegidos conservan sus colores y llevan en el suelo el aro de 2011: amarillo los tuyos, rojo los enemigos y plateado los demás (`drawRing`).
 - El botón «Ir» de cada misión usa el mismo contador que el servidor (`go`, en `objective_row`) y lo resuelve `static/js/ui/guide.js`. La orden `objectives` cobra de una vez todas las cumplidas.
 - En las islas solo se espera para repetir una estrella ya ganada.
