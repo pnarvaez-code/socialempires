@@ -199,6 +199,7 @@ def offered(game, home, unit_id, amount=1):
 # --------------------------------------------------------------- templos: dragón supremo, Cuyo, John y Pedro
 
 TEMPLE_WAIT, TEMPLE_SKIP = 48 * 3600, 5
+HEART_CASH = 100  # El Corazón de Bahamut es el premio de una colección: no tenía precio.
 RICHES = (('g', 100000), ('s', 100000), ('w', 100000), ('f', 100000), ('m', 50), ('c', 50))
 # Edificio: a quién invoca y sus ofrendas (recurso o tipo, cantidad o unidad que se entrega).
 TEMPLES = {
@@ -211,7 +212,7 @@ TEMPLES = {
     9512: (9502, (*RICHES, ('u', 570), ('u', 702), ('u', 796), ('u', 655), ('u', 2020), ('u', 2036))),
 }
 
-HEROES = {hero for home, (hero, _) in TEMPLES.items() if home != TEMPLE}  # Ni se venden ni salen de la mezcladora de almas.
+HEROES = {hero: home for home, (hero, _) in TEMPLES.items()}  # Ni se venden ni salen de la mezcladora de almas.
 
 
 def temple_of(args):
@@ -224,6 +225,24 @@ def temple_of(args):
 def temple_keys(home):
     """El del dragón conserva las claves del cliente Flash; los otros llevan las suyas."""
     return ('templeStep', 'timeStampTemple') if home == TEMPLE else (f'templeStep{home}', f'timeStampTemple{home}')
+
+
+def cash_offer(kind, what):
+    """Lo que cuesta en cash una ofrenda que falta: el mismo cambio que en la tienda, sin recargo ni descuento."""
+    if kind == 'c':
+        return what
+    values = get_game_config()['globals']
+    if kind == 'm':
+        return math.ceil(what / num(values['MANA_PER_PURCHASE'])) * num(values['COST_MANA_CASH'])
+    if kind == 'i':
+        return HEART_CASH
+    currency, cost = shop_price(what) if kind == 'u' else (kind, what)
+    return cost if currency == 'c' else max(1, math.ceil(cost * num(values['EXCHANGE_CASH'], 5) / num(values['EXCHANGE_GOLD'], 2500)))
+
+
+def shop_price(unit_id):
+    from html5_shop import price
+    return price(get_item_from_id(unit_id))
 
 
 def temple_steps(game, home=TEMPLE):
@@ -239,7 +258,11 @@ def cmd_temple_offer(game, args):
         raise Rejected('not_available', 'Esa ofrenda ya está entregada.')
     ready(game, clock, TEMPLE_WAIT)
     kind, what = steps[step]
-    if kind == 'm':
+    if integer(args, 'cash', 0, 1) if 'cash' in args else False:
+        game.pay('c', cash_offer(kind, what))
+        if kind == 'i' and not game.stored().get(str(what)):
+            game.change_stored(what, 1)  # Se consume al invocar, como el de la colección.
+    elif kind == 'm':
         pay_mana(game, what)
     elif kind == 'u':
         take(game, what)
@@ -250,6 +273,29 @@ def cmd_temple_offer(game, args):
         game.pay(kind, what)
     game.private[kept] = done + [step]
     game.private[clock] = 0 if len(done) + 1 == len(steps) else game.now
+
+
+def finish_price(game, home):
+    """Pagar de una vez todo lo que falta: las ofrendas y las esperas entre una y otra."""
+    done = temple_steps(game, home)
+    missing = [entry for index, entry in enumerate(TEMPLES[home][1]) if index not in done]
+    waits = len(missing) - (0 if until(game, temple_keys(home)[1], TEMPLE_WAIT) else 1)
+    have = game.stored().get(str(HEART))
+    return sum(0 if entry == ('i', HEART) and have else cash_offer(*entry) for entry in missing) + max(0, waits) * TEMPLE_SKIP if missing else 0
+
+
+def cmd_temple_finish(game, args):
+    home = temple_of(args)
+    needs(game, home)
+    cost, (kept, clock), steps = finish_price(game, home), temple_keys(home), TEMPLES[home][1]
+    if not cost:
+        raise Rejected('not_available', 'Ya están entregadas todas las ofrendas.')
+    if integer(args, 'cost') < cost:  # Nunca se cobra más de lo que se confirmó en pantalla.
+        raise Rejected('not_available', 'El precio ha cambiado. Vuelve a abrir el templo.')
+    game.pay('c', cost)
+    if ('i', HEART) in steps and not game.stored().get(str(HEART)):
+        game.change_stored(HEART, 1)
+    game.private[kept], game.private[clock] = list(range(len(steps))), 0
 
 
 def cmd_temple_skip(game, args):
@@ -770,6 +816,7 @@ def payload(game):
         'magics': {key: num(value) for key, value in store(game, 'magics', dict).items() if value is not None and num(key) in spells()},
         'temple': temple_state(game, TEMPLE),
         'temples': {home: temple_state(game, home) for home in TEMPLES},
+        'templeFinish': {home: finish_price(game, home) for home in TEMPLES},
         'nests': {name: nest_state(game, nest) for name, nest in NESTS.items()},
         'rider': {'number': num(game.private.get('riderNumber')), 'step': num(game.private.get('riderStepNumber')),
                   'until': until(game, 'riderTimeStamp', RIDER_WAIT)},
@@ -788,7 +835,7 @@ def client_config(config, language):
         'potion': num(values['GRAVEYARD_POTIONS']['price']['c']), 'graves': num(values['GRAVEYARD_CAPACITY']['price']['c']),
         'gravesStep': num(values['GRAVEYARD_CAPACITY']['amount']), 'gravesMax': num(values['GRAVEYARD_MAX_CAPACITY']),
         'heroes': heroes(), 'heroGold': num(values['RESURRECT_COST_MULT']), 'temple': TEMPLES[TEMPLE][1],
-        'temples': {home: {'unit': unit, 'steps': steps} for home, (unit, steps) in TEMPLES.items()}, 'templeSkip': TEMPLE_SKIP,
+        'temples': {home: {'unit': unit, 'steps': steps, 'cash': [cash_offer(*entry) for entry in steps]} for home, (unit, steps) in TEMPLES.items()}, 'templeSkip': TEMPLE_SKIP,
         'nests': {name: {'units': nest['units'], 'gold': num(values[nest['globals'] + '_GOLD']), 'cash': num(values[nest['globals'] + '_CASH'])}
                   for name, nest in NESTS.items()}, 'nestSteps': NEST_STEPS,
         'riders': [dict(rider, number=number) for number, rider in sorted(riders().items())], 'tamed': tamed(),

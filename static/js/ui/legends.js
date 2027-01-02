@@ -144,7 +144,8 @@ export const temple = () => shrine(SUPREME);
 export function shrine(home) {
   const { done, until } = mine().temples[home];
   const { temples, templeSkip } = rules();
-  const { unit: hero, steps: list } = temples[home];
+  const { unit: hero, steps: list, cash: prices } = temples[home];
+  const all = mine().templeFinish[home];
   const words = TEMPLES[home];
   const again = () => shrine(home);
   const waiting = until > eco.now();
@@ -160,13 +161,15 @@ export function shrine(home) {
       else give();
     };
     const finished = done.includes(index);
+    const pay = () => send('temple_offer', { temple: home, step: index, cash: 1 }, again, 'El templo acepta tu ofrenda.');
     const label = kind === 'm' ? 'maná' : unit ? '' : RESOURCE[kind].name;
     return h('article', { class: `tile-card step${finished ? ' done' : ''}`, 'data-step': index }, unit ? thumb(unit) : art(kind === 'm' ? 'mana' : RESOURCE[kind].art),
       h('strong', {}, unit ? unit.name : `${number(what)} de ${label}`),
       finished ? h('span', { class: 'state' }, icon('check'), 'Entregado')
         : enough ? h('button', { class: 'btn small', disabled: waiting, onclick: offer }, 'Entregar')
           : kind === 'i' ? h('button', { class: 'btn small quiet', onclick: () => collections(again) }, 'Ver colección')
-            : h('span', { class: 'lack' }, icon('lock'), unit ? 'No lo tienes' : `Tienes ${number(count)}`));
+            : h('span', { class: 'lack' }, icon('lock'), unit ? 'No lo tienes' : `Tienes ${number(count)}`),
+      !finished && !enough && kind !== 'c' ? h('button', { class: 'btn small pay', disabled: waiting, onclick: () => { if (afford(['c', prices[index]])) pay(); } }, 'Pagar', price('c', prices[index], eco.enough('c', prices[index]))) : null);
   };
   titled(home, [
     h('div', { class: 'summon' }, thumb(item(hero)), h('div', {}, h('strong', {}, item(hero).name), h('small', {}, `Ataque ${number(item(hero).attack)} · Vida ${number(item(hero).life)} · Población ${item(hero).population}`), steps(done.length, list.length)),
@@ -175,7 +178,10 @@ export function shrine(home) {
       : waiting ? wait(until, button('Saltar', () => send('temple_skip', { temple: home }, again), { cost: ['c', templeSkip], quiet: true, id: 'temple-skip' }), again)
         : h('p', { class: 'hint' }, 'Entrega las doce ofrendas en el orden que quieras. Entre una y otra pasan 48 horas.'),
     h('div', { class: 'gallery units' }, list.map(step)),
-    manaShop(again)]);
+    complete ? null : h('div', { class: 'actions rush' }, h('span', { class: 'hint' }, 'Entrega de una vez todo lo que falta, sin esperas y sin gastar tus unidades:'),
+      button('Completar con cash', () => ask(`Completar: ${item(home).name}`, 'Se pagan con cash todas las ofrendas que faltan y las esperas. Después solo queda invocar.', 'Completar con cash',
+        () => send('temple_finish', { temple: home, cost: all }, again, 'El templo acepta todas tus ofrendas.'), again, h('p', {}, price('c', all))), { cost: ['c', all], id: 'temple-finish' })),
+    manaShop(again)].filter(Boolean));
 }
 function manaShop(redraw) {
   const [amount, gems, gold] = rules().mana;

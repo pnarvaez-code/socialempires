@@ -277,7 +277,7 @@ La guía está en [`oci/README.md`](../oci/README.md).
 ## Tamaños, resaltado y misiones
 
 - `config/unit_sizes.json` dice cuánto se agranda cada personaje para no quedar diminuto junto a los dragones. Lo genera `tools/build_unit_sizes.py` a partir de la altura real de cada dibujo. Solo cambia el dibujo: la vida, el ataque y el sitio que ocupa son los de siempre. En Opciones → «Tamaño de los personajes» se vuelve al original de 2011.
-- Cuyo, John y Pedro solo se consiguen en su templo: no se venden (`TEMPLE_ONLY` en `html5_shop.py`), no entran en paquetes ni salen de la mezcladora de almas. Quien ya los tenía los conserva.
+- El dragón supremo, Cuyo, John y Pedro solo se consiguen en su templo (`HEROES` en `html5_legends.py`): la tienda los enseña con candado, y no entran en paquetes ni salen de la mezcladora de almas. Quien ya los tenía los conserva. En el templo, cada ofrenda que falta se puede pagar con cash al mismo cambio que en la tienda (`cash_offer`) y «Completar con cash» paga de una vez el resto y las esperas (`temple_finish`).
 - El edificio elegido conserva sus colores y lleva un borde dorado fino; lo que se va a quitar, o no cabe donde se quiere poner, se tiñe de rojo. Se dibuja por encima de lo que lo tape (`drawMarks` en `engine.js`). Los personajes elegidos conservan sus colores y llevan en el suelo el aro de 2011: amarillo los tuyos, rojo los enemigos y plateado los demás (`drawRing`).
 - El botón «Ir» de cada misión usa el mismo contador que el servidor (`go`, en `objective_row`) y lo resuelve `static/js/ui/guide.js`. La orden `objectives` cobra de una vez todas las cumplidas.
 - En las islas solo se espera para repetir una estrella ya ganada.

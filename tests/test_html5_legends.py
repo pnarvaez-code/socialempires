@@ -209,6 +209,37 @@ def test_cuyo_john_and_pedro_are_summoned_like_the_supreme_dragon(player, home, 
     assert player.do('temple_summon', temple=home).status_code in REFUSED
 
 
+@pytest.mark.parametrize('home', sorted(legends.TEMPLES))
+def test_missing_offerings_can_be_paid_with_cash(player, home):
+    prepare(player, home)
+    unit, steps = legends.TEMPLES[home]
+    prices = [legends.cash_offer(*entry) for entry in steps]
+    assert prices[:6] == [200, 200, 200, 200, 10, 50] and all(price > 0 for price in prices)
+    cash = lambda: player.save()['playerInfo']['cash']  # noqa: E731
+    before = cash()
+    for wrong in ('1', 2, -1, None):
+        assert player.do('temple_offer', temple=home, step=6, cash=wrong).status_code in REFUSED
+    after = ok(player.do('temple_offer', temple=home, step=6, cash=1))
+    assert cash() == before - prices[6] and after['legends']['temples'][str(home)]['done'] == [6]
+    assert player.do('temple_offer', temple=home, step=7, cash=1).status_code in REFUSED  # Las 48 horas siguen contando.
+    player.edit(lambda save, town: save['playerInfo'].update(cash=5))
+    total = after['legends']['templeFinish'][str(home)]
+    assert total == sum(prices) - prices[6] + 11 * 5
+    assert player.do('temple_finish', temple=home, cost=total).status_code in REFUSED  # No le alcanza.
+    player.edit(lambda save, town: save['playerInfo'].update(cash=total + 7))
+    assert player.do('temple_finish', temple=home, cost=total - 1).status_code in REFUSED
+    done = ok(player.do('temple_finish', temple=home, cost=total))['legends']
+    assert cash() == 7 and len(done['temples'][str(home)]['done']) == 12 and done['templeFinish'][str(home)] == 0
+    assert player.do('temple_finish', temple=home, cost=total).status_code in REFUSED
+    final = ok(player.do('temple_summon', temple=home))
+    assert len(rows(player, unit)) == 1 and '1410' not in final['stored']
+
+
+def test_paying_the_whole_temple_never_costs_less_than_the_dragon_gives_back():
+    total = sum(legends.cash_offer(*entry) for entry in legends.TEMPLES[1394][1])
+    assert total >= rules.shop.cash_value(legends.SUPREME)
+
+
 def test_there_are_no_other_temples(player):
     prepare(player, 1394)
     for wrong in (9513, 26, 'x', None):

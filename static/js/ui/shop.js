@@ -6,6 +6,7 @@ import { sound } from '../core/audio.js';
 import { asset } from '../net/site.js';
 import { affordable, freePopulation, missing, state } from '../game/economy.js';
 import { $, closeDialog, closeSheet, h, icon, openDialog, openSheet, price, sheetOpen, thumb, toast } from './dom.js';
+import { shrine } from './legends.js';
 import { packCards, packGroups } from './packs.js';
 
 const TABS = [['news', 'Noticias'], ['village', 'Edificios'], ['decorations', 'Decoraciones'], ['defense', 'Defensa'], ['attack', 'Ataque'],
@@ -54,7 +55,7 @@ export class Shop {
     this.view = { category: 'village', sub: 0, text: '', page: 0, focus: 0 };
     try { this.last = Number(localStorage.getItem(LAST)); } catch { this.last = 0; }
     this.shelves = new Map();
-    this.products = app.items.filter(item => item.in_store);
+    this.products = app.items.filter(item => item.in_store || item.temple);
     for (const item of this.products) {
       const [tab, sub] = place(item);
       item.shelf = sub;
@@ -225,6 +226,18 @@ export class Shop {
   // Pone al día qué se puede pagar sin cambiar de página.
   refresh() { this.fill(); }
 
+  // Los héroes que solo acuden a su templo: la ficha lleva al templo o, si aún no está construido, a comprarlo.
+  sealed(item, facts) {
+    const temple = app.catalog.get(item.temple);
+    return h('button', { class: 'card sealed', 'data-item': item.id, title: item.name, onclick: () => {
+      const built = app.engine.world.entities.some(entity => entity.id === item.temple && entity.side === 0);
+      if (built) { closeSheet(); shrine(item.temple); return; }
+      this.reveal(temple);
+      toast(`${item.name} solo se consigue en su templo. Constrúyelo y entrega las ofrendas.`);
+    } }, h('strong', {}, item.name), thumb(item, 120), h('small', {}, facts.join(' · ')),
+    h('span', { class: 'seal' }, icon('lock'), 'Solo en su templo'));
+  }
+
   card(item) {
     const cost = [[item.cost_type, item.cost]];
     const locked = state.resources.level < item.min_level;
@@ -234,6 +247,7 @@ export class Shop {
     if (item.collect && item.activation) facts.push(`${item.collect} de ${RESOURCE[item.collect_type]?.name ?? 'recursos'} cada ${clock(item.activation)}`.replace(' 0 min', '').replace(' 0 s', ''));
     if (item.trains) facts.push(`Entrena ${app.catalog.get(item.trains)?.name ?? ''}`);
     if (item.attack) facts.push(`Ataque ${item.attack}`, `Vida ${item.life}`);
+    if (item.temple) return this.sealed(item, facts);
     return h('button', { class: `card${canPay && !locked ? '' : ' off'}${item.id === this.last ? ' last' : ''}`, 'data-item': item.id, title: item.name, onclick: () => {
       if (locked) toast(`Necesitas el nivel ${item.min_level}.`, 'error');
       else if (!canPay) toast(missing(cost), 'error');

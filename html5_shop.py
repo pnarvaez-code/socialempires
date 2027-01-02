@@ -15,7 +15,7 @@ REWARDS = {43}  # Premios de las colecciones.
 SAME_LOOK = {657}  # Jefe con otro archivo, pero idéntico al dragón furioso.
 # Sin uso en el juego: edificio de aliados antiguo, cúpula descartada y dos carteles de ofertas que ya no existen.
 RETIRED = {361, 1357, 3049, 3050}
-TEMPLE_ONLY = {9500, 9501, 9502}  # Cuyo, John y Pedro solo acuden a su templo (HEROES en html5_legends.py).
+TEMPLE_ONLY = {2003, 9500, 9501, 9502}  # El dragón supremo, Cuyo, John y Pedro solo acuden a su templo; la tienda los enseña bloqueados (HEROES en html5_legends.py).
 SINGLE, LUCKY, SUPER = 0, 1, 2
 # Unidades que salen de cada caja y precio de cada tamaño, como en PromotionPacks.as.
 BOXES = ((1, 60), (2, 100), (4, 200))

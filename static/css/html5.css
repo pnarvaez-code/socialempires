@@ -428,6 +428,9 @@ input:not([type='checkbox'], [type='radio'], [type='range']):focus { outline: 3p
 [data-kind='shop'] .card > * { margin-inline: 0; }
 [data-kind='shop'] .card.kept .put { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 3px; color: inherit; background: none; }
 [data-kind='shop'] .put > .thumb { flex: 1; height: 0; min-height: 40px; margin: 0; padding: 2px; }
+[data-kind='shop'] .card.sealed > .thumb { filter: saturate(.55) brightness(.94); }
+[data-kind='shop'] .card .seal { flex: none; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 4px 2px; border-radius: 6px; background: #f3dfae; font-weight: 700; font-size: calc(var(--t) * .92); }
+[data-kind='shop'] .card .seal .icon { width: 1.1em; height: 1.1em; flex: none; }
 [data-kind='shop'] .card.last { border: 2px solid #e0a21c; background: #fff8dc; }
 .ribbon { flex: none; margin: -5px -7px 2px !important; padding: 2px 6px; background: #e0a21c; color: #3a1d05; font: 700 11px/1.3 var(--text); text-align: center; }
 [data-kind='shop'] .card strong { flex: none; font-family: var(--head); font-size: calc(var(--t) * 1.06); line-height: 1.12; text-align: center; text-wrap: balance; padding: 2px 2px 4px; border-bottom: 1.5px solid var(--rust); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -682,6 +685,8 @@ button.tile-card[aria-pressed='true'] .photo { width: calc(100% + 18px); margin:
 .tile-card.step > .art { width: 56px; height: 56px; margin: 16px 0; object-fit: contain; }
 .tile-card.step.done { background: var(--accent-soft); }
 .lack { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 38px; color: var(--soft); font-size: 13.5px; line-height: 1.2; }
+.tile-card.step .lack { min-height: 24px; }
+.actions.rush { padding-top: 12px; border-top: 1.5px solid var(--line); align-items: center; }
 .lack .icon { width: 15px; height: 15px; flex: none; }
 .summon { display: flex; align-items: center; gap: 16px; padding: 12px 14px; border: 1.5px solid #dcb877; border-radius: 8px; background: linear-gradient(#fff, #fbf3d8); box-shadow: 2px 2px 0 #cfae72; }
 .summon .thumb { width: 92px; height: 92px; border-radius: 8px; flex: none; }

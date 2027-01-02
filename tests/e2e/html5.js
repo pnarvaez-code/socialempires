@@ -906,6 +906,15 @@ const flows = {
       check(true, `el templo ${id} está en la tienda`);
     }
     await t.shot('32-templos-tienda');
+    for (const id of [2003, 9500, 9501, 9502]) {
+      const card = await t.find(id);
+      await card.waitFor();
+      check(await card.locator('.seal').count() === 1 && await card.locator('.price').count() === 0, `el ${id} sale con candado y sin precio en la tienda`);
+    }
+    await t.shot('32-heroes-candado');
+    await (await t.find(9502)).click();
+    await page.locator('#shop-cards [data-item="9512"]').waitFor();
+    check(await t.state(() => !window.socialEmpires.engine.ghost), 'pulsar un héroe bloqueado lleva a su templo, no lo compra');
     await page.locator('#sheet-close').click();
     execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user, 'templos']);
     await t.reload();
@@ -921,9 +930,14 @@ const flows = {
       await t.shot(`33-templo-${home}`);
       await page.locator('[data-action="menu"]').click();
       check(await page.locator('[data-step]').count() === 12 && await page.locator('[data-step].done').count() === 11, `el templo de ${name} pide doce ofrendas`);
-      await page.locator('[data-step="11"] button:enabled').click();
-      await page.locator('#confirm').click();
+      // Cuyo, entregando la unidad; John, completándolo con cash; Pedro, pagando la que falta.
+      const before = await t.state(() => window.socialEmpires.eco.state.resources.cash);
+      await t.shot(`33-faltan-${home}`);
+      await page.locator(home === 9511 ? '#temple-finish' : home === 9512 ? '[data-step="11"] .pay' : '[data-step="11"] button:enabled').click();
+      if (home !== 9512) await page.locator('#confirm').click();
       await page.locator('#summon').waitFor();
+      const paid = before - await t.state(() => window.socialEmpires.eco.state.resources.cash);
+      check(paid === { 9510: 0, 9511: 8, 9512: 14 }[home], `la última ofrenda de ${name} cuesta ${paid} de cash`);
       await t.shot(`34-ofrendas-${home}`);
       await page.locator('#summon').click();
       await t.until(wanted => window.socialEmpires.engine.world.entities.some(entity => entity.id === wanted && entity.unit && entity.side === 0), hero);

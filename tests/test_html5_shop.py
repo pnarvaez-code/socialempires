@@ -29,7 +29,7 @@ def test_every_drawn_character_is_for_sale_once_except_enemies():
     sold = [item for item in units if shop.for_sale(item)]
     pictures = [item['img_name'] for item in sold]
     assert len(pictures) == len(set(pictures)) >= 650
-    assert {item['img_name'] for item in units} - set(pictures) == {'657_dragonbigred', 'cuyo', 'john_narvaez', 'pedro_narvaez'}  # Un jefe repetido y los héroes de los templos.
+    assert {item['img_name'] for item in units} - set(pictures) == {'657_dragonbigred', 'cuyo', 'john_narvaez', 'pedro_narvaez', get_item_from_id(2003)['img_name']}  # Un jefe repetido y los héroes de los templos.
 
 
 @pytest.mark.parametrize('language', ['es', 'en'])
@@ -96,7 +96,7 @@ def test_a_dragon_and_a_tower_can_be_bought_one_by_one(player):
     prepare(player)
     cash(player, 1000)
     before = player.save()['playerInfo']['cash']
-    dragon = next(item for item in ITEMS if item['name'] == 'Supreme Bahamut Dragon')
+    dragon = next(item for item in ITEMS if item['name'] == 'Furious Dragon')
     ok(player.do('buy', id=int(dragon['id']), x=50, y=50))
     ok(player.do('buy', id=199, x=54, y=50))
     assert len(rows(player, int(dragon['id']))) == 1 and len(rows(player, 199)) == 1

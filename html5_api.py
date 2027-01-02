@@ -244,6 +244,8 @@ def catalog_items(language='es'):
         entry['velocity'] = speeds.get(item['id'], entry['velocity'])
         entry['cost_type'], entry['cost'] = rules.shop.price(item)
         entry['in_store'] = int(rules.shop.for_sale(item)) * (2 if rules.shop.is_troll(item) else 1)
+        if entry['id'] in rules.legends.HEROES:
+            entry['temple'] = rules.legends.HEROES[entry['id']]  # En la tienda sale con candado: solo acude a su templo.
         if item['type'] == 'u':  # Pociones para revivirla, cash si es un héroe y poder de su alma.
             entry.update(potion=max(1, rules.num(item.get('potion'), 1)), hero=rules.num(item.get('cost_unit_cash')), soul=rules.num(item.get('breeding_order')))
         else:

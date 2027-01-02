@@ -1117,11 +1117,12 @@ def test_own_heroes_keep_the_strength_of_their_card_and_are_not_sold(player, num
 
 
 def test_heroes_with_a_temple_come_only_from_it():
-    assert rules.shop.TEMPLE_ONLY == rules.legends.HEROES == {9500, 9501, 9502}
-    assert not rules.legends.HEROES & {number for _, number in rules.legends.souls()}
-    assert not any(str(hero) in str(pack['items']) for pack in rules.shop.packs().values() for hero in rules.legends.HEROES)
+    heroes = set(rules.legends.HEROES)
+    assert rules.shop.TEMPLE_ONLY == heroes == {2003, 9500, 9501, 9502}
+    assert not heroes & {number for _, number in rules.legends.souls()}
+    assert not any(str(hero) in str(pack['items']) for pack in rules.shop.packs().values() for hero in heroes)
     config = get_game_config()
-    assert not rules.legends.HEROES & {int(hero) for hero in config['globals']['DAILY_BONUS_CONFIG_HEROES']}
+    assert not heroes & {int(hero) for hero in config['globals']['DAILY_BONUS_CONFIG_HEROES']}
 
 
 def test_daily_bonus_follows_the_original_calendar(player):

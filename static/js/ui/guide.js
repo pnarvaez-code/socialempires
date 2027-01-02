@@ -21,7 +21,7 @@ function show(entity, hint) {
 }
 
 function shop(wanted, hint) {
-  const item = app.shop.products.filter(wanted).sort((a, b) => a.min_level - b.min_level || a.cost - b.cost)[0];
+  const item = app.shop.products.filter(item => !item.temple && wanted(item)).sort((a, b) => a.min_level - b.min_level || a.cost - b.cost)[0];
   if (!item) return false;
   app.engine.select([]);
   app.shop.reveal(item);
