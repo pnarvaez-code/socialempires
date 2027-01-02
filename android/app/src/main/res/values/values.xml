@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Social Empires</string>
+    <string name="exit_hint">Pulsa atrás otra vez para salir</string>
+    <color name="sky">#7CC6EC</color>
+    <style name="Game" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/sky</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

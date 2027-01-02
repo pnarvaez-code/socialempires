@@ -1,0 +1,44 @@
+name: APK de Android
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['android/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Compilar y probar
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Firma propia (opcional)   # Sin estos secretos del repositorio se firma con una clave de pruebas.
+        env:
+          STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$STORE" ]; then echo 'Firma de pruebas'; exit 0; fi
+          echo "$STORE" | base64 -d > "$RUNNER_TEMP/own.jks"
+          { echo "ANDROID_KEYSTORE=$RUNNER_TEMP/own.jks"; echo "ANDROID_KEYSTORE_PASSWORD=$PASSWORD"; echo "ANDROID_KEY_ALIAS=$ALIAS"; } >> "$GITHUB_ENV"
+      - name: Compilar
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon lintRelease assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SocialEmpires.apk"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/aapt2" dump badging "$RUNNER_TEMP/SocialEmpires.apk" | head -5
+          ls -l "$RUNNER_TEMP/SocialEmpires.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SocialEmpires-apk
+          path: ${{ runner.temp }}/SocialEmpires.apk
+      - name: Probar en un Android virtual
+        run: bash android/probar.sh "$RUNNER_TEMP/SocialEmpires.apk"

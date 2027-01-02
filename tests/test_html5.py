@@ -4,10 +4,12 @@ import json
 import os
 import re
 import stat
+import struct
 import subprocess
 import sys
 import time
 import uuid
+from urllib.parse import urljoin
 
 import pytest
 
@@ -1145,3 +1147,14 @@ def test_trusted_hosts_reject_a_forged_host(client, monkeypatch):
     assert client.get('/api/html5/session', headers={'Host': 'socialempires.duckdns.org'}).status_code == 200
     assert client.get('/api/html5/session', headers={'Host': '127.0.0.1:8085'}).status_code == 200
     assert client.get('/api/html5/session', headers={'Host': 'evil.example'}).status_code == 400
+
+
+def test_the_game_can_be_installed_as_an_application(client):
+    page = client.get('/play.html', follow_redirects=True).get_data(as_text=True)
+    where = re.search(r'rel="manifest" href="([^"]+)"', page).group(1)
+    answer = client.get(where)
+    data = json.loads(answer.get_data(as_text=True))
+    assert answer.mimetype == 'application/manifest+json' and urljoin(where, data['start_url']) == '/play.html' and urljoin(where, data['scope']) == '/'
+    for icon in data['icons']:
+        body = client.get(urljoin(where, icon['src'])).data
+        assert body[:8] == b'\x89PNG\r\n\x1a\n' and icon['sizes'] == '{}x{}'.format(*struct.unpack('>II', body[16:24]))

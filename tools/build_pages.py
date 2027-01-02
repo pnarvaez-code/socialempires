@@ -61,6 +61,11 @@ def build(output, api, base):
         for path in (ROOT / source).rglob('*'):
             if path.is_file():
                 place(path, output / name / path.relative_to(ROOT / source))
+    # Aquí el juego está en la portada, no en play.html. Se borra antes: es un enlace al original.
+    manifest = output / 'assets/html5/app/manifest.webmanifest'
+    text = manifest.read_text(encoding='utf-8').replace('/play.html"', '/"')
+    manifest.unlink()
+    manifest.write_text(text, encoding='utf-8')
     size = sum(path.stat().st_size for path in output.rglob('*') if path.is_file())
     print(f'{output}: versión {revision}, {size / 1e6:.0f} MB de {MAX_BYTES / 1e6:.0f}')
     if size > MAX_BYTES:

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Prueba de extremo a extremo en navegadores reales, con ratón y toques reales.
 //   node tests/e2e/html5.js [URL] [--shots carpeta] [--browser chromium|chrome|msedge|firefox|webkit]
-//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,templos,fortaleza,misiones,pages,memoria,movil,ejercito,ataques,fluidez] [--fps 55] [--serial]
+//                           [--only partida,clasico,batalla,vecinos,tienda,aliados,ajustes,menu,maquinas,legendarios,templos,fortaleza,misiones,atras,pages,memoria,movil,ejercito,ataques,fluidez] [--fps 55] [--serial]
 // «tienda», «maquinas», «legendarios», «templos», «fortaleza», «misiones» y «ejercito» necesitan LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
 // Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
 const playwright = require('playwright');
@@ -865,6 +865,33 @@ const flows = {
     check(await page.locator('#shop-cards .card').count() > 3, 'la civilización troll tiene sus edificios');
     await page.locator('#shade').click({ position: { x: 5, y: 400 } });
     await page.locator('#sheet').waitFor({ state: 'hidden' });
+    await t.context.close();
+  },
+
+  // Botón «atrás» de la aplicación de Android: cierra lo que haya abierto, de arriba abajo.
+  async atras(browser) {
+    const t = await Tester.open(browser, 'atrás', { viewport: { width: 844, height: 390 }, hasTouch: true });
+    const { page } = t;
+    await t.register('/html5', { tutorial: true });
+    const back = () => t.state(() => window.socialEmpires.back());
+    check(await back() && await page.locator('#coach').isHidden(), '«atrás» salta el tutorial');
+    check(await back() === false, 'sin nada abierto, «atrás» deja salir');
+    await page.locator('[data-tool="shop"]').click();
+    await page.locator('#sheet-close').waitFor();
+    check(await back() && await t.state(() => !document.body.dataset.sheet), '«atrás» cierra la tienda');
+    await page.locator('#open-settings').click();
+    await page.locator('#dialog-close').waitFor();
+    check(await back() && !await page.locator('#dialog').isVisible(), '«atrás» cierra los ajustes');
+    await page.locator('#gifts').click();
+    check(await back() && await page.locator('#hanger-gift').isHidden(), '«atrás» recoge el submenú');
+    await t.state(() => { const { engine } = window.socialEmpires; engine.select([engine.world.entities.find(entity => entity.id === 26)]); });
+    check(await back() && await page.locator('#panel').isHidden(), '«atrás» suelta lo elegido');
+    await t.state(() => window.socialEmpires.app.tool('allies'));
+    await page.locator('#sheet [data-pid]').first().click();
+    await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
+    check(await back(), '«atrás» termina la visita');
+    await t.until(() => document.body.dataset.mode === 'home' && document.body.dataset.view === 'game');
+    check(await back() === false, 'de vuelta en casa, «atrás» deja salir');
     await t.context.close();
   },
 

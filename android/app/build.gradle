@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' version '8.9.1' }
+
+// La firma definitiva llega por variables de entorno; sin ellas se usa la de pruebas.
+def keystore = System.getenv('ANDROID_KEYSTORE')
+
+android {
+    namespace 'org.duckdns.socialempires'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'org.duckdns.socialempires'
+        minSdk 24
+        targetSdk 35
+        versionCode((System.getenv('VERSION_CODE') ?: '1').toInteger())
+        versionName '1.0'
+        buildConfigField 'String', 'GAME', '"https://socialempires.duckdns.org/play.html"'
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    if (keystore) {
+        signingConfigs {
+            own {
+                storeFile file(keystore)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release { signingConfig keystore ? signingConfigs.own : signingConfigs.debug }
+    }
+}

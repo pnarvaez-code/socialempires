@@ -95,6 +95,27 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); home.flushMoves(); } else if (Date.now() - hiddenAt > 300000 && !app.engine.ghost && !dialogOpen()) home.reload().catch(() => {});
 });
 
+// Botón «atrás» del móvil: cierra lo último que se abrió. Devuelve false si ya no queda nada y la aplicación puede salir.
+function back() {
+  const { engine, scene } = app;
+  if (!$('coach').hidden && $('coach-skip')) { $('coach-skip').click(); return true; }
+  if (dialogOpen()) {
+    if (!$('dialog').dataset.locked) $($('dialog-back').hidden ? 'dialog-close' : 'dialog-back').click();
+    return true;
+  }
+  if (sheetOpen()) { closeSheet(); return true; }
+  if (document.querySelector('[data-hanger][aria-expanded="true"]')) { closeHangers(); return true; }
+  if (document.body.dataset.view !== 'game' || !scene?.map) return false;
+  if (engine.ghost || engine.selection.size || engine.boxTool || scene.erasing || scene.casting || scene.name === 'visit') {
+    engine.emit('key', 'Escape');
+    app.boxTool(false);
+    return true;
+  }
+  if (scene.name !== 'battle') return false;
+  $('retreat')?.click(); // En batalla pregunta antes de retirarse.
+  return true;
+}
+
 async function boot() {
   veil('Conectando…', 0.1);
   try {
@@ -115,5 +136,5 @@ $('loading-retry').addEventListener('click', boot);
 
 // Punto de apoyo para las pruebas automáticas de navegador; no concede ventajas:
 // cada acción se valida en el servidor.
-window.socialEmpires = { app, engine: app.engine, eco, progress, memory, playMusic, soundState, advance };
+window.socialEmpires = { app, engine: app.engine, eco, progress, memory, playMusic, soundState, advance, back };
 boot();

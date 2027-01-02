@@ -78,7 +78,7 @@ En un navegador, contra un servidor de pruebas (crea cuentas nuevas, no usar en 
 node tests/e2e/html5.js http://127.0.0.1:5050 --browser chrome --shots /tmp/capturas
 ```
 
-`--browser` admite `chromium`, `chrome`, `msedge`, `firefox` y `webkit`. `--only` elige recorridos: `partida`, `batalla`, `vecinos`, `aliados`, `ajustes`, `menu`, `maquinas`, `legendarios`, `templos`, `fortaleza`, `misiones`, `pages`, `memoria`, `movil`, `ejercito` y `fluidez`. Falla con cualquier error de consola, respuesta 4xx/5xx o petición de Ruffle o SWF. El servidor admite 20 registros por IP cada 15 minutos: para repetir muchas veces, usa una base de datos nueva. `tienda`, `maquinas`, `legendarios`, `templos`, `fortaleza`, `misiones` y `ejercito` necesitan la misma `LOCAL_DATABASE_PATH` que el servidor y `pages`, que este tenga `PAGES_ORIGIN=http://localhost:5051`.
+`--browser` admite `chromium`, `chrome`, `msedge`, `firefox` y `webkit`. `--only` elige recorridos: `partida`, `batalla`, `vecinos`, `aliados`, `ajustes`, `menu`, `maquinas`, `legendarios`, `templos`, `fortaleza`, `misiones`, `atras`, `pages`, `memoria`, `movil`, `ejercito` y `fluidez`. Falla con cualquier error de consola, respuesta 4xx/5xx o petición de Ruffle o SWF. El servidor admite 20 registros por IP cada 15 minutos: para repetir muchas veces, usa una base de datos nueva. `tienda`, `maquinas`, `legendarios`, `templos`, `fortaleza`, `misiones` y `ejercito` necesitan la misma `LOCAL_DATABASE_PATH` que el servidor y `pages`, que este tenga `PAGES_ORIGIN=http://localhost:5051`.
 
 `fluidez` mide los FPS moviendo el mapa y exige 55. En la batalla las tropas se refuerzan dentro del navegador, porque se prueba el flujo y no el equilibrio.
 
@@ -278,3 +278,15 @@ La guía está en [`oci/README.md`](../oci/README.md).
 - El edificio elegido se dibuja en verde y lo que se va a quitar en rojo, por encima de lo que lo tape (`drawMarks` en `engine.js`). Los personajes elegidos conservan sus colores y llevan en el suelo el aro de 2011: amarillo los tuyos, rojo los enemigos y plateado los demás (`drawRing`).
 - El botón «Ir» de cada misión usa el mismo contador que el servidor (`go`, en `objective_row`) y lo resuelve `static/js/ui/guide.js`. La orden `objectives` cobra de una vez todas las cumplidas.
 - En las islas solo se espera para repetir una estrella ya ganada.
+
+## Aplicación de Android (APK)
+
+`android/` es una aplicación mínima en Java, sin bibliotecas: abre `https://socialempires.duckdns.org/play.html` a pantalla completa. Las partidas siguen en el servidor, así que al desplegar una versión nueva del juego no hace falta publicar otra APK.
+
+- **Obtenerla:** GitHub → Actions → «APK de Android» → última ejecución → `SocialEmpires-apk`. También se abre la carpeta `android/` en Android Studio.
+- **Botón «atrás»:** la aplicación llama a `window.socialEmpires.back()` (`static/js/main.js`), que cierra lo último abierto; si devuelve `false`, sale a la segunda pulsación.
+- **Firma:** sin configurar nada se firma con una clave de pruebas distinta en cada compilación, y Android obliga a desinstalar la anterior para actualizar. Para una firma fija se crean en el repositorio los secretos `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` y `ANDROID_KEY_ALIAS`. Nunca se sube el archivo de la clave: el repositorio es público.
+- **Otra dirección:** se cambia `GAME` en `android/app/build.gradle` y el enlace de `sin-conexion.html`.
+- `android/probar.sh` la instala en un Android virtual y comprueba que abre, el botón «atrás» y el aviso sin conexión.
+
+En navegadores compatibles el juego también se instala desde el menú («Añadir a pantalla de inicio»), con `assets/html5/app/manifest.webmanifest`. Los iconos salen de `tools/build_app_icons.py`.
